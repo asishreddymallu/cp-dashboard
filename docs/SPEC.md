@@ -1,0 +1,193 @@
+# CP Dashboard project spec
+
+Dec 24, 2026 · @Mallu Asish Reddy
+
+## Vision
+
+One personal site, called **CP Dashboard** here, as the single place to go for competitive programming practice through college. You open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking.
+
+Guiding principles:
+
+- **Zero bookkeeping.** Upsolve lists, solved status, weak topics and GitHub commits all happen automatically.
+- **Codeforces first.** Codeforces has the richest data (problem ratings and tags), so the smart features are built there first; LeetCode and AtCoder plug in as extra sources.
+- **Personal tool.** Single user (Asish), so no sign-up flow, no multi-tenant complexity, free-tier hosting.
+- **Within the rules.** No CAPTCHA bypassing and no automated logins that break platform terms; where a platform blocks automation, the site does everything up to the final click.
+- **Fast to open, calm to look at.** Dark, keyboard-friendly, no clutter.
+
+## Platforms
+
+Three platforms: Codeforces (primary), LeetCode and AtCoder. CodeChef is out for now. Submitting works differently on each because Codeforces sits behind Cloudflare checks and AtCoder uses CAPTCHA on login and on most submissions.
+
+| Platform | Data source | Submit from the site | Register from the site | Analytics depth |
+| --- | --- | --- | --- | --- |
+| Codeforces | Official API (no login needed for reads) | One-click handoff: code copied, submit page opened, verdict tracked back automatically | One-click handoff to the registration page | Full: rating, tags, problem ratings, upsolve, recommendations |
+| LeetCode | Unofficial GraphQL endpoint; full history needs your session cookie | Direct from the server with your session cookie (to confirm in a test) | Handoff | Medium: solved counts, difficulty, contest rating, heatmap |
+| AtCoder | AtCoder Problems API (submissions + difficulty estimates) | One-click handoff (you solve any CAPTCHA yourself) | Handoff | Full, added after Codeforces |
+
+Credentials rule: no platform passwords are stored anywhere. The only secrets are the LeetCode session cookie and the GitHub token, kept as server-side environment variables, never in the browser.
+
+## Architecture and stack
+
+One Next.js app on Vercel does everything: the pages you use and the server routes that talk to the platforms, Supabase and GitHub. All free tiers, one codebase, one deploy.
+
+*Diagram: Firefox talks only to your app; the app talks to every platform (architecture · app, database, platforms)*
+
++ Next.js app on Vercel
+  + Pages · Today, workspace, analytics
+  + API routes · sync, run tests, submit, commit
++ Firefox (you) · the one site you open
++ Platform submit page · new tab; you click Submit
++ Supabase · Postgres tables + analytics views · pg\_cron runs syncs on a schedule
++ Codeforces API · reads, verdicts
++ LeetCode GraphQL · reads + direct submit
++ AtCoder Problems API · submissions, difficulty
++ Judge0 · runs sample tests
++ GitHub repo · accepted solutions
++ Firefox (you) → Pages
++ Firefox (you) ⇢ Platform submit page: handoff submit
++ API routes → Supabase: read / write
++ API routes → Codeforces API, LeetCode GraphQL, AtCoder Problems API, Judge0, GitHub repo
+
+Verdicts for handoff submissions come back through the Codeforces and AtCoder Problems APIs, so the loop closes without the site ever holding a platform password.
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| App + server routes | Next.js (App Router, TypeScript) on Vercel | Pages and backend in one repo; Vercel deploys on every push |
+| Styling | Tailwind CSS with tokens from `DESIGN.md` | Fast to build, easy to keep consistent |
+| Code editor | CodeMirror 6 | Light and fast in Firefox, themeable to the Codeforces look, has a Vim mode |
+| Database + login | Supabase Postgres + Supabase Auth (GitHub login, only your account allowed) | Real SQL for analytics, row-level security |
+| Scheduled sync | Supabase pg\_cron + Edge Functions | Runs every few minutes; Vercel’s free cron is too infrequent |
+| Sample test runs | Judge0 CE (hosted free tier first) | Vercel can’t compile C++ itself |
+| Solution storage | GitHub repo `cp-solutions` via the GitHub API | One file per accepted problem, committed automatically |
+| Charts | Recharts | Simple React charts for rating and heatmaps |
+
+## Version 1 features
+
+Version 1 is Codeforces end to end: it should already replace opening codeforces.com for daily practice.
+
+1. **Home (“Today”)**
+   - Live and upcoming contests across all three platforms, with countdowns and a Register button.
+   - Upsolve queue: every problem attempted in a contest but not solved, oldest first.
+   - Three recommended problems: unsolved, in your weakest tags, 100 to 300 above your comfort rating.
+   - Current rating, streak and problems solved this week.
+2. **Problem workspace**
+   - Statement on the left, editor on the right, sample tests underneath, like the Codeforces layout.
+   - Editor: C++ default, your template preloaded, Codeforces-style look, Vim keys optional, draft autosaved.
+   - Run on samples and on custom input before submitting.
+   - Submit button: copies code, opens the submit page with the problem selected, then tracks the verdict.
+3. **Verdict tracking**
+   - Polls the Codeforces API after each submit and shows the verdict, time and memory in the workspace.
+   - On Accepted: commits the solution to GitHub and removes the problem from the upsolve queue.
+4. **Analytics (Codeforces)**
+   - Rating history graph.
+   - Tag by rating-band grid: solve rate and average wrong attempts per cell, weakest cells highlighted.
+   - Solved-by-rating histogram and a daily activity heatmap.
+5. **Live contest mode**
+   - During a contest you’re registered for, Home becomes the contest: problem list, timer, your verdicts per problem.
+   - After the contest ends, unsolved problems go straight into the upsolve queue.
+6. **Problem browser**
+   - Filter the Codeforces problemset by rating, tag and solved status; open any problem in the workspace.
+
+## Later versions
+
+| Version | Adds |
+| --- | --- |
+| 2 | AtCoder sync and analytics; LeetCode sync, direct LeetCode submit; one combined activity heatmap |
+| 3 | Post-contest report (rating change, minutes per problem, what to upsolve); spaced-repetition revision list for problems you struggled with; notes per problem |
+| 4 | Virtual contests with a performance estimate; topic ladders (e.g. 30 DP problems 1400 to 1900); weekly review email or page |
+| Optional | Tiny Firefox add-on as plumbing for true one-click Codeforces submit and register; friends and rivals comparison |
+
+Send more feature ideas any time: each one gets slotted into a version here before it’s built.
+
+## Solve, submit and live contests
+
+Every problem follows one loop inside the workspace; the only step outside the site is the final Submit click on Codeforces and AtCoder.
+
+*Diagram: Every submit ends in a verdict on your dashboard; Accepted code goes to GitHub (solve and submit loop · 2 checks)*
+
++ Pick a problem
++ Write code
++ Run samples
++ Samples pass?
++ Submit · LeetCode: sent by server · CF, AtCoder: handoff tab
++ Verdict polled
++ Accepted?
++ Commit to GitHub (highlighted) · upsolve queue cleared
++ Pick a problem → Write code
++ Write code → Run samples
++ Run samples → Samples pass?
++ Samples pass? → Write code: no: back to the editor
++ Samples pass? → Submit: yes
++ Submit → Verdict polled
++ Verdict polled → Accepted?
++ Accepted? → Commit to GitHub: yes
++ Accepted? → Write code: no: fix and resubmit
+
+A wrong verdict keeps you in the workspace with the verdict, failing test number (when the platform reports it) and your code side by side.
+
+**Live contest mode**
+
+- **Before.** The contest card appears on Today with a countdown; Register opens the platform’s registration page in one click.
+- **During.** Today switches to the contest: problem list, timer, your verdict per problem, refreshed every few seconds from the API. Each problem opens in the workspace.
+- **After.** Problems you attempted but didn’t solve land in the upsolve queue automatically; from version 3, a post-contest report is generated.
+
+## Data model
+
+Eight Supabase (Postgres) tables cover version 1 and leave room for the other platforms; every row carries a `platform` column (`cf`, `lc`, `ac`).
+
+| Table | Holds | Key columns |
+| --- | --- | --- |
+| `accounts` | Your handle per platform | platform, handle, last\_synced\_at |
+| `problems` | Problem catalogue, synced from each platform | platform, problem\_id, name, rating, tags\[\], url |
+| `submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest |
+| `contests` | Upcoming, live and past contests | platform, contest\_id, name, start\_at, duration, registered |
+| `upsolve_queue` | Problems tried in a contest and not solved | problem\_id, contest\_id, added\_at, solved\_at |
+| `drafts` | Editor code per problem, autosaved | problem\_id, language, code, updated\_at |
+| `solutions` | Accepted code pushed to GitHub | problem\_id, submission\_id, github\_path, commit\_sha |
+| `sync_state` | Cursor per platform so syncs fetch only new data | platform, cursor, last\_run\_at, last\_error |
+
+Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `submissions` and `problems`, not stored tables, so they’re always current.
+
+## Design direction
+
+A quiet dark tool built for long practice sessions, following the [Website playbook](https://claude.ai/artifact/DpagxovBFKGsGeoYHi3kLv). Its “Rules for Claude” block goes into the repo’s `CLAUDE.md` before any UI is built.
+
+From the playbook, applied here:
+
+- **Speed first.** Skeleton loaders instead of blank pages; every action answers within 400 ms.
+- **Motion kept small.** Under 300 ms, transform and opacity only, ease-out; buttons scale to 0.97 when pressed; respects reduced motion.
+- **Peak moment.** On Accepted: a check-draw animation and the solved count ticking up like an odometer. Nothing flashy elsewhere.
+- **Verdicts readable without colour.** Every verdict shows its word or icon as well as green or red.
+- **Code font with slashed zeros** in the editor and in IDs, so 0 and O never get confused.
+- **Avoid the vibe-coded tells:** no purple-and-black neon, no gradient orbs, no bento grid, no Inter-only type, no icons on every line, no drop shadows.
+- **Keyboard-first.** Shortcuts for run, submit, next problem and the command palette, since the hands stay on the keyboard while coding.
+
+Visual options (dark palette, type pairing, layout of the Today page) get mocked up in a Design canvas at milestone 2, before the UI code is written.
+
+## Build order
+
+Eight milestones, each shippable to Vercel on its own. Each one starts with `/ecc:plan` in Claude Code and ends with `/code-review` before merging.
+
+1. **Foundations.** Next.js repo, Supabase project, GitHub login locked to your account, deploy an empty shell to Vercel.
+2. **Design pass.** Mock the Today page and the workspace, pick palette and type, write `DESIGN.md` and add the playbook rules to `CLAUDE.md`.
+3. **Codeforces sync.** Pull your submissions, rating history and the problemset into Supabase; scheduled refresh.
+4. **Analytics v1.** Rating graph, tag-by-rating grid, histogram, heatmap.
+5. **Problem workspace.** Statement, editor, sample runner, drafts.
+6. **Submit + verdict loop.** Handoff submit, verdict polling, GitHub commit on Accepted, upsolve queue.
+7. **Contests.** Calendar for all three platforms, register handoff, live contest mode.
+8. **Recommendations.** Weak-tag ranking and the three daily picks on Today.
+
+Version 2 (LeetCode and AtCoder) starts after milestone 8.
+
+## Risks and early tests
+
+Four things could change the plan, so each gets a short test in milestone 1 before the features that depend on it.
+
+| Risk | Test | Fallback if it fails |
+| --- | --- | --- |
+| Codeforces problem statements can’t be fetched from Vercel (Cloudflare) | Fetch one problem page from a Vercel function | Statement opens in a side tab, or a statement cache filled from your own browser |
+| LeetCode rejects submissions from Vercel’s servers | Submit one easy problem with your session cookie from a Vercel function | Handoff submit, same as Codeforces |
+| Sample-run service limits too tight (Judge0 free tier) | Run 50 C++ compiles in a day | Self-host Judge0 on a free VM |
+| Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s |
+
+Open question: Supabase scheduled jobs (pg\_cron) can run every minute, but Vercel’s free cron runs only once a day, so all scheduled syncing lives in Supabase. To confirm against current plan limits during milestone 1.
