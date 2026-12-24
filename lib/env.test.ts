@@ -42,6 +42,10 @@ describe("readOwnerUserId", () => {
     expect(readOwnerUserId({ OWNER_USER_ID: OWNER_ID })).toBe(OWNER_ID);
   });
 
+  test("lowercases the id so it matches Supabase's lowercase sub claim", () => {
+    expect(readOwnerUserId({ OWNER_USER_ID: OWNER_ID.toUpperCase() })).toBe(OWNER_ID);
+  });
+
   test("trims surrounding whitespace", () => {
     expect(readOwnerUserId({ OWNER_USER_ID: `  ${OWNER_ID}\n` })).toBe(OWNER_ID);
   });

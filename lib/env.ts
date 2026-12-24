@@ -50,7 +50,8 @@ export function readSupabaseEnv(env: EnvSource = process.env): SupabaseEnv {
  * malformed, which locks everyone out (fail closed).
  */
 export function readOwnerUserId(env: EnvSource = process.env): string | null {
-  const parsed = z.uuid().safeParse(env.OWNER_USER_ID?.trim());
+  // Supabase's `sub` claim is lowercase; normalise so a pasted uppercase id still matches.
+  const parsed = z.uuid().safeParse(env.OWNER_USER_ID?.trim().toLowerCase());
   return parsed.success ? parsed.data : null;
 }
 

@@ -181,6 +181,31 @@ describe("runJudge0Probe", () => {
     expect(outcome).toMatchObject({ ok: false, verdict: "unexpected_response" });
   });
 
+  test("stops polling once its overall time budget is spent", async () => {
+    // Arrange: every request takes 10 s on a fake clock; sleeps take 1 s.
+    let clock = 0;
+    const slow = (response: Response) => {
+      clock += 10_000;
+      return response;
+    };
+    const fetchFn = fakeFetch(
+      (url) => (url.endsWith("/languages") ? slow(jsonResponse(LANGUAGES)) : undefined),
+      (url, init) =>
+        init?.method === "POST" ? slow(jsonResponse({ token: "tok-3" }, 201)) : undefined,
+      () => slow(jsonResponse(submission(1, "In Queue"))),
+    );
+    const sleep = async (ms: number) => {
+      clock += ms;
+    };
+
+    // Act
+    const outcome = await runJudge0Probe(RAPID, { fetch: fetchFn, sleep, now: () => clock });
+
+    // Assert: languages + submit + 3 polls, well under the 10-poll cap.
+    expect(outcome).toMatchObject({ ok: false, verdict: "timeout_waiting" });
+    expect(fetchFn.calls).toHaveLength(5);
+  });
+
   test("gives up with timeout_waiting when the run never finishes", async () => {
     const fetchFn = fakeFetch(
       (url) => (url.endsWith("/languages") ? jsonResponse(LANGUAGES) : undefined),

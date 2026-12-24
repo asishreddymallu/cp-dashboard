@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Judge0Env } from "@/lib/env";
-import { fetchWithTimeout, readJson, type FetchFn, type ProbeOutcome } from "./run";
+import { fetchWithTimeout, PROBE_TIMEOUT_MS, readJson, type FetchFn, type ProbeOutcome } from "./run";
 
 const CPP_SOURCE = [
   "#include <iostream>",
@@ -17,6 +17,9 @@ const EXPECTED_STDOUT = "5";
 
 const POLL_INTERVAL_MS = 1_000;
 const MAX_POLLS = 10;
+/** Whole-probe budget; keep it under the route's maxDuration so the owner gets JSON, not a 504. */
+export const JUDGE0_BUDGET_MS = 45_000;
+const MIN_REQUEST_MS = 1;
 const OUTPUT_PREVIEW_CHARS = 500;
 const RESULT_FIELDS = "status,stdout,stderr,compile_output,message,time,memory";
 
@@ -35,11 +38,13 @@ export interface Judge0Language {
 export interface Judge0Deps {
   fetch: FetchFn;
   sleep: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 const DEFAULT_DEPS: Judge0Deps = {
   fetch,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: Date.now,
 };
 
 const languagesSchema = z.array(z.object({ id: z.number(), name: z.string() }));
@@ -56,6 +61,7 @@ const submissionSchema = z.object({
 
 type Step<T> = { ok: true; value: T } | { ok: false; outcome: ProbeOutcome };
 type Judge0Call = (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
+type Remaining = () => number;
 
 /** One C++ compile-and-run on Judge0: list languages, submit, poll for the result. */
 export async function runJudge0Probe(
@@ -71,9 +77,18 @@ export async function runJudge0Probe(
     };
   }
 
+  const now = deps.now ?? Date.now;
+  const deadline = now() + JUDGE0_BUDGET_MS;
+  const remaining: Remaining = () => deadline - now();
+
   const headers = judge0Headers(env);
+  // Each request gets its normal timeout, cut short so the probe never outlives its budget.
   const call: Judge0Call = (path, init) =>
-    fetchWithTimeout(deps.fetch, `${env.url}${path}`, { ...init, headers });
+    fetchWithTimeout(deps.fetch, `${env.url}${path}`, {
+      ...init,
+      headers,
+      timeoutMs: Math.max(MIN_REQUEST_MS, Math.min(PROBE_TIMEOUT_MS, remaining())),
+    });
 
   const language = await fetchCppLanguage(call);
   if (!language.ok) return language.outcome;
@@ -81,7 +96,7 @@ export async function runJudge0Probe(
   const token = await submitSource(call, language.value);
   if (!token.ok) return token.outcome;
 
-  return pollResult(call, token.value, language.value, deps.sleep);
+  return pollResult(call, token.value, language.value, { sleep: deps.sleep, remaining });
 }
 
 export function judge0Headers({ url, apiKey }: Judge0Env): Record<string, string> {
@@ -167,11 +182,11 @@ async function pollResult(
   call: Judge0Call,
   token: string,
   language: Judge0Language,
-  sleep: Judge0Deps["sleep"],
+  { sleep, remaining }: { sleep: Judge0Deps["sleep"]; remaining: Remaining },
 ): Promise<ProbeOutcome> {
   const path = `/submissions/${encodeURIComponent(token)}?base64_encoded=false&fields=${RESULT_FIELDS}`;
 
-  for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_POLLS && remaining() > POLL_INTERVAL_MS; attempt += 1) {
     await sleep(POLL_INTERVAL_MS);
     const response = await call(path);
     const failure = httpFailure(response);
@@ -184,7 +199,7 @@ async function pollResult(
   return {
     ok: false,
     verdict: "timeout_waiting",
-    message: `Judge0 hadn't finished after ${MAX_POLLS} checks, ${POLL_INTERVAL_MS / 1000} s apart.`,
+    message: `Judge0 hadn't finished the run within ${JUDGE0_BUDGET_MS / 1000} s or ${MAX_POLLS} checks.`,
     httpStatus: null,
   };
 }

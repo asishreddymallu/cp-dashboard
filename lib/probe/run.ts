@@ -35,6 +35,8 @@ export interface ProbeRequest {
   method?: "GET" | "POST";
   headers?: Record<string, string>;
   body?: string;
+  /** Defaults to PROBE_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 interface RunOptions {
@@ -95,7 +97,7 @@ export function fetchWithTimeout(
     headers: { "user-agent": PROBE_USER_AGENT, ...request.headers },
     body: request.body,
     cache: "no-store",
-    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(request.timeoutMs ?? PROBE_TIMEOUT_MS),
   });
 }
 

@@ -49,7 +49,7 @@ export function decideAccess({ pathname, userId, ownerUserId }: AccessRequest): 
     return { action: "allow", signOut: false };
   }
 
-  // Signed in, but not as the owner: drop the session everywhere.
+  // Signed in, but not as the owner: clear this browser's session cookies.
   if (isLogin) return { action: "allow", signOut: true };
   if (isApi) return { action: "deny", status: 403, signOut: true };
   return { action: "redirect", location: NOT_ALLOWED_PATH, signOut: true };

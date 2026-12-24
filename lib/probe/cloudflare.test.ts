@@ -28,6 +28,12 @@ describe("detectCloudflareBlock", () => {
     expect(detectCloudflareBlock(reply)).toBe("blocked");
   });
 
+  test("does not match an error-code phrase inside a JSON body", () => {
+    const body = JSON.stringify({ status: "FAILED", comment: "see error code: 1020 in logs" });
+
+    expect(detectCloudflareBlock(snapshot(400, { server: "cloudflare" }, body))).toBeNull();
+  });
+
   test("does not blame Cloudflare for the site's own 403 passed through it", () => {
     const reply = snapshot(403, { server: "cloudflare" }, "CSRF verification failed.");
 

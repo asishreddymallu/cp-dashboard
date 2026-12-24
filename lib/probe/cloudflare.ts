@@ -16,7 +16,8 @@ const CHALLENGE_MARKERS = [
   "Enable JavaScript and cookies to continue",
 ];
 const BLOCK_MARKERS = ["Attention Required! | Cloudflare", "used Cloudflare to restrict access"];
-const ERROR_CODE = /error code: 10\d\d/;
+// Cloudflare's plain-text error replies are the whole body, e.g. "error code: 1020".
+const ERROR_CODE = /^\s*error code: 10\d\d\s*$/;
 
 export function detectCloudflareBlock({ headers, body }: HttpSnapshot): CloudflareBlock | null {
   if (headers.get("cf-mitigated") === "challenge") return "challenge";
