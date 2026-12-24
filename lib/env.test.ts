@@ -23,7 +23,7 @@ describe("readSupabaseEnv", () => {
 
   test("throws a message naming the missing variables", () => {
     expect(() => readSupabaseEnv({})).toThrow(
-      /NEXT_PUBLIC_SUPABASE_URL.*NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/s,
+      /NEXT_PUBLIC_SUPABASE_URL.*NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/,
     );
   });
 
