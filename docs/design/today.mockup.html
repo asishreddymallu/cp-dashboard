@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today · CP Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101113}
+a{color:#ECEAE5;text-decoration:none}a:hover{color:#F0A23B}
+.mono{font-family:'JetBrains Mono',monospace;font-feature-settings:'zero' 1,'liga' 0,'calt' 0;font-variant-ligatures:none}
+.row:hover{background:#1C1D21}
+button{font-family:inherit;cursor:pointer}
+button:active{scale:.97}
+button,.row{transition:scale 150ms ease-out,background 150ms ease-out}
+</style>
+</helmet>
+<div style="min-height: 880px; background: #101113; color: #ECEAE5; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+
+<nav aria-label="Main" style="flex: 1 1 200px; max-width: 232px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #26282C; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 24px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="#F0A23B" stroke-width="2"></rect><path d="M7 8l4 3-4 3M12 15h4" fill="none" stroke="#F0A23B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="font-weight: 600; font-size: 15px">CP Dashboard</span>
+</div>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; background: #1F2024; font-weight: 500">Today</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #A8A6A0">Problems</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #A8A6A0">Contests</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #A8A6A0">Analytics</a>
+<div style="flex-grow: 1"></div>
+<div style="padding: 12px; border-top: 1px solid #26282C; display: flex; flex-direction: column; gap: 6px">
+<span class="mono" style="font-size: 12px; color: #A8A6A0">asishreddymallu</span>
+<span style="font-size: 12px; color: #A8A6A0"><span class="mono" style="padding: 1px 6px; border: 1px solid #34363B; border-radius: 4px">Ctrl K</span> command palette</span>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 24px; max-width: 1240px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div>
+<p style="margin: 0 0 4px; color: #A8A6A0">Thursday, 24 December</p>
+<h1 style="margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.01em">Today</h1>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div style="padding: 10px 16px; border: 1px solid #26282C; border-radius: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 120px">
+<span style="font-size: 12px; color: #A8A6A0">Codeforces rating</span>
+<span class="mono" style="font-size: 20px; font-weight: 600"><span style="color: #3CC4B8">1432</span> <span style="font-size: 13px; color: #6CC28A">+38</span></span>
+</div>
+<div style="padding: 10px 16px; border: 1px solid #26282C; border-radius: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 110px">
+<span style="font-size: 12px; color: #A8A6A0">Streak</span>
+<span class="mono" style="font-size: 20px; font-weight: 600">6 days</span>
+</div>
+<div style="padding: 10px 16px; border: 1px solid #26282C; border-radius: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 110px">
+<span style="font-size: 12px; color: #A8A6A0">Solved this week</span>
+<span class="mono" style="font-size: 20px; font-weight: 600">14</span>
+</div>
+</div>
+</header>
+
+<section aria-label="Next contest" style="border: 1px solid #5A4220; background: #1A1610; border-radius: 12px; padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: #F0A23B">NEXT CONTEST · CODEFORCES</span>
+<span style="font-size: 18px; font-weight: 600">Codeforces Round (Div. 2)</span>
+<span style="color: #A8A6A0">Today, 20:05 IST · 2 h · You are not registered yet</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+<span style="font-size: 12px; color: #A8A6A0">Starts in</span>
+<span class="mono" style="font-size: 28px; font-weight: 600; color: #F0A23B">01:42:10</span>
+</div>
+<button style="height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: #F0A23B; color: #1A1206; font-size: 14px; font-weight: 600">Register on Codeforces</button>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<section aria-labelledby="upsolve-h" style="flex: 3 1 480px; min-width: 0; border: 1px solid #26282C; border-radius: 12px; overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 16px 20px; border-bottom: 1px solid #26282C">
+<h2 id="upsolve-h" style="margin: 0; font-size: 16px; font-weight: 600">Upsolve queue <span class="mono" style="color: #A8A6A0; font-weight: 400">4</span></h2>
+<span style="font-size: 12px; color: #A8A6A0">Tried in a contest, not solved yet</span>
+</div>
+<div class="row" style="display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid #1F2024">
+<span class="mono" style="width: 76px; white-space: nowrap; color: #A8A6A0">2305D</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Problem D</span><span style="font-size: 12px; color: #A8A6A0">Round 2305 · 3 days ago · 2 wrong answers</span></div>
+<span class="mono" style="padding: 3px 8px; border-radius: 6px; border: 1px solid #3B5FCC; color: #8FA6FF; font-size: 12px">1700</span>
+<a href="Workspace.dc.html" style="padding: 8px 14px; border: 1px solid #34363B; border-radius: 8px; font-weight: 500">Solve</a>
+</div>
+<div class="row" style="display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid #1F2024">
+<span class="mono" style="width: 76px; white-space: nowrap; color: #A8A6A0">2294C</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Problem C</span><span style="font-size: 12px; color: #A8A6A0">Round 2294 · 1 week ago · time limit exceeded</span></div>
+<span class="mono" style="padding: 3px 8px; border-radius: 6px; border: 1px solid #2A8F86; color: #3CC4B8; font-size: 12px">1500</span>
+<a href="Workspace.dc.html" style="padding: 8px 14px; border: 1px solid #34363B; border-radius: 8px; font-weight: 500">Solve</a>
+</div>
+<div class="row" style="display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid #1F2024">
+<span class="mono" style="width: 76px; white-space: nowrap; color: #A8A6A0">abc430 E</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Problem E</span><span style="font-size: 12px; color: #A8A6A0">AtCoder ABC 430 · 1 week ago · not submitted</span></div>
+<span class="mono" style="padding: 3px 8px; border-radius: 6px; border: 1px solid #2A8F86; color: #3CC4B8; font-size: 12px">1400</span>
+<a href="Workspace.dc.html" style="padding: 8px 14px; border: 1px solid #34363B; border-radius: 8px; font-weight: 500">Solve</a>
+</div>
+<div class="row" style="display: flex; align-items: center; gap: 14px; padding: 14px 20px">
+<span class="mono" style="width: 76px; white-space: nowrap; color: #A8A6A0">2281B</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Problem B</span><span style="font-size: 12px; color: #A8A6A0">Round 2281 · 2 weeks ago · 3 wrong answers</span></div>
+<span class="mono" style="padding: 3px 8px; border-radius: 6px; border: 1px solid #3E7F49; color: #6CC28A; font-size: 12px">1200</span>
+<a href="Workspace.dc.html" style="padding: 8px 14px; border: 1px solid #34363B; border-radius: 8px; font-weight: 500">Solve</a>
+</div>
+</section>
+
+<section aria-labelledby="picks-h" style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 id="picks-h" style="margin: 0; font-size: 16px; font-weight: 600">Today's picks</h2>
+<span style="font-size: 12px; color: #A8A6A0">Weakest tags, 100–300 above comfort</span>
+</div>
+<a href="Workspace.dc.html" style="border: 1px solid #26282C; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600">1 · Dynamic programming</span><span class="mono" style="color: #8FA6FF">1600</span></div>
+<span style="font-size: 13px; color: #A8A6A0">Your dp solve rate at 1500+ is 31%, lowest of any tag.</span>
+</a>
+<a href="Workspace.dc.html" style="border: 1px solid #26282C; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600">2 · Constructive algorithms</span><span class="mono" style="color: #3CC4B8">1500</span></div>
+<span style="font-size: 13px; color: #A8A6A0">Average 2.4 wrong answers before Accepted on this tag.</span>
+</a>
+<a href="Workspace.dc.html" style="border: 1px solid #26282C; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600">3 · Graphs</span><span class="mono" style="color: #3CC4B8">1500</span></div>
+<span style="font-size: 13px; color: #A8A6A0">Not practised in 19 days.</span>
+</a>
+</section>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="up-h" style="flex: 3 1 480px; min-width: 0; border: 1px solid #26282C; border-radius: 12px; padding: 16px 20px; display: flex; flex-direction: column; gap: 4px">
+<h2 id="up-h" style="margin: 0 0 8px; font-size: 16px; font-weight: 600">Upcoming</h2>
+<div style="display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #1F2024">
+<span class="mono" style="width: 36px; font-size: 12px; color: #A8A6A0">CF</span><span style="flex: 1 1 auto">Educational Round</span><span class="mono" style="color: #A8A6A0">Sat 20:05</span><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #34363B; background: transparent; color: #ECEAE5">Register</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #1F2024">
+<span class="mono" style="width: 36px; font-size: 12px; color: #A8A6A0">AC</span><span style="flex: 1 1 auto">AtCoder Beginner Contest</span><span class="mono" style="color: #A8A6A0">Sat 17:30</span><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #34363B; background: transparent; color: #ECEAE5">Register</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 8px 0">
+<span class="mono" style="width: 36px; font-size: 12px; color: #A8A6A0">LC</span><span style="flex: 1 1 auto">LeetCode Weekly Contest</span><span class="mono" style="color: #A8A6A0">Sun 08:00</span><button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #34363B; background: transparent; color: #ECEAE5">Register</button>
+</div>
+</section>
+
+<section aria-labelledby="weak-h" style="flex: 2 1 320px; min-width: 0; border: 1px solid #26282C; border-radius: 12px; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="weak-h" style="margin: 0; font-size: 16px; font-weight: 600">Solve rate by tag, 1400+</h2>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between"><span>dp</span><span class="mono">31%</span></div><div style="height: 6px; background: #24262A; border-radius: 3px"><div style="width: 31%; height: 6px; background: #F07A5F; border-radius: 3px"></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between"><span>constructive</span><span class="mono">38%</span></div><div style="height: 6px; background: #24262A; border-radius: 3px"><div style="width: 38%; height: 6px; background: #F07A5F; border-radius: 3px"></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between"><span>graphs</span><span class="mono">44%</span></div><div style="height: 6px; background: #24262A; border-radius: 3px"><div style="width: 44%; height: 6px; background: #C9A257; border-radius: 3px"></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between"><span>greedy</span><span class="mono">71%</span></div><div style="height: 6px; background: #24262A; border-radius: 3px"><div style="width: 71%; height: 6px; background: #6CC28A; border-radius: 3px"></div></div></div>
+</section>
+</div>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

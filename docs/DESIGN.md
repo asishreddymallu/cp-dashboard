@@ -1,0 +1,91 @@
+# CP Dashboard design system
+
+Approved 25 Dec 2026. Source mockups: `docs/design/today.mockup.html` and
+`docs/design/workspace.mockup.html` (exported from the Claude design canvas;
+they use a canvas runtime, so read them for layout, spacing and styles, not as
+code to copy). All numbers and problem names in the mockups are placeholders.
+
+The look: a quiet near-black workspace for long practice sessions. One amber
+accent for actions and timers. Verdicts always carry a word or icon as well as
+a colour. Code and numbers in a monospace font with slashed zeros.
+
+## Colour tokens
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `bg` | `#101113` | Page background |
+| `bg-editor` | `#0C0D0F` | Code editor surface |
+| `surface` | `#17181B` | Inputs, sample boxes, selects |
+| `surface-hover` | `#1C1D21` | Row hover |
+| `surface-active` | `#1F2024` | Active nav item, active tab |
+| `track` | `#24262A` | Progress bar track |
+| `border` | `#26282C` | Card and section borders |
+| `border-subtle` | `#1F2024` | Dividers between rows |
+| `border-strong` | `#34363B` | Secondary button and chip outlines |
+| `text` | `#ECEAE5` | Primary text |
+| `text-soft` | `#C9C7C1` | Secondary body text |
+| `text-muted` | `#A8A6A0` | Labels, meta lines (passes 4.5:1 on `bg`) |
+| `accent` | `#F0A23B` | Primary buttons, timers, "next contest" label |
+| `accent-ink` | `#1A1206` | Text on accent buttons |
+| `accent-bg` | `#1A1610` | Contest banner and pending-verdict bar background |
+| `accent-border` | `#5A4220` | Contest banner border |
+| `ok` | `#6CC28A` | Accepted, passed (border `#3E7F49`) |
+| `bad` | `#F07A5F` | Wrong answer, failed (border `#8A4433`) |
+| `warn` | `#C9A257` | Middling values in bars |
+
+Never use colour alone for meaning: pair `ok`/`bad` with a word and an icon.
+
+## Codeforces rating colours (chips and rating numbers)
+
+| Rating | Rank | Text | Chip border |
+| --- | --- | --- | --- |
+| < 1200 | Newbie | `#A8A6A0` | `#34363B` |
+| 1200–1399 | Pupil | `#6CC28A` | `#3E7F49` |
+| 1400–1599 | Specialist | `#3CC4B8` | `#2A8F86` |
+| 1600–1899 | Expert | `#8FA6FF` | `#3B5FCC` |
+| 1900–2099 | Candidate Master | `#C99AE6` | `#7A4E99` |
+| 2100–2399 | Master | `#FFB25C` | `#8A5A22` |
+| 2400+ | Grandmaster and above | `#FF6B6B` | `#8A3434` |
+
+Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border, no fill.
+
+## Type
+
+- UI: **IBM Plex Sans** 400/500/600. Body 14 px; meta lines 12–13 px; section titles 16 px/600; page title 30 px/600, letter-spacing -0.01em.
+- Code and numbers: **JetBrains Mono** 400/600 with `font-feature-settings: 'zero' 1` (slashed zero) and ligatures OFF (`font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0`) so `<=` and `>=` stay as typed.
+- Uppercase labels ("NEXT CONTEST", "STATEMENT"): 12 px/600, letter-spacing 0.06em.
+- Syntax colours: keyword `#E0A869`, type `#7FB7D9`, number `#D98E73`, string `#9CC98A`, comment and line numbers `#7A7872`.
+
+## Spacing, radii, layout
+
+- Spacing steps: 4, 8, 12, 16, 20, 24, 32, 40. Page padding 32px 40px; gap between sections 24 px.
+- Radii: cards and banners 12 px; buttons, inputs, nav items 8–10 px; chips 6 px.
+- Borders 1 px; no shadows, no gradients.
+- App shell: sidebar 200–232 px with a right border, main content max-width 1240 px. At phone width the sidebar stacks above the content.
+- Today page: header (title + 3 stat tiles), contest banner, then two rows split about 3:2 (upsolve queue | today's picks; upcoming | solve rate by tag).
+- Workspace: top bar (back, problem id + name + rating chip + tags/limits, language select, Run samples, Submit), statement pane about 40% (max 600 px), editor about 60% with a tests panel underneath (tabs: Samples, Custom input, Submissions) and a verdict bar at the bottom.
+
+## Components
+
+- **Stat tile:** 1 px border, radius 10, padding 10px 16px, 12 px muted label over a 20 px/600 mono value.
+- **Card / section:** 1 px `border`, radius 12, header row 16px 20px with a bottom border.
+- **List row:** padding 14px 20px, divider `border-subtle`, hover `surface-hover`; id column 76 px mono muted, no wrapping.
+- **Primary button:** `accent` fill, `accent-ink` text, 600, height 40–44 px, radius 10, no border.
+- **Secondary button:** transparent or `surface`, 1 px `border-strong`, `text`, height 36–40 px.
+- **Verdict chip:** 1 px coloured border, coloured 600 text, a check or cross icon, optional mono timing in muted.
+- **Pending-verdict bar:** `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, explanation in muted.
+- **Tag bar:** label and mono percentage on one line, 6 px bar underneath on `track`; colour by value (`bad` under 40%, `warn` 40–60%, `ok` above).
+
+## Motion and interaction
+
+Follow the "Website craft rules" in `CLAUDE.md`. In short: everything under
+300 ms, ease-out, only transform and opacity; buttons scale to 0.97 when
+pressed; skeleton loaders instead of blank states; on Accepted, a check-draw
+animation and the solved count ticking up; respect `prefers-reduced-motion`.
+Keyboard: Ctrl+Enter runs samples, Ctrl+K opens the command palette.
+
+## Avoid
+
+Purple-and-black neon, gradient washes or orbs, bento grids, three-card
+feature rows, coloured left stripes on cards, emoji, icons on every line,
+drop shadows, Inter/Geist as the only fonts.
