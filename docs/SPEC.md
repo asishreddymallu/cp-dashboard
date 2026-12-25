@@ -183,11 +183,11 @@ Version 2 (LeetCode and AtCoder) starts after milestone 8.
 
 Four things could change the plan, so each gets a short test in milestone 1 before the features that depend on it.
 
-| Risk | Test | Fallback if it fails |
-| --- | --- | --- |
-| Codeforces problem statements can’t be fetched from Vercel (Cloudflare) | Fetch one problem page from a Vercel function | Statement opens in a side tab, or a statement cache filled from your own browser |
-| LeetCode rejects submissions from Vercel’s servers | Submit one easy problem with your session cookie from a Vercel function | Handoff submit, same as Codeforces |
-| Sample-run service limits too tight (Judge0 free tier) | Run 50 C++ compiles in a day | Self-host Judge0 on a free VM |
-| Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s |
+| Risk | Test | Fallback if it fails | Result (M1, 25 Dec 2026) |
+| --- | --- | --- | --- |
+| Codeforces problem statements can’t be fetched from Vercel (Cloudflare) | Fetch one problem page from a Vercel function | Statement opens in a side tab, or a statement cache filled from your own browser | Blocked: Cloudflare challenge, HTTP 403 (`cloudflare_challenge`, from bom1) |
+| LeetCode rejects submissions from Vercel’s servers | Submit one easy problem with your session cookie from a Vercel function | Handoff submit, same as Codeforces | Not run yet: session cookies not set (`not_configured`). The M1 probe only checks sign-in; it doesn’t submit |
+| Sample-run service limits too tight (Judge0 free tier) | Run 50 C++ compiles in a day | Self-host Judge0 on a free VM | Not run: ce.judge0.com returned HTTP 502 twice (`unexpected_response`), so not even one compile ran |
+| Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s | API reachable from bom1: `ok`, 5 submissions in 259 ms. Polling at 5 s not tested yet |
 
 Open question: Supabase scheduled jobs (pg\_cron) can run every minute, but Vercel’s free cron runs only once a day, so all scheduled syncing lives in Supabase. To confirm against current plan limits during milestone 1.

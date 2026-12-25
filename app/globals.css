@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Dark-only until the milestone 2 design pass picks the real palette. */
+:root {
+  color-scheme: dark;
+}
