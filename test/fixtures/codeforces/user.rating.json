@@ -1,0 +1,266 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "contestId": 2147,
+      "contestName": "Codeforces Global Round 29 (Div. 1 + Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 10242,
+      "ratingUpdateTimeSeconds": 1758389700,
+      "oldRating": 0,
+      "newRating": 398
+    },
+    {
+      "contestId": 2146,
+      "contestName": "Codeforces Round 1052 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 11561,
+      "ratingUpdateTimeSeconds": 1758473400,
+      "oldRating": 398,
+      "newRating": 629
+    },
+    {
+      "contestId": 2149,
+      "contestName": "Codeforces Round 1054 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 16755,
+      "ratingUpdateTimeSeconds": 1758819000,
+      "oldRating": 629,
+      "newRating": 776
+    },
+    {
+      "contestId": 2145,
+      "contestName": "Educational Codeforces Round 183 (Rated for Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 16245,
+      "ratingUpdateTimeSeconds": 1759768500,
+      "oldRating": 776,
+      "newRating": 827
+    },
+    {
+      "contestId": 2153,
+      "contestName": "Codeforces Round 1057 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 9726,
+      "ratingUpdateTimeSeconds": 1760115000,
+      "oldRating": 827,
+      "newRating": 957
+    },
+    {
+      "contestId": 2162,
+      "contestName": "Codeforces Round 1059 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 13342,
+      "ratingUpdateTimeSeconds": 1760719800,
+      "oldRating": 957,
+      "newRating": 989
+    },
+    {
+      "contestId": 2156,
+      "contestName": "Codeforces Round 1061 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 13427,
+      "ratingUpdateTimeSeconds": 1761323700,
+      "oldRating": 989,
+      "newRating": 943
+    },
+    {
+      "contestId": 2167,
+      "contestName": "Codeforces Round 1062 (Div. 4)",
+      "handle": "Asish_Uchiha",
+      "rank": 15705,
+      "ratingUpdateTimeSeconds": 1761670200,
+      "oldRating": 943,
+      "newRating": 927
+    },
+    {
+      "contestId": 2163,
+      "contestName": "Codeforces Round 1063 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 4071,
+      "ratingUpdateTimeSeconds": 1762794300,
+      "oldRating": 927,
+      "newRating": 1067
+    },
+    {
+      "contestId": 2169,
+      "contestName": "Educational Codeforces Round 184 (Rated for Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 7580,
+      "ratingUpdateTimeSeconds": 1763138100,
+      "oldRating": 1067,
+      "newRating": 1077
+    },
+    {
+      "contestId": 2195,
+      "contestName": "Codeforces Round 1080 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 6640,
+      "ratingUpdateTimeSeconds": 1771175700,
+      "oldRating": 1077,
+      "newRating": 1122
+    },
+    {
+      "contestId": 2192,
+      "contestName": "Codeforces Round 1081 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 2601,
+      "ratingUpdateTimeSeconds": 1771691700,
+      "oldRating": 1122,
+      "newRating": 1241
+    },
+    {
+      "contestId": 2202,
+      "contestName": "Codeforces Round 1082 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 3363,
+      "ratingUpdateTimeSeconds": 1771866300,
+      "oldRating": 1241,
+      "newRating": 1270
+    },
+    {
+      "contestId": 2200,
+      "contestName": "Codeforces Round 1084 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 2171,
+      "ratingUpdateTimeSeconds": 1772211000,
+      "oldRating": 1270,
+      "newRating": 1317
+    },
+    {
+      "contestId": 2240,
+      "contestName": "Codeforces Round 1105 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 2964,
+      "ratingUpdateTimeSeconds": 1782579900,
+      "oldRating": 1317,
+      "newRating": 1351
+    },
+    {
+      "contestId": 2238,
+      "contestName": "Codeforces Round 1106 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 7613,
+      "ratingUpdateTimeSeconds": 1782664500,
+      "oldRating": 1351,
+      "newRating": 1279
+    },
+    {
+      "contestId": 2254,
+      "contestName": "Codeforces Round 1114 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 2400,
+      "ratingUpdateTimeSeconds": 1785862200,
+      "oldRating": 1279,
+      "newRating": 1338
+    },
+    {
+      "contestId": 2252,
+      "contestName": "Codeforces Round 1115 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 7720,
+      "ratingUpdateTimeSeconds": 1786034100,
+      "oldRating": 1338,
+      "newRating": 1295
+    },
+    {
+      "contestId": 2253,
+      "contestName": "Educational Codeforces Round 193 (Rated for Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 2960,
+      "ratingUpdateTimeSeconds": 1786120500,
+      "oldRating": 1295,
+      "newRating": 1335
+    },
+    {
+      "contestId": 2256,
+      "contestName": "Codeforces Round 1116 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 4067,
+      "ratingUpdateTimeSeconds": 1786295100,
+      "oldRating": 1335,
+      "newRating": 1331
+    },
+    {
+      "contestId": 2257,
+      "contestName": "Codeforces Round 1117 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 1519,
+      "ratingUpdateTimeSeconds": 1786984500,
+      "oldRating": 1331,
+      "newRating": 1422
+    },
+    {
+      "contestId": 2258,
+      "contestName": "Codeforces Round 1118 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 2794,
+      "ratingUpdateTimeSeconds": 1788021300,
+      "oldRating": 1422,
+      "newRating": 1441
+    },
+    {
+      "contestId": 2259,
+      "contestName": "Codeforces Round 1119 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 1776,
+      "ratingUpdateTimeSeconds": 1788627600,
+      "oldRating": 1441,
+      "newRating": 1461
+    },
+    {
+      "contestId": 2260,
+      "contestName": "Educational Codeforces Round 194 (Rated for Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 2098,
+      "ratingUpdateTimeSeconds": 1788885300,
+      "oldRating": 1461,
+      "newRating": 1485
+    },
+    {
+      "contestId": 2263,
+      "contestName": "Codeforces Round 1120 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 1330,
+      "ratingUpdateTimeSeconds": 1789234500,
+      "oldRating": 1485,
+      "newRating": 1525
+    },
+    {
+      "contestId": 2264,
+      "contestName": "Codeforces Round 1121 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 834,
+      "ratingUpdateTimeSeconds": 1789326300,
+      "oldRating": 1525,
+      "newRating": 1583
+    },
+    {
+      "contestId": 2266,
+      "contestName": "Codeforces Round 1122 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 194,
+      "ratingUpdateTimeSeconds": 1790010300,
+      "oldRating": 1583,
+      "newRating": 1683
+    },
+    {
+      "contestId": 2267,
+      "contestName": "Codeforces Round 1123 (Div. 2)",
+      "handle": "Asish_Uchiha",
+      "rank": 5312,
+      "ratingUpdateTimeSeconds": 1790355000,
+      "oldRating": 1683,
+      "newRating": 1579
+    },
+    {
+      "contestId": 2305,
+      "contestName": "Codeforces Round 1143 (Div. 3)",
+      "handle": "Asish_Uchiha",
+      "rank": 4711,
+      "ratingUpdateTimeSeconds": 1798132500,
+      "oldRating": 1579,
+      "newRating": 1493
+    }
+  ]
+}

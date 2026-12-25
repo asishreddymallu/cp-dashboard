@@ -1,0 +1,1431 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "id": 403486266,
+      "contestId": 2305,
+      "creationTimeSeconds": 1798126028,
+      "relativeTimeSeconds": 2528,
+      "problem": {
+        "contestId": 2305,
+        "index": "C",
+        "name": "Who Clapped?",
+        "type": "PROGRAMMING",
+        "tags": [
+          "constructive algorithms",
+          "greedy",
+          "implementation",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 2305,
+        "participantId": 252941434,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "startTimeSeconds": 1798123500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 7,
+      "timeConsumedMillis": 359,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 403480845,
+      "contestId": 2305,
+      "creationTimeSeconds": 1798125544,
+      "relativeTimeSeconds": 2044,
+      "problem": {
+        "contestId": 2305,
+        "index": "C",
+        "name": "Who Clapped?",
+        "type": "PROGRAMMING",
+        "tags": [
+          "constructive algorithms",
+          "greedy",
+          "implementation",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 2305,
+        "participantId": 252941434,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "startTimeSeconds": 1798123500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 296,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 403471445,
+      "contestId": 2305,
+      "creationTimeSeconds": 1798124820,
+      "relativeTimeSeconds": 1320,
+      "problem": {
+        "contestId": 2305,
+        "index": "B",
+        "name": "Stable Wall",
+        "type": "PROGRAMMING",
+        "tags": [
+          "bitmasks",
+          "brute force",
+          "greedy",
+          "implementation",
+          "sortings"
+        ]
+      },
+      "author": {
+        "contestId": 2305,
+        "participantId": 252941434,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "startTimeSeconds": 1798123500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 5,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 403459528,
+      "contestId": 2305,
+      "creationTimeSeconds": 1798124030,
+      "relativeTimeSeconds": 530,
+      "problem": {
+        "contestId": 2305,
+        "index": "A",
+        "name": "Quiet-Hour Alarm",
+        "type": "PROGRAMMING",
+        "tags": [
+          "brute force",
+          "implementation"
+        ]
+      },
+      "author": {
+        "contestId": 2305,
+        "participantId": 252941434,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "startTimeSeconds": 1798123500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 5,
+      "timeConsumedMillis": 15,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 403453432,
+      "contestId": 2094,
+      "creationTimeSeconds": 1798123027,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2094,
+        "index": "B",
+        "name": "Bobritto Bandito",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "brute force",
+          "constructive algorithms"
+        ]
+      },
+      "author": {
+        "contestId": 2094,
+        "participantId": 221270847,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1744558500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 4,
+      "timeConsumedMillis": 15,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 403451272,
+      "contestId": 1878,
+      "creationTimeSeconds": 1798121390,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1878,
+        "index": "B",
+        "name": "Aleksa and Stack",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "constructive algorithms",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 1878,
+        "participantId": 220402582,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1695738900
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 6,
+      "timeConsumedMillis": 78,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 400432709,
+      "contestId": 2271,
+      "creationTimeSeconds": 1796055442,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2271,
+        "index": "A",
+        "name": "Robot Odd Moves",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 800,
+        "tags": [
+          "constructive algorithms",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 2271,
+        "participantId": 251390704,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791644700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 3,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 400427678,
+      "contestId": 2274,
+      "creationTimeSeconds": 1796052440,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2274,
+        "index": "A",
+        "name": "The Projections of Paco",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 800,
+        "tags": [
+          "dfs and similar",
+          "dp",
+          "hashing",
+          "implementation",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 2274,
+        "participantId": 251390701,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791743700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 4,
+      "timeConsumedMillis": 140,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 400418417,
+      "contestId": 2276,
+      "creationTimeSeconds": 1796046780,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2276,
+        "index": "A",
+        "name": "Perfect Sandwiches",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "greedy",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 2276,
+        "participantId": 251390700,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791988500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 4,
+      "timeConsumedMillis": 46,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394451901,
+      "contestId": 275,
+      "creationTimeSeconds": 1791926778,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 275,
+        "index": "A",
+        "name": "Lights Out",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 900,
+        "tags": [
+          "implementation"
+        ]
+      },
+      "author": {
+        "contestId": 275,
+        "participantId": 248453760,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1361374200
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 33,
+      "timeConsumedMillis": 46,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394450971,
+      "contestId": 1696,
+      "creationTimeSeconds": 1791925643,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1696,
+        "index": "B",
+        "name": "NIT Destroys the Universe",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 900,
+        "tags": [
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 1696,
+        "participantId": 248453744,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1656167700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 13,
+      "timeConsumedMillis": 187,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394450814,
+      "contestId": 1696,
+      "creationTimeSeconds": 1791925460,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1696,
+        "index": "B",
+        "name": "NIT Destroys the Universe",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 900,
+        "tags": [
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 1696,
+        "participantId": 248453744,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1656167700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 93,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394450081,
+      "contestId": 1696,
+      "creationTimeSeconds": 1791924694,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1696,
+        "index": "B",
+        "name": "NIT Destroys the Universe",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 900,
+        "tags": [
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 1696,
+        "participantId": 248453744,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1656167700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 109,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394449401,
+      "contestId": 1726,
+      "creationTimeSeconds": 1791923999,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1726,
+        "index": "A",
+        "name": "Mainak and Array",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 900,
+        "tags": [
+          "greedy",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 1726,
+        "participantId": 248453737,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1662474900
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 26,
+      "timeConsumedMillis": 46,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394448871,
+      "contestId": 1726,
+      "creationTimeSeconds": 1791923482,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1726,
+        "index": "A",
+        "name": "Mainak and Array",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 900,
+        "tags": [
+          "greedy",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 1726,
+        "participantId": 248453737,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1662474900
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394208340,
+      "contestId": 1462,
+      "creationTimeSeconds": 1791754613,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1462,
+        "index": "C",
+        "name": "Unique Number",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "brute force",
+          "greedy",
+          "math"
+        ]
+      },
+      "author": {
+        "contestId": 1462,
+        "participantId": 221793495,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1608042900
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 15,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394202909,
+      "contestId": 1941,
+      "creationTimeSeconds": 1791750513,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1941,
+        "index": "C",
+        "name": "Rudolf and the Ugly String",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "dp",
+          "greedy",
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 1941,
+        "participantId": 222010773,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1710167700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 16,
+      "timeConsumedMillis": 125,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394202286,
+      "contestId": 1941,
+      "creationTimeSeconds": 1791750329,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1941,
+        "index": "C",
+        "name": "Rudolf and the Ugly String",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "dp",
+          "greedy",
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 1941,
+        "participantId": 222010773,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1710167700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 15,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394201268,
+      "contestId": 1927,
+      "creationTimeSeconds": 1791749988,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1927,
+        "index": "B",
+        "name": "Following the String",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "constructive algorithms",
+          "greedy",
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 1927,
+        "participantId": 221270349,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1707230700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 6,
+      "timeConsumedMillis": 250,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394199450,
+      "contestId": 709,
+      "creationTimeSeconds": 1791749399,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 709,
+        "index": "A",
+        "name": "Juicer",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 900,
+        "tags": [
+          "implementation"
+        ]
+      },
+      "author": {
+        "contestId": 709,
+        "participantId": 248397592,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1472056500
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 58,
+      "timeConsumedMillis": 140,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394036321,
+      "contestId": 1742,
+      "creationTimeSeconds": 1791654411,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1742,
+        "index": "C",
+        "name": "Stripes",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "implementation"
+        ]
+      },
+      "author": {
+        "contestId": 1742,
+        "participantId": 219728093,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1665671700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 4,
+      "timeConsumedMillis": 62,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394036167,
+      "contestId": 1606,
+      "creationTimeSeconds": 1791654367,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1606,
+        "index": "A",
+        "name": "AB Balance",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 1606,
+        "participantId": 248305910,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1635518100
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 4,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394035962,
+      "contestId": 1606,
+      "creationTimeSeconds": 1791654312,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1606,
+        "index": "A",
+        "name": "AB Balance",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 1606,
+        "participantId": 248305910,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1635518100
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 394034967,
+      "contestId": 1971,
+      "creationTimeSeconds": 1791654052,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1971,
+        "index": "C",
+        "name": "Clock and Strings",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "implementation"
+        ]
+      },
+      "author": {
+        "contestId": 1971,
+        "participantId": 218167694,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1715351700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 3,
+      "timeConsumedMillis": 46,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393878022,
+      "contestId": 2193,
+      "creationTimeSeconds": 1791570561,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2193,
+        "index": "C",
+        "name": "Replace and Sum",
+        "type": "PROGRAMMING",
+        "rating": 1000,
+        "tags": [
+          "data structures",
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 2193,
+        "participantId": 231234132,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1769351700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 11,
+      "timeConsumedMillis": 812,
+      "memoryConsumedBytes": 921600
+    },
+    {
+      "id": 393877983,
+      "contestId": 2193,
+      "creationTimeSeconds": 1791570540,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2193,
+        "index": "B",
+        "name": "Reverse a Permutation",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 2193,
+        "participantId": 231234132,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1769351700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 9,
+      "timeConsumedMillis": 203,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393877875,
+      "contestId": 2193,
+      "creationTimeSeconds": 1791570499,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2193,
+        "index": "B",
+        "name": "Reverse a Permutation",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "greedy"
+        ]
+      },
+      "author": {
+        "contestId": 2193,
+        "participantId": 231234132,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1769351700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "COMPILATION_ERROR",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 0,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393877418,
+      "contestId": 2275,
+      "creationTimeSeconds": 1791570277,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2275,
+        "index": "C",
+        "name": "Unrequited Love",
+        "type": "PROGRAMMING",
+        "rating": 1000,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 2275,
+        "participantId": 248105399,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791384300
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 15,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393877157,
+      "contestId": 2244,
+      "creationTimeSeconds": 1791570151,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2244,
+        "index": "B",
+        "name": "Nikita and Books",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "greedy",
+          "math",
+          "sortings"
+        ]
+      },
+      "author": {
+        "contestId": 2244,
+        "participantId": 246126399,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1784039700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 26,
+      "timeConsumedMillis": 359,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393876897,
+      "contestId": 2244,
+      "creationTimeSeconds": 1791570031,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2244,
+        "index": "A",
+        "name": "Iskander and Drawings",
+        "type": "PROGRAMMING",
+        "rating": 800,
+        "tags": [
+          "dp",
+          "games",
+          "greedy",
+          "strings"
+        ]
+      },
+      "author": {
+        "contestId": 2244,
+        "participantId": 246126399,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1784039700
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 2,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393876093,
+      "contestId": 2275,
+      "creationTimeSeconds": 1791569627,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2275,
+        "index": "C",
+        "name": "Unrequited Love",
+        "type": "PROGRAMMING",
+        "rating": 1000,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 2275,
+        "participantId": 248105399,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791384300
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 393875600,
+      "contestId": 2275,
+      "creationTimeSeconds": 1791569354,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 2275,
+        "index": "C",
+        "name": "Unrequited Love",
+        "type": "PROGRAMMING",
+        "rating": 1000,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 2275,
+        "participantId": 248105399,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1791384300
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 31,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392864347,
+      "contestId": 1380,
+      "creationTimeSeconds": 1790874762,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1380,
+        "index": "A",
+        "name": "Three Indices",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 1380,
+        "participantId": 247632623,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1594565100
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "TIME_LIMIT_EXCEEDED",
+      "testset": "TESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 2000,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392864185,
+      "contestId": 1380,
+      "creationTimeSeconds": 1790874677,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1380,
+        "index": "A",
+        "name": "Three Indices",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 1380,
+        "participantId": 247632623,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1594565100
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 0,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392864102,
+      "contestId": 1380,
+      "creationTimeSeconds": 1790874630,
+      "relativeTimeSeconds": 2147483647,
+      "problem": {
+        "contestId": 1380,
+        "index": "A",
+        "name": "Three Indices",
+        "type": "PROGRAMMING",
+        "rating": 900,
+        "tags": [
+          "brute force",
+          "data structures"
+        ]
+      },
+      "author": {
+        "contestId": 1380,
+        "participantId": 247632623,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "PRACTICE",
+        "ghost": false,
+        "startTimeSeconds": 1594565100
+      },
+      "programmingLanguage": "C++20 (GCC 13-64)",
+      "verdict": "COMPILATION_ERROR",
+      "testset": "TESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 0,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392047537,
+      "contestId": 2267,
+      "creationTimeSeconds": 1790351282,
+      "relativeTimeSeconds": 4382,
+      "problem": {
+        "contestId": 2267,
+        "index": "C",
+        "name": "GCD Treasury",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 1200,
+        "tags": [
+          "greedy",
+          "math",
+          "number theory"
+        ]
+      },
+      "author": {
+        "contestId": 2267,
+        "participantId": 247125522,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "room": 546,
+        "startTimeSeconds": 1790346900
+      },
+      "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 20,
+      "timeConsumedMillis": 625,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392046467,
+      "contestId": 2267,
+      "creationTimeSeconds": 1790351141,
+      "relativeTimeSeconds": 4241,
+      "problem": {
+        "contestId": 2267,
+        "index": "C",
+        "name": "GCD Treasury",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 1200,
+        "tags": [
+          "greedy",
+          "math",
+          "number theory"
+        ]
+      },
+      "author": {
+        "contestId": 2267,
+        "participantId": 247125522,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "room": 546,
+        "startTimeSeconds": 1790346900
+      },
+      "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+      "verdict": "TIME_LIMIT_EXCEEDED",
+      "testset": "PRETESTS",
+      "passedTestCount": 2,
+      "timeConsumedMillis": 2000,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392041848,
+      "contestId": 2267,
+      "creationTimeSeconds": 1790350552,
+      "relativeTimeSeconds": 3652,
+      "problem": {
+        "contestId": 2267,
+        "index": "C",
+        "name": "GCD Treasury",
+        "type": "PROGRAMMING",
+        "points": 1000,
+        "rating": 1200,
+        "tags": [
+          "greedy",
+          "math",
+          "number theory"
+        ]
+      },
+      "author": {
+        "contestId": 2267,
+        "participantId": 247125522,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "room": 546,
+        "startTimeSeconds": 1790346900
+      },
+      "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+      "verdict": "TIME_LIMIT_EXCEEDED",
+      "testset": "PRETESTS",
+      "passedTestCount": 1,
+      "timeConsumedMillis": 2000,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392025358,
+      "contestId": 2267,
+      "creationTimeSeconds": 1790348845,
+      "relativeTimeSeconds": 1945,
+      "problem": {
+        "contestId": 2267,
+        "index": "B",
+        "name": "Fashionable Array",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 800,
+        "tags": [
+          "brute force",
+          "constructive algorithms",
+          "sortings"
+        ]
+      },
+      "author": {
+        "contestId": 2267,
+        "participantId": 247125522,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "room": 546,
+        "startTimeSeconds": 1790346900
+      },
+      "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+      "verdict": "OK",
+      "testset": "TESTS",
+      "passedTestCount": 5,
+      "timeConsumedMillis": 46,
+      "memoryConsumedBytes": 0
+    },
+    {
+      "id": 392023330,
+      "contestId": 2267,
+      "creationTimeSeconds": 1790348675,
+      "relativeTimeSeconds": 1775,
+      "problem": {
+        "contestId": 2267,
+        "index": "B",
+        "name": "Fashionable Array",
+        "type": "PROGRAMMING",
+        "points": 500,
+        "rating": 800,
+        "tags": [
+          "brute force",
+          "constructive algorithms",
+          "sortings"
+        ]
+      },
+      "author": {
+        "contestId": 2267,
+        "participantId": 247125522,
+        "members": [
+          {
+            "handle": "Asish_Uchiha"
+          }
+        ],
+        "participantType": "CONTESTANT",
+        "ghost": false,
+        "room": 546,
+        "startTimeSeconds": 1790346900
+      },
+      "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+      "verdict": "WRONG_ANSWER",
+      "testset": "PRETESTS",
+      "passedTestCount": 0,
+      "timeConsumedMillis": 0,
+      "memoryConsumedBytes": 0
+    }
+  ]
+}

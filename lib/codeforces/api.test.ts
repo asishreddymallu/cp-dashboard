@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+import { fakeFetch, jsonResponse, requestHeaders, textResponse } from "@/test/fake-fetch";
+import contestList from "@/test/fixtures/codeforces/contest.list.json";
+import problemsetProblems from "@/test/fixtures/codeforces/problemset.problems.json";
+import userRating from "@/test/fixtures/codeforces/user.rating.json";
+import userStatus from "@/test/fixtures/codeforces/user.status.json";
+import {
+  CF_SYNC_USER_AGENT,
+  CodeforcesApiError,
+  createCodeforcesClient,
+  type CodeforcesClientOptions,
+} from "./api";
+
+// Hand-written in Codeforces' documented FAILED shape.
+const CALL_LIMIT = { status: "FAILED", comment: "Call limit exceeded" };
+const NO_SUCH_HANDLE = { status: "FAILED", comment: "handle: User with handle nobody not found" };
+
+/** A clock that only moves when the client sleeps or a test advances it. */
+function fakeClock(start = 1_000_000) {
+  let now = start;
+  const sleeps: number[] = [];
+  return {
+    now: () => now,
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+      now += ms;
+    },
+    advance: (ms: number) => {
+      now += ms;
+    },
+    sleeps,
+  };
+}
+
+function clientWith(
+  fetchFn: ReturnType<typeof fakeFetch>,
+  clock = fakeClock(),
+  options: Partial<CodeforcesClientOptions> = {},
+) {
+  return createCodeforcesClient({ fetch: fetchFn, now: clock.now, sleep: clock.sleep, ...options });
+}
+
+/** Answers each call with the next response in turn. */
+function replies(...responses: Array<Response | Error>) {
+  let index = 0;
+  return fakeFetch(() => {
+    const next = responses[Math.min(index, responses.length - 1)];
+    index += 1;
+    if (next instanceof Error) throw next;
+    return next?.clone();
+  });
+}
+
+async function rejection(promise: Promise<unknown>): Promise<CodeforcesApiError> {
+  const error = await promise.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  if (!(error instanceof CodeforcesApiError)) throw new Error(`expected a CodeforcesApiError, got ${String(error)}`);
+  return error;
+}
+
+describe("Codeforces API requests", () => {
+  it("reads problemset.problems: problems and their solved counts", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse(problemsetProblems));
+    const { problems, problemStatistics } = await clientWith(fetchFn).problemset();
+
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/problemset.problems");
+    expect(problems).toHaveLength(problemsetProblems.result.problems.length);
+    expect(problemStatistics).toHaveLength(problemsetProblems.result.problemStatistics.length);
+    expect(problems[0]).toEqual({
+      contestId: problemsetProblems.result.problems[0]?.contestId,
+      index: problemsetProblems.result.problems[0]?.index,
+      name: problemsetProblems.result.problems[0]?.name,
+      rating: problemsetProblems.result.problems[0]?.rating,
+      tags: problemsetProblems.result.problems[0]?.tags,
+    });
+  });
+
+  it("asks user.status for the whole history when no page is given", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse(userStatus));
+    const submissions = await clientWith(fetchFn).userStatus("Asish_Uchiha");
+
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/user.status?handle=Asish_Uchiha");
+    expect(submissions).toHaveLength(userStatus.result.length);
+    expect(submissions[0]?.id).toBe(userStatus.result[0]?.id);
+    expect(submissions[0]?.author.participantType).toBe(
+      userStatus.result[0]?.author.participantType,
+    );
+  });
+
+  it("asks user.status for one page when given one", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ status: "OK", result: [] }));
+    await clientWith(fetchFn).userStatus("Asish_Uchiha", { from: 101, count: 100 });
+
+    expect(fetchFn.calls[0]?.url).toBe(
+      "https://codeforces.com/api/user.status?handle=Asish_Uchiha&from=101&count=100",
+    );
+  });
+
+  it("reads user.rating", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse(userRating));
+    const changes = await clientWith(fetchFn).userRating("Asish_Uchiha");
+
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/user.rating?handle=Asish_Uchiha");
+    expect(changes.at(-1)).toEqual({
+      contestId: userRating.result.at(-1)?.contestId,
+      contestName: userRating.result.at(-1)?.contestName,
+      rank: userRating.result.at(-1)?.rank,
+      ratingUpdateTimeSeconds: userRating.result.at(-1)?.ratingUpdateTimeSeconds,
+      oldRating: userRating.result.at(-1)?.oldRating,
+      newRating: userRating.result.at(-1)?.newRating,
+    });
+  });
+
+  it("asks contest.list without gym contests", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse(contestList));
+    const contests = await clientWith(fetchFn).contestList();
+
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/contest.list?gym=false");
+    expect(contests).toHaveLength(contestList.result.length);
+    expect(contests.some((contest) => contest.phase === "BEFORE")).toBe(true);
+  });
+
+  it("identifies itself honestly and never caches", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse(userRating));
+    await clientWith(fetchFn).userRating("Asish_Uchiha");
+
+    expect(requestHeaders(fetchFn, 0)["user-agent"]).toBe(CF_SYNC_USER_AGENT);
+    expect(fetchFn.calls[0]?.init?.cache).toBe("no-store");
+  });
+});
+
+describe("Codeforces' limit of one request every 2 s", () => {
+  it("waits out the rest of the gap before the next request", async () => {
+    const clock = fakeClock();
+    const client = clientWith(fakeFetch(() => jsonResponse(userRating)), clock);
+
+    await client.userRating("Asish_Uchiha");
+    expect(clock.sleeps).toEqual([]);
+
+    clock.advance(500);
+    await client.userRating("Asish_Uchiha");
+    expect(clock.sleeps).toEqual([1_500]);
+  });
+
+  it("doesn't wait when 2 s have already passed", async () => {
+    const clock = fakeClock();
+    const client = clientWith(fakeFetch(() => jsonResponse(userRating)), clock);
+
+    await client.userRating("Asish_Uchiha");
+    clock.advance(2_000);
+    await client.userRating("Asish_Uchiha");
+    expect(clock.sleeps).toEqual([]);
+  });
+});
+
+describe("retries", () => {
+  it("retries 'Call limit exceeded' after a 2 s backoff", async () => {
+    const clock = fakeClock();
+    const fetchFn = replies(jsonResponse(CALL_LIMIT, 503), jsonResponse(userRating));
+    const changes = await clientWith(fetchFn, clock).userRating("Asish_Uchiha");
+
+    expect(changes).toHaveLength(userRating.result.length);
+    expect(fetchFn.calls).toHaveLength(2);
+    expect(clock.sleeps).toEqual([2_000]);
+  });
+
+  it.each([500, 502, 503, 429])("retries an HTTP %i that isn't an API reply", async (status) => {
+    const fetchFn = replies(textResponse("<html>Codeforces is busy</html>", status), jsonResponse(userRating));
+    await expect(clientWith(fetchFn).userRating("Asish_Uchiha")).resolves.toHaveLength(
+      userRating.result.length,
+    );
+    expect(fetchFn.calls).toHaveLength(2);
+  });
+
+  it("retries a network error and a timeout", async () => {
+    const fetchFn = replies(
+      new TypeError("fetch failed"),
+      new DOMException("The operation timed out.", "TimeoutError"),
+      jsonResponse(userRating),
+    );
+    await expect(clientWith(fetchFn).userRating("Asish_Uchiha")).resolves.toHaveLength(
+      userRating.result.length,
+    );
+    expect(fetchFn.calls).toHaveLength(3);
+  });
+
+  it("gives up after 3 attempts, backing off 2 s then 4 s", async () => {
+    const clock = fakeClock();
+    const fetchFn = replies(jsonResponse(CALL_LIMIT, 503));
+    const error = await rejection(clientWith(fetchFn, clock).userRating("Asish_Uchiha"));
+
+    expect(error.message).toBe("user.rating: Call limit exceeded (after 3 attempts)");
+    expect(error.retryable).toBe(true);
+    expect(fetchFn.calls).toHaveLength(3);
+    expect(clock.sleeps).toEqual([2_000, 4_000]);
+  });
+
+  it("reports how a timeout ended", async () => {
+    const fetchFn = replies(new DOMException("The operation timed out.", "TimeoutError"));
+    const error = await rejection(clientWith(fetchFn).contestList());
+    expect(error.message).toBe("contest.list: no reply within 15 s (after 3 attempts)");
+  });
+
+  it("reports a network error with its cause", async () => {
+    const fetchFn = replies(new TypeError("fetch failed", { cause: new Error("ECONNRESET") }));
+    const error = await rejection(clientWith(fetchFn).contestList());
+    expect(error.message).toBe("contest.list: network error: fetch failed: ECONNRESET (after 3 attempts)");
+  });
+});
+
+describe("failures that a retry won't fix", () => {
+  it("stops at once on any other FAILED reply, with Codeforces' comment", async () => {
+    const fetchFn = replies(jsonResponse(NO_SUCH_HANDLE, 400));
+    const error = await rejection(clientWith(fetchFn).userStatus("nobody"));
+
+    expect(error.message).toBe("user.status: handle: User with handle nobody not found");
+    expect(error.retryable).toBe(false);
+    expect(fetchFn.calls).toHaveLength(1);
+  });
+
+  it("stops at once on a reply it can't read", async () => {
+    const fetchFn = replies(jsonResponse({ status: "OK", result: [{ id: "not a number" }] }));
+    const error = await rejection(clientWith(fetchFn).userStatus("Asish_Uchiha"));
+
+    expect(error.message).toMatch(/^user\.status: unexpected reply shape \(0\.id: /);
+    expect(error.retryable).toBe(false);
+    expect(fetchFn.calls).toHaveLength(1);
+  });
+
+  it("stops at once on a 4xx page that isn't the API", async () => {
+    const fetchFn = replies(textResponse("<html>Just a moment...</html>", 403));
+    const error = await rejection(clientWith(fetchFn).contestList());
+
+    expect(error.message).toBe("contest.list: HTTP 403, not a Codeforces API reply");
+    expect(fetchFn.calls).toHaveLength(1);
+  });
+});
+
+describe("the run's deadline", () => {
+  it("doesn't start a request with under a second left", async () => {
+    const clock = fakeClock();
+    const fetchFn = fakeFetch(() => jsonResponse(userRating));
+    const client = clientWith(fetchFn, clock, { deadline: clock.now() + 900 });
+
+    const error = await rejection(client.userRating("Asish_Uchiha"));
+    expect(error.message).toBe("user.rating: out of time for this run");
+    expect(fetchFn.calls).toHaveLength(0);
+  });
+
+  it("skips a retry that wouldn't fit before the deadline", async () => {
+    const clock = fakeClock();
+    const fetchFn = replies(jsonResponse(CALL_LIMIT, 503));
+    const client = clientWith(fetchFn, clock, { deadline: clock.now() + 2_500 });
+
+    const error = await rejection(client.userRating("Asish_Uchiha"));
+    expect(error.message).toBe("user.rating: Call limit exceeded");
+    expect(fetchFn.calls).toHaveLength(1);
+    expect(clock.sleeps).toEqual([]);
+  });
+});
