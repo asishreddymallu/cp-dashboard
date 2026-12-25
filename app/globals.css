@@ -1,6 +1,117 @@
 @import "tailwindcss";
 
-/* Dark-only until the milestone 2 design pass picks the real palette. */
-:root {
-  color-scheme: dark;
+/*
+ * Design tokens from docs/DESIGN.md. Tailwind's default colours and radii are
+ * cleared, so only these exist: a stray class like bg-neutral-800 generates
+ * nothing. Spacing needs no tokens: Tailwind's 4 px scale already matches the
+ * DESIGN.md steps (4 px = p-1 … 40 px = p-10).
+ */
+@theme {
+  --color-*: initial;
+
+  /* Surfaces */
+  --color-bg: #101113;
+  --color-bg-editor: #0c0d0f;
+  --color-surface: #17181b;
+  --color-surface-hover: #1c1d21;
+  --color-surface-active: #1f2024;
+  --color-track: #24262a;
+
+  /* Borders */
+  --color-border: #26282c;
+  --color-border-subtle: #1f2024;
+  --color-border-strong: #34363b;
+
+  /* Text */
+  --color-text: #eceae5;
+  --color-text-soft: #c9c7c1;
+  --color-text-muted: #a8a6a0;
+
+  /* Accent: primary buttons, timers, the next-contest label */
+  --color-accent: #f0a23b;
+  --color-accent-ink: #1a1206;
+  --color-accent-bg: #1a1610;
+  --color-accent-border: #5a4220;
+
+  /* Status. Never colour alone: pair it with a word and an icon. */
+  --color-ok: #6cc28a;
+  --color-ok-border: #3e7f49;
+  --color-bad: #f07a5f;
+  --color-bad-border: #8a4433;
+  --color-warn: #c9a257;
+
+  /* Codeforces rating bands: text colour, and chip border */
+  --color-rank-newbie: #a8a6a0;
+  --color-rank-newbie-border: #34363b;
+  --color-rank-pupil: #6cc28a;
+  --color-rank-pupil-border: #3e7f49;
+  --color-rank-specialist: #3cc4b8;
+  --color-rank-specialist-border: #2a8f86;
+  --color-rank-expert: #8fa6ff;
+  --color-rank-expert-border: #3b5fcc;
+  --color-rank-candidate-master: #c99ae6;
+  --color-rank-candidate-master-border: #7a4e99;
+  --color-rank-master: #ffb25c;
+  --color-rank-master-border: #8a5a22;
+  --color-rank-grandmaster: #ff6b6b;
+  --color-rank-grandmaster-border: #8a3434;
+
+  /* Code syntax, for the editor (milestone 5) */
+  --color-syntax-keyword: #e0a869;
+  --color-syntax-type: #7fb7d9;
+  --color-syntax-number: #d98e73;
+  --color-syntax-string: #9cc98a;
+  --color-syntax-comment: #7a7872;
+
+  --radius-*: initial;
+  --radius-kbd: 4px;
+  --radius-chip: 6px;
+  --radius-control: 8px; /* nav items, inputs, small buttons */
+  --radius-button: 10px; /* primary buttons, stat tiles */
+  --radius-card: 12px; /* cards, banners */
+
+  /* Meta lines at 13 px. 12/14/16/20/30 px are text-xs/sm/base/xl/3xl. */
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: calc(1.25 / 0.8125);
+
+  /* Main content max width: max-w-page */
+  --container-page: 1240px;
+}
+
+/* next/font defines --font-plex-sans and --font-jetbrains-mono on <html>. */
+@theme inline {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  /* Slashed zero; ligatures off so <= and >= stay as typed. */
+  --font-mono--font-feature-settings: "zero" 1, "liga" 0, "calt" 0;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  .font-mono,
+  code,
+  kbd,
+  samp,
+  pre {
+    font-variant-ligatures: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Buttons give a little when pressed (craft rules), unless motion is reduced. */
+  @media (prefers-reduced-motion: no-preference) {
+    button {
+      transition: scale 150ms ease-out;
+    }
+
+    button:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
 }
