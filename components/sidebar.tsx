@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { LogoMark } from "@/components/logo-mark";
+import { HOME_PATH } from "@/lib/auth/access";
+import { isActivePath } from "@/lib/nav";
 
 const NAV_ITEMS = [
   { href: "/today", label: "Today" },
@@ -12,29 +15,41 @@ const NAV_ITEMS = [
 ] as const;
 
 interface SidebarProps {
-  /** Rendered under the nav, e.g. the signed-in account and sign-out button. */
+  /** The signed-in account and its sign-out button, at the bottom. */
   footer: ReactNode;
 }
 
+/**
+ * The app's navigation. From 768 px it is a 232 px column on the left; at
+ * phone width it stacks above the content: logo, nav as a wrapping row, then
+ * the account.
+ */
 export function Sidebar({ footer }: SidebarProps) {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-neutral-800 py-4">
-      <p className="px-6 pb-4 text-sm font-semibold">CP Dashboard</p>
-      <nav aria-label="Main" className="flex-1 px-3">
-        <ul className="space-y-1">
+    <aside className="flex flex-col gap-3 border-b border-border px-5 py-4 md:sticky md:top-0 md:h-svh md:w-58 md:shrink-0 md:gap-1 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
+      <Link
+        href={HOME_PATH}
+        className="flex items-center gap-2.5 self-start rounded-control md:mb-6 md:px-3"
+      >
+        <LogoMark />
+        <span className="text-[15px] font-semibold">CP Dashboard</span>
+      </Link>
+
+      <nav aria-label="Main">
+        <ul className="flex flex-wrap gap-1 md:flex-col">
           {NAV_ITEMS.map(({ href, label }) => {
-            const isActive = pathname === href || pathname.startsWith(`${href}/`);
+            const isActive = isActivePath(pathname, href);
             return (
               <li key={href}>
                 <Link
                   href={href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`block rounded-md px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-neutral-300 ${
+                  className={`block rounded-control px-3 py-2.5 transition-colors duration-150 ease-out ${
                     isActive
-                      ? "bg-neutral-800 text-neutral-100"
-                      : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-100"
+                      ? "bg-surface-active font-medium text-text"
+                      : "text-text-muted hover:bg-surface-hover hover:text-text"
                   }`}
                 >
                   {label}
@@ -44,7 +59,17 @@ export function Sidebar({ footer }: SidebarProps) {
           })}
         </ul>
       </nav>
-      <div className="border-t border-neutral-800 pt-4">{footer}</div>
+
+      <div className="flex flex-col gap-1.5 border-t border-border pt-3 md:mt-auto md:p-3">
+        {footer}
+        {/* No keyboard on a phone, so the shortcut hint only shows from md up. */}
+        <p className="hidden items-center gap-1.5 text-xs text-text-muted md:flex">
+          <kbd className="rounded-kbd border border-border-strong px-1.5 py-px font-mono">
+            Ctrl K
+          </kbd>{" "}
+          command palette
+        </p>
+      </div>
     </aside>
   );
 }

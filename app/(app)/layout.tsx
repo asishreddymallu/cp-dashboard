@@ -9,21 +9,23 @@ interface AppLayoutProps {
 }
 
 /**
- * Shell for every signed-in page. The proxy is the gate; the account block
+ * Shell for every signed-in page. The proxy is the gate; the account row
  * re-verifies the owner and streams in behind Suspense, so the sidebar and
  * page content are never held up by the session read.
  */
 export default function AppLayout({ children }: AppLayoutProps) {
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-svh flex-col md:flex-row">
       <Sidebar
         footer={
-          <Suspense fallback={<div className="h-12" aria-hidden />}>
+          <Suspense fallback={<AccountSkeleton />}>
             <Account />
           </Suspense>
         }
       />
-      <main className="flex-1 px-8 py-6">{children}</main>
+      <main className="flex max-w-page min-w-0 flex-1 flex-col gap-6 px-5 pt-6 pb-10 md:px-10 md:pt-8 md:pb-12">
+        {children}
+      </main>
     </div>
   );
 }
@@ -32,16 +34,25 @@ async function Account() {
   const { githubLogin } = await requireOwner();
 
   return (
-    <div className="space-y-2 px-3">
-      <p className="truncate font-mono text-xs text-neutral-400">{githubLogin ?? "owner"}</p>
+    <div className="flex items-center justify-between gap-3">
+      <span className="min-w-0 truncate font-mono text-xs text-text-muted">
+        {githubLogin ?? "owner"}
+      </span>
       <form action={signOut}>
-        <button
-          type="submit"
-          className="text-sm text-neutral-300 hover:text-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-300"
-        >
+        {/* Padding widens the hit area; the negative margin keeps the text aligned. */}
+        <button type="submit" className="-mr-1 px-1 py-0.5 text-xs text-text-muted hover:text-text">
           Sign out
         </button>
       </form>
+    </div>
+  );
+}
+
+/** Holds the account row's place while the session check streams in. */
+function AccountSkeleton() {
+  return (
+    <div aria-hidden className="flex h-4 items-center">
+      <span className="h-3 w-28 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
     </div>
   );
 }
