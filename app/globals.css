@@ -125,6 +125,12 @@
     outline-offset: 2px;
   }
 
+  /* Tailwind v4 resets buttons to the default cursor; the mockups use a pointer. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
   /* Buttons give a little when pressed (craft rules), unless motion is reduced. */
   @media (prefers-reduced-motion: no-preference) {
     button {

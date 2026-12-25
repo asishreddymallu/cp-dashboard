@@ -15,7 +15,7 @@ export default defineConfig({
     include: ["lib/**/*.test.ts", "components/**/*.test.tsx"],
     coverage: {
       provider: "v8",
-      include: ["lib/**/*.ts", "components/ui/**/*.tsx"],
+      include: ["lib/**/*.ts", "components/**/*.tsx"],
       exclude: ["lib/**/*.test.ts", "components/**/*.test.tsx", "lib/supabase/**"],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },

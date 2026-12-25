@@ -38,9 +38,17 @@ async function Account() {
       <span className="min-w-0 truncate font-mono text-xs text-text-muted">
         {githubLogin ?? "owner"}
       </span>
-      <form action={signOut}>
-        {/* Padding widens the hit area; the negative margin keeps the text aligned. */}
-        <button type="submit" className="-mr-1 px-1 py-0.5 text-xs text-text-muted hover:text-text">
+      {/* flex, so the row is exactly the button's height: no inline line box. */}
+      <form action={signOut} className="flex">
+        {/*
+         * The button looks like small text, but its ::before overlay makes the
+         * tap target 44 px tall at phone width (28 px from md, where the Ctrl K
+         * hint sits 6 px below) without changing the row's 20 px height.
+         */}
+        <button
+          type="submit"
+          className="relative -mr-1 px-1 py-0.5 text-xs text-text-muted before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-text md:before:-inset-y-1"
+        >
           Sign out
         </button>
       </form>
@@ -48,10 +56,13 @@ async function Account() {
   );
 }
 
-/** Holds the account row's place while the session check streams in. */
+/**
+ * Holds the account row's place while the session check streams in. It is
+ * 20 px tall, like the real row (the Sign out button), so nothing shifts.
+ */
 function AccountSkeleton() {
   return (
-    <div aria-hidden className="flex h-4 items-center">
+    <div aria-hidden className="flex h-5 items-center">
       <span className="h-3 w-28 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
     </div>
   );

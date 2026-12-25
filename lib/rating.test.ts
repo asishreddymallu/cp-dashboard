@@ -27,12 +27,14 @@ describe("rankForRating", () => {
     expect(rankForRating(rating)).toEqual({ title, band });
   });
 
-  test("ratings far above 3000 stay Legendary Grandmaster", () => {
-    expect(rankForRating(4000)).toEqual({ title: "Legendary Grandmaster", band: "grandmaster" });
+  test("ratings far above 3000, Infinity included, stay Legendary Grandmaster", () => {
+    for (const rating of [4000, Number.POSITIVE_INFINITY]) {
+      expect(rankForRating(rating)).toEqual({ title: "Legendary Grandmaster", band: "grandmaster" });
+    }
   });
 
-  test("low, zero and negative ratings are Newbie", () => {
-    for (const rating of [800, 0, -50]) {
+  test("low, zero, negative and -Infinity ratings are Newbie", () => {
+    for (const rating of [800, 0, -50, Number.NEGATIVE_INFINITY]) {
       expect(rankForRating(rating)).toEqual({ title: "Newbie", band: "newbie" });
     }
   });

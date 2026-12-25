@@ -46,7 +46,7 @@ export function Sidebar({ footer }: SidebarProps) {
                 <Link
                   href={href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`block rounded-control px-3 py-2.5 transition-colors duration-150 ease-out ${
+                  className={`block rounded-control px-3 py-2.5 ${
                     isActive
                       ? "bg-surface-active font-medium text-text"
                       : "text-text-muted hover:bg-surface-hover hover:text-text"
