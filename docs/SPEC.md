@@ -56,7 +56,7 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Styling | Tailwind CSS with tokens from `DESIGN.md` | Fast to build, easy to keep consistent |
 | Code editor | CodeMirror 6 | Light and fast in Firefox, themeable to the Codeforces look, has a Vim mode |
 | Database + login | Supabase Postgres + Supabase Auth (GitHub login, only your account allowed) | Real SQL for analytics, row-level security |
-| Scheduled sync | Supabase pg\_cron + Edge Functions | Runs every few minutes; Vercel’s free cron is too infrequent |
+| Scheduled sync | Supabase pg\_cron + pg\_net, calling the app’s sync route | Every 10 minutes; Vercel’s free cron is too infrequent, and the sync code stays in the one Next.js app |
 | Sample test runs | Judge0 CE (hosted free tier first) | Vercel can’t compile C++ itself |
 | Solution storage | GitHub repo `cp-solutions` via the GitHub API | One file per accepted problem, committed automatically |
 | Charts | Recharts | Simple React charts for rating and heatmaps |
@@ -133,20 +133,32 @@ A wrong verdict keeps you in the workspace with the verdict, failing test number
 
 ## Data model
 
-Eight Supabase (Postgres) tables cover version 1 and leave room for the other platforms; every row carries a `platform` column (`cf`, `lc`, `ac`).
+Nine Supabase (Postgres) tables cover version 1 and leave room for the other platforms; every row carries a `platform` column (`cf`, `lc`, `ac`).
+
+Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
-| `accounts` | Your handle per platform | platform, handle, last\_synced\_at |
-| `problems` | Problem catalogue, synced from each platform | platform, problem\_id, name, rating, tags\[\], url |
-| `submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest |
-| `contests` | Upcoming, live and past contests | platform, contest\_id, name, start\_at, duration, registered |
-| `upsolve_queue` | Problems tried in a contest and not solved | problem\_id, contest\_id, added\_at, solved\_at |
-| `drafts` | Editor code per problem, autosaved | problem\_id, language, code, updated\_at |
-| `solutions` | Accepted code pushed to GitHub | problem\_id, submission\_id, github\_path, commit\_sha |
-| `sync_state` | Cursor per platform so syncs fetch only new data | platform, cursor, last\_run\_at, last\_error |
+| `cp_accounts` | Your handle per platform | platform, handle, last\_synced\_at, sync\_lease\_until |
+| `cp_problems` | Problem catalogue, synced from each platform | platform, problem\_id, contest\_id, problem\_index, name, rating, tags\[\], solved\_count, url |
+| `cp_submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, contest\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest, participant\_type, passed\_test\_count |
+| `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, phase, start\_at, duration\_s, registered |
+| `cp_rating_changes` | Rating history, one row per rated contest | platform, contest\_id, contest\_name, rank, old\_rating, new\_rating, rated\_at |
+| `cp_upsolve_queue` | Problems tried in a contest and not solved | problem\_id, contest\_id, added\_at, solved\_at |
+| `cp_drafts` | Editor code per problem, autosaved | problem\_id, language, code, updated\_at |
+| `cp_solutions` | Accepted code pushed to GitHub | problem\_id, submission\_id, github\_path, commit\_sha |
+| `cp_sync_state` | Cursor and status per platform and part (submissions, rating, contests, problemset), so syncs fetch only new data | platform, resource, cursor, last\_run\_at, last\_success\_at, last\_error |
+| `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
 
-Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `submissions` and `problems`, not stored tables, so they’re always current.
+Row-level security is on for every table:
+- Only the owner can read, which `private.is_owner()` checks.
+- Only the server writes, using the Supabase secret key.
+
+`cp_contests.registered` stays empty for Codeforces, because its API can’t tell whether you registered.
+
+Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `cp_submissions` and `cp_problems`, not stored tables, so they’re always current. Milestone 3 added the first two:
+- `cp_solved_problems`: each problem’s first Accepted.
+- `cp_accepted_days`: India-time days with at least one Accepted, for the streak.
 
 ## Design direction
 
@@ -190,4 +202,7 @@ Four things could change the plan, so each gets a short test in milestone 1 befo
 | Sample-run service limits too tight (Judge0 free tier) | Run 50 C++ compiles in a day | Self-host Judge0 on a free VM | Not run: ce.judge0.com returned HTTP 502 twice (`unexpected_response`), so not even one compile ran |
 | Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s | API reachable from bom1: `ok`, 5 submissions in 259 ms. Polling at 5 s not tested yet |
 
-Open question: Supabase scheduled jobs (pg\_cron) can run every minute, but Vercel’s free cron runs only once a day, so all scheduled syncing lives in Supabase. To confirm against current plan limits during milestone 1.
+Scheduled syncing (resolved in milestone 3): Vercel’s free cron runs only once a day, so all scheduled syncing lives in Supabase.
+- Supabase pg\_cron runs a job every 10 minutes.
+- pg\_net then calls the app’s `POST /api/sync/codeforces` with a bearer secret kept in Supabase Vault.
+- The route syncs submissions and rating every run, contests hourly and the problemset daily.

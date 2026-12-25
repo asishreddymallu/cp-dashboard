@@ -8,11 +8,11 @@ Stack: Next.js 16 (App Router, TypeScript, Tailwind) on Vercel, Supabase (Postgr
 
 ```bash
 npm run dev            # http://localhost:3000
-npm run build
+npm run build          # then checks that no server secret reached a browser bundle
 npm run lint
 npm run typecheck
-npm test               # unit tests (Vitest)
-npm run test:coverage  # with the 80% coverage gate on lib/
+npm test               # unit tests (Vitest), plus the migrations in PGlite
+npm run test:coverage  # with the 80% coverage gate on lib/ and components/
 ```
 
 ## Setup
@@ -36,6 +36,114 @@ Access is decided by the Supabase user ID in the signed session, not by GitHub u
 2. Add the same env vars under Project → Settings → Environment Variables, then redeploy. `NEXT_PUBLIC_*` values are baked in at build time.
 3. In Supabase → Authentication → URL Configuration, set the Site URL to `https://<your-app>.vercel.app`. Add exactly `https://<your-app>.vercel.app/auth/callback` to the redirect URLs (plus one exact entry per preview URL you want to sign in on).
 4. `vercel.json` pins functions to `bom1`.
+
+## Codeforces sync
+
+Your Codeforces submissions, rating history, the contest list and the problemset are copied into Supabase, in the `cp_` tables. Every 10 minutes Supabase's pg_cron starts a job, and pg_net sends `POST /api/sync/codeforces` with a bearer secret. Each run syncs whatever is due:
+
+| Part | Codeforces method | How often |
+| --- | --- | --- |
+| Submissions | `user.status` | Every run. The first run backfills everything; later runs fetch only new ones. |
+| Rating history | `user.rating` | Every run |
+| Contest list | `contest.list` | Hourly |
+| Problemset | `problemset.problems` | Daily |
+
+**Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart and retried with backoff. A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
+
+### Env vars
+
+The sync needs two more variables, both server only:
+- Put them in `.env.local` for `npm run dev`.
+- Put them in Vercel for Production and Preview, marked Sensitive, then redeploy. Env changes only reach new deployments.
+
+| Name | Value |
+| --- | --- |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → Secret keys → create one. It starts with `sb_secret_`. |
+| `CRON_SECRET` | The output of `openssl rand -hex 32`. It must be at least 32 characters. |
+
+The secret key bypasses row-level security, so only server code may use it:
+- `lib/supabase/admin.ts` imports `server-only`, so a client import of it fails the build.
+- `npm run build` also fails if either variable's name or value turns up in a browser bundle.
+
+### Migrations
+
+The schema lives in `supabase/migrations`. `npm test` runs it in PGlite, an in-process Postgres, and checks the row-level security before anything reaches Supabase.
+
+Apply it with the Supabase CLI. The version is pinned and runs through npx, so it isn't a project dependency. It needs only your Supabase login, not the database password:
+
+```bash
+npx supabase@3.8.0 login
+```
+
+```bash
+npx supabase@3.8.0 link
+```
+
+```bash
+npx supabase@3.8.0 db push --remote --dry-run
+```
+
+```bash
+npx supabase@3.8.0 db push --remote
+```
+
+`link` asks which project to use. If it asks for a database password, press Enter to skip it. The dry run lists the migrations it would apply. The real push lists them again and asks before changing anything. `npx supabase@3.8.0 migration list --remote` shows which migrations are applied.
+
+### Switching the schedule on
+
+The migrations create the cron job, but it does nothing until Supabase Vault holds the route's URL and the secret. Add both once the route is deployed to production, in Supabase → Integrations → Vault → Add new secret:
+
+| Vault secret | Value |
+| --- | --- |
+| `cf_sync_url` | `https://<your-app>.vercel.app/api/sync/codeforces` |
+| `cf_sync_secret` | The same value as `CRON_SECRET` in Vercel's Production environment |
+
+You can also add them in the SQL editor:
+
+```sql
+select vault.create_secret('https://<your-app>.vercel.app/api/sync/codeforces', 'cf_sync_url');
+select vault.create_secret('<the CRON_SECRET value>', 'cf_sync_secret');
+```
+
+- **Pause:** delete either secret.
+- **Rotate:** set a new `CRON_SECRET` in Vercel, redeploy, then update `cf_sync_secret` to match.
+- **Previews:** the schedule only calls production. A preview syncs when you press Sync now.
+
+### Checking that it runs
+
+In Supabase → SQL Editor:
+
+```sql
+-- The job's latest runs. "succeeded" only means the request was sent.
+select status, return_message, start_time
+from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'codeforces-sync')
+order by start_time desc
+limit 5;
+
+-- The route's replies. pg_net keeps them for 6 hours.
+select created, status_code, timed_out, error_msg, content
+from net._http_response
+order by created desc
+limit 5;
+
+-- Each part's last run, last success and last error.
+select resource, last_run_at, last_success_at, last_error
+from cp_sync_state
+order by resource;
+```
+
+The route's status codes:
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Every due part synced |
+| `502` | A part failed; the body says which |
+| `409` | Another sync holds the lease |
+| `401` | The secret is missing or wrong |
+| `500` | The server isn't configured, or the sync couldn't start |
+
+Vercel's function logs have the details on lines starting `[sync]`. A second job, `cron-history-cleanup`, deletes `cron.job_run_details` rows older than 7 days once a day.
 
 ## Health checks
 
