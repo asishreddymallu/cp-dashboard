@@ -76,6 +76,27 @@
 
   /* Main content max width: max-w-page */
   --container-page: 1240px;
+
+  /*
+   * VerdictChip's success moment: the chip settles in, then its check wipes in
+   * from the left. Transform and opacity only, all done within 260 ms. Used
+   * through motion-safe:, so nothing moves when motion is reduced.
+   */
+  --animate-chip-in: chip-in 180ms ease-out both;
+  --animate-check-reveal: check-reveal 200ms ease-out 60ms both;
+
+  @keyframes chip-in {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+
+  @keyframes check-reveal {
+    from {
+      transform: translateX(-14px);
+    }
+  }
 }
 
 /* next/font defines --font-plex-sans and --font-jetbrains-mono on <html>. */
