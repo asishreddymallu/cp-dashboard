@@ -4,6 +4,7 @@ import {
   formatRatingChange,
   formatStreak,
   formatSyncedAgo,
+  formatSyncedAt,
   istDay,
   istWeekStart,
 } from "./stats";
@@ -127,5 +128,24 @@ describe("formatSyncedAgo", () => {
 
   test("treats an unreadable time as never synced", () => {
     expect(formatSyncedAgo("yesterday-ish", NOW)).toBe("Not synced yet");
+  });
+});
+
+describe("formatSyncedAt", () => {
+  test("gives the full time in India, 24-hour like the rest of the app", () => {
+    expect(formatSyncedAt("2026-12-25T10:26:00+00:00")).toBe("25 Dec 2026, 15:56 IST");
+  });
+
+  test("pads hours and minutes to two digits", () => {
+    expect(formatSyncedAt("2026-03-04T00:05:00Z")).toBe("4 Mar 2026, 05:35 IST");
+  });
+
+  test("moves to India's next day, month and year from 18:30 UTC", () => {
+    expect(formatSyncedAt("2026-12-31T18:30:00Z")).toBe("1 Jan 2027, 00:00 IST");
+  });
+
+  test("has nothing to add before the first sync or for an unreadable time", () => {
+    expect(formatSyncedAt(null)).toBeNull();
+    expect(formatSyncedAt("yesterday-ish")).toBeNull();
   });
 });

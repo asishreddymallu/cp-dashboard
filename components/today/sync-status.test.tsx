@@ -67,6 +67,12 @@ describe("LastSynced", () => {
 
     expect(html).toBe('<p class="text-meta text-text-muted">Not synced yet</p>');
   });
+
+  test("shows the full time in India on hover", () => {
+    const html = renderHtml(<LastSynced lastSyncedAt={STATS.lastSyncedAt} renderedAt={RENDERED_AT} />);
+
+    expect(html).toBe('<p class="text-meta text-text-muted" title="25 Dec 2026, 15:56 IST">Last synced 4 min ago</p>');
+  });
 });
 
 describe("SyncNowButton", () => {

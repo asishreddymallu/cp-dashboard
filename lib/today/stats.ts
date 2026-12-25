@@ -48,10 +48,18 @@ export function formatStreak(days: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** Epoch ms of the last sync, or null before the first or when unreadable. */
+function parseSyncedAt(lastSyncedAt: string | null): number | null {
+  const at = lastSyncedAt === null ? Number.NaN : Date.parse(lastSyncedAt);
+  return Number.isNaN(at) ? null : at;
+}
+
 /** "Last synced 4 min ago", or "Not synced yet" before the first complete sync. */
 export function formatSyncedAgo(lastSyncedAt: string | null, now: number): string {
-  const at = lastSyncedAt === null ? Number.NaN : Date.parse(lastSyncedAt);
-  if (Number.isNaN(at)) return "Not synced yet";
+  const at = parseSyncedAt(lastSyncedAt);
+  if (at === null) return "Not synced yet";
 
   // A server clock a little ahead of the browser's would make this negative.
   const elapsed = Math.max(0, now - at);
@@ -60,4 +68,19 @@ export function formatSyncedAgo(lastSyncedAt: string | null, now: number): strin
   if (elapsed < DAY_MS) return `Last synced ${Math.floor(elapsed / HOUR_MS)} h ago`;
   const days = Math.floor(elapsed / DAY_MS);
   return `Last synced ${days === 1 ? "1 day" : `${days} days`} ago`;
+}
+
+/**
+ * "25 Dec 2026, 15:56 IST": the last sync's full time, for the line's tooltip.
+ * Built by hand rather than with Intl, whose spacing and punctuation differ
+ * between Node and browsers, so the server's HTML and the hydrated page agree.
+ */
+export function formatSyncedAt(lastSyncedAt: string | null): string | null {
+  const at = parseSyncedAt(lastSyncedAt);
+  if (at === null) return null;
+
+  const ist = new Date(at + IST_OFFSET_MS);
+  const hours = String(ist.getUTCHours()).padStart(2, "0");
+  const minutes = String(ist.getUTCMinutes()).padStart(2, "0");
+  return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${hours}:${minutes} IST`;
 }

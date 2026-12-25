@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatSyncedAgo } from "@/lib/today/stats";
+import { formatSyncedAgo, formatSyncedAt } from "@/lib/today/stats";
 
 /** Often enough for text that counts minutes. */
 const TICK_MS = 30_000;
@@ -13,7 +13,7 @@ interface LastSyncedProps {
   renderedAt: number;
 }
 
-/** "Last synced 4 min ago", kept current while the page stays open. */
+/** "Last synced 4 min ago", kept current while the page stays open, with the full IST time on hover. */
 export function LastSynced({ lastSyncedAt, renderedAt }: LastSyncedProps) {
   const [now, setNow] = useState(renderedAt);
 
@@ -28,5 +28,9 @@ export function LastSynced({ lastSyncedAt, renderedAt }: LastSyncedProps) {
     };
   }, []);
 
-  return <p className="text-meta text-text-muted">{formatSyncedAgo(lastSyncedAt, now)}</p>;
+  return (
+    <p className="text-meta text-text-muted" title={formatSyncedAt(lastSyncedAt) ?? undefined}>
+      {formatSyncedAgo(lastSyncedAt, now)}
+    </p>
+  );
 }
