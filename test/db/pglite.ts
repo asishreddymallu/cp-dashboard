@@ -74,10 +74,10 @@ const SUPABASE_STANDINS = `
   create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
 `;
 
-/** pg_cron and pg_net can't be installed in PGlite; the stand-ins above replace them. */
+/** pg_cron, pg_net and Vault can't be installed in PGlite; the stand-ins above replace them. */
 function withoutUnavailableExtensions(sql: string): string {
   return sql.replace(
-    /create extension if not exists (?:pg_cron|pg_net)\b[^;]*;/gi,
+    /create extension if not exists (?:pg_cron|pg_net|supabase_vault)\b[^;]*;/gi,
     "/* extension replaced by a test stand-in */",
   );
 }

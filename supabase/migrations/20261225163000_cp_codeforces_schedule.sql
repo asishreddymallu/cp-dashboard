@@ -13,6 +13,10 @@ grant all privileges on all tables in schema cron to postgres;
 
 create extension if not exists pg_net with schema extensions;
 
+-- Supabase enables Vault on new projects; this makes sure, since without it
+-- every run would fail on vault.decrypted_secrets with no other sign.
+create extension if not exists supabase_vault;
+
 create function private.invoke_codeforces_sync()
 returns bigint
 language plpgsql
@@ -31,8 +35,8 @@ begin
     return null; -- not switched on yet
   end if;
 
-  -- pg_net gives up after 2 s by default; a sync can take up to the route's
-  -- 60 s maxDuration.
+  -- pg_net gives up after 2 s by default. A sync can use all of the route's
+  -- 60 s maxDuration, so wait a little longer than that for its reply.
   return net.http_post(
     url := sync_url,
     headers := jsonb_build_object(
@@ -40,13 +44,14 @@ begin
       'Content-Type', 'application/json'
     ),
     body := '{}'::jsonb,
-    timeout_milliseconds := 60000
+    timeout_milliseconds := 70000
   );
 end;
 $$;
 
--- Only the cron job calls it; it runs as postgres, the function's owner.
-revoke all on function private.invoke_codeforces_sync() from public;
+-- Only the cron job calls it; it runs as postgres, the function's owner. The
+-- API roles are named too, in case a default privilege ever grants them EXECUTE.
+revoke all on function private.invoke_codeforces_sync() from public, anon, authenticated, service_role;
 
 select cron.schedule(
   'codeforces-sync',

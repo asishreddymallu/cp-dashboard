@@ -68,7 +68,7 @@ describe("the Codeforces sync schedule", () => {
     expect(await invokeWithSecrets({ cf_sync_secret: SECRET })).toEqual({ id: null, requests: [] });
   });
 
-  it("POSTs to the route with the bearer secret and a 60 s timeout", async () => {
+  it("POSTs to the route with the bearer secret, waiting longer than the route's 60 s limit", async () => {
     const { id, requests } = await invokeWithSecrets({
       cf_sync_url: SYNC_URL,
       cf_sync_secret: SECRET,
@@ -80,12 +80,12 @@ describe("the Codeforces sync schedule", () => {
         url: SYNC_URL,
         headers: { Authorization: `Bearer ${SECRET}`, "Content-Type": "application/json" },
         body: {},
-        timeout_milliseconds: 60_000,
+        timeout_milliseconds: 70_000,
       },
     ]);
   });
 
-  it.each(["anon", "authenticated"] as const)("can't be called by %s", async (role) => {
+  it.each(["anon", "authenticated", "service_role"] as const)("can't be called by %s", async (role) => {
     await expect(
       asRole(db, role, null, (tx) => tx.query("select private.invoke_codeforces_sync()")),
     ).rejects.toThrow(/permission denied/);

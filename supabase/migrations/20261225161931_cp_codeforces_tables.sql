@@ -121,7 +121,8 @@ insert into public.cp_accounts (platform, handle) values ('cf', 'Asish_Uchiha');
 
 -- Indexes for the milestone 4 analytics -------------------------------------
 
-create index cp_submissions_problem_idx on public.cp_submissions (platform, problem_id);
+-- Also serves a problem's submissions newest first, and its first Accepted.
+create index cp_submissions_problem_idx on public.cp_submissions (platform, problem_id, submitted_at desc);
 create index cp_submissions_verdict_idx on public.cp_submissions (platform, verdict, submitted_at desc);
 create index cp_submissions_submitted_at_idx on public.cp_submissions (platform, submitted_at desc);
 create index cp_problems_rating_idx on public.cp_problems (platform, rating);
