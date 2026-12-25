@@ -1,51 +1,16 @@
-import { createClient } from "@supabase/supabase-js";
 import { describe, expect, test } from "vitest";
-import { fakeFetch, jsonResponse, textResponse, type FakeFetch } from "@/test/fake-fetch";
+import { jsonResponse } from "@/test/fake-fetch";
+import { created, noContent, on, refused, sent, supabaseWith, type Route } from "@/test/supabase-fake";
 import type { ProblemRow, SubmissionRow } from "./rows";
 import { createSupabaseSyncStore, UPSERT_BATCH } from "./store";
 
 const NOW = "2026-12-25T10:00:00.000Z";
 const UNTIL = "2026-12-25T10:01:30.000Z";
 
-type Route = (url: string, init?: RequestInit) => Response | undefined;
-
 /** A store over a real supabase-js client whose requests go to `routes`. */
 function storeWith(...routes: Route[]) {
-  const fake = fakeFetch(...routes);
-  const supabase = createClient("https://abc.supabase.co", "sb_secret_test", {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: (input, init) => fake(String(input), init) },
-  });
+  const { supabase, fake } = supabaseWith(...routes);
   return { store: createSupabaseSyncStore(supabase), fake };
-}
-
-/** Answers `method` requests to one table. */
-function on(method: string, table: string, reply: () => Response): Route {
-  return (url, init) =>
-    (init?.method ?? "GET") === method && new URL(url).pathname === `/rest/v1/${table}`
-      ? reply()
-      : undefined;
-}
-
-/** PostgREST's replies to writes that return nothing. */
-const created = () => textResponse("", 201);
-const noContent = () => new Response(null, { status: 204 });
-
-const refused = (message: string) => () =>
-  jsonResponse({ code: "42501", details: null, hint: null, message }, 403);
-
-function sent(fake: FakeFetch, index: number) {
-  const call = fake.calls[index];
-  if (!call) throw new Error(`no request #${index}`);
-  const url = new URL(call.url);
-  const body = call.init?.body;
-  return {
-    method: call.init?.method ?? "GET",
-    table: url.pathname.replace("/rest/v1/", ""),
-    params: url.searchParams,
-    prefer: new Headers(call.init?.headers).get("prefer") ?? "",
-    body: typeof body === "string" && body !== "" ? (JSON.parse(body) as unknown) : undefined,
-  };
 }
 
 function problem(n: number): ProblemRow {

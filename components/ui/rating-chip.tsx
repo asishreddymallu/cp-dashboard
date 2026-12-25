@@ -1,30 +1,46 @@
 import { rankForRating, type RatingBand } from "@/lib/rating";
 
 // Whole class names, so Tailwind finds them when it scans the source.
-const BAND_CLASSES: Record<RatingBand, string> = {
-  newbie: "border-rank-newbie-border text-rank-newbie",
-  pupil: "border-rank-pupil-border text-rank-pupil",
-  specialist: "border-rank-specialist-border text-rank-specialist",
-  expert: "border-rank-expert-border text-rank-expert",
-  "candidate-master": "border-rank-candidate-master-border text-rank-candidate-master",
-  master: "border-rank-master-border text-rank-master",
-  grandmaster: "border-rank-grandmaster-border text-rank-grandmaster",
+const BAND_TEXT: Record<RatingBand, string> = {
+  newbie: "text-rank-newbie",
+  pupil: "text-rank-pupil",
+  specialist: "text-rank-specialist",
+  expert: "text-rank-expert",
+  "candidate-master": "text-rank-candidate-master",
+  master: "text-rank-master",
+  grandmaster: "text-rank-grandmaster",
+};
+
+const BAND_BORDER: Record<RatingBand, string> = {
+  newbie: "border-rank-newbie-border",
+  pupil: "border-rank-pupil-border",
+  specialist: "border-rank-specialist-border",
+  expert: "border-rank-expert-border",
+  "candidate-master": "border-rank-candidate-master-border",
+  master: "border-rank-master-border",
+  grandmaster: "border-rank-grandmaster-border",
 };
 
 interface RatingChipProps {
   /** A Codeforces rating: a user's rating or a problem's difficulty. */
   rating: number;
+  /**
+   * "chip" (default): a small bordered chip. "plain": just the number in its
+   * rank colour, at the size of whatever holds it, such as a stat tile.
+   */
+  variant?: "chip" | "plain";
 }
 
 /** A rating in its Codeforces rank colour. The rank's name shows on hover. */
-export function RatingChip({ rating }: RatingChipProps) {
+export function RatingChip({ rating, variant = "chip" }: RatingChipProps) {
   const { title, band } = rankForRating(rating);
+  const className =
+    variant === "plain"
+      ? BAND_TEXT[band]
+      : `inline-block rounded-chip border px-2 py-0.75 font-mono text-xs ${BAND_BORDER[band]} ${BAND_TEXT[band]}`;
 
   return (
-    <span
-      title={title}
-      className={`inline-block rounded-chip border px-2 py-0.75 font-mono text-xs ${BAND_CLASSES[band]}`}
-    >
+    <span title={title} className={className}>
       {rating}
     </span>
   );

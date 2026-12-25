@@ -27,4 +27,12 @@ describe("RatingChip", () => {
     );
     expect(classes.some((name) => name.startsWith("bg-"))).toBe(false);
   });
+
+  test("plain: only the number in its rank colour, sized by its surroundings", () => {
+    const html = renderHtml(<RatingChip rating={1432} variant="plain" />);
+
+    expect(textOf(html)).toBe("1432");
+    expect(html).toContain('title="Specialist"');
+    expect(rootClasses(html)).toEqual(["text-rank-specialist"]);
+  });
 });
