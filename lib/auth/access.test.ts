@@ -109,6 +109,25 @@ describe("decideAccess when signed in as someone else", () => {
   });
 });
 
+describe("decideAccess for the scheduled sync", () => {
+  // pg_cron calls it with a bearer secret and no session; the route checks the secret.
+  test("lets it through to check its own secret, whoever is signed in", () => {
+    for (const userId of [null, STRANGER, OWNER]) {
+      const decision = decideAccess({ pathname: "/api/sync/codeforces", userId, ownerUserId: OWNER });
+
+      expect(decision).toEqual({ action: "allow", signOut: false });
+    }
+  });
+
+  test("keeps every other API path behind the session", () => {
+    for (const pathname of ["/api/sync/other", "/api/sync/codeforces/extra", "/api/sync", "/api/sync/codeforces/"]) {
+      const decision = decideAccess({ pathname, userId: null, ownerUserId: OWNER });
+
+      expect(decision).toEqual({ action: "deny", status: 401, signOut: false });
+    }
+  });
+});
+
 describe("decideAccess path matching", () => {
   test("does not treat look-alike paths as public or API", () => {
     const loginLike = decideAccess({ pathname: "/login-help", userId: null, ownerUserId: OWNER });

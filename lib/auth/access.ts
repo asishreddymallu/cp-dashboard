@@ -9,6 +9,12 @@ export const CALLBACK_PATH = "/auth/callback";
 export const HOME_PATH = "/today";
 export const NOT_ALLOWED_PATH = `${LOGIN_PATH}?error=not_allowed`;
 
+/**
+ * API routes that check their own credentials instead of a session: pg_cron
+ * calls the sync with a bearer secret and no cookies. Exact paths only.
+ */
+export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set(["/api/sync/codeforces"]);
+
 export type AccessDecision =
   | { action: "allow"; signOut: boolean }
   | { action: "redirect"; location: string; signOut: boolean }
@@ -34,6 +40,7 @@ export function decideAccess({ pathname, userId, ownerUserId }: AccessRequest): 
   // The callback swaps an OAuth code for a session; signing out here would
   // race with the cookies it is about to set. The next request is checked.
   if (pathname === CALLBACK_PATH) return { action: "allow", signOut: false };
+  if (SELF_AUTHENTICATED_PATHS.has(pathname)) return { action: "allow", signOut: false };
 
   const isLogin = pathname === LOGIN_PATH;
   const isApi = isApiPath(pathname);
