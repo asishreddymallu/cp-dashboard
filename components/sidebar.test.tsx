@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+import { describe, expect, test, vi } from "vitest";
+import { allClasses, classesAround, renderHtml, textOf } from "@/test/render";
+import { Sidebar } from "./sidebar";
+
+// vi.mock is hoisted above the imports, so Sidebar gets this usePathname.
+const navigation = vi.hoisted(() => ({ pathname: "/today" }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+
+/** The sidebar's markup at `pathname`, and just its <nav>. */
+function renderAt(pathname: string, footer: ReactNode = null) {
+  navigation.pathname = pathname;
+  const html = renderHtml(<Sidebar footer={footer} />);
+  const nav = html.match(/<nav[\s\S]*<\/nav>/)?.[0] ?? "";
+  return { html, nav };
+}
+
+/** The opening <a> tag of the nav link to `href`. */
+function navLink(nav: string, href: string): string {
+  return nav.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))?.[0] ?? "";
+}
+
+describe("Sidebar", () => {
+  test("marks only the current page's link, with aria-current and the active style", () => {
+    const { nav } = renderAt("/problems");
+
+    expect(navLink(nav, "/problems")).toContain('aria-current="page"');
+    expect(classesAround(nav, "Problems")).toEqual(
+      expect.arrayContaining(["bg-surface-active", "font-medium", "text-text"]),
+    );
+    for (const href of ["/today", "/contests", "/analytics"]) {
+      expect(navLink(nav, href)).not.toBe("");
+      expect(navLink(nav, href)).not.toContain("aria-current");
+    }
+  });
+
+  test("a page inside a section keeps that section's link active", () => {
+    const { nav } = renderAt("/problems/1234A");
+
+    expect(navLink(nav, "/problems")).toContain('aria-current="page"');
+  });
+
+  test("other links are muted and pick up the row hover colour", () => {
+    const { nav } = renderAt("/today");
+
+    expect(classesAround(nav, "Contests")).toEqual(
+      expect.arrayContaining(["text-text-muted", "hover:bg-surface-hover", "hover:text-text"]),
+    );
+  });
+
+  test("nav links change colour instantly: DESIGN.md animates only transform and opacity", () => {
+    const { nav } = renderAt("/today");
+
+    expect(allClasses(nav).filter((name) => /^(transition|duration)/.test(name))).toEqual([]);
+  });
+
+  test("the logo links home", () => {
+    const { html } = renderAt("/analytics");
+
+    expect(html).toMatch(/<a[^>]*href="\/today"[^>]*>[\s\S]*CP Dashboard<\/span><\/a>/);
+  });
+
+  test("shows the account footer and the Ctrl K hint as one phrase", () => {
+    const { html } = renderAt("/today", <span>asishreddymallu</span>);
+
+    expect(textOf(html)).toContain("asishreddymallu");
+    expect(textOf(html)).toContain("Ctrl K command palette");
+  });
+});

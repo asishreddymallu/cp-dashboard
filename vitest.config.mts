@@ -11,11 +11,12 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts"],
+    // Component tests render to static HTML with react-dom/server: no DOM needed.
+    include: ["lib/**/*.test.ts", "components/**/*.test.tsx"],
     coverage: {
       provider: "v8",
-      include: ["lib/**/*.ts"],
-      exclude: ["lib/**/*.test.ts", "lib/supabase/**"],
+      include: ["lib/**/*.ts", "components/**/*.tsx"],
+      exclude: ["lib/**/*.test.ts", "components/**/*.test.tsx", "lib/supabase/**"],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { LogoMark } from "@/components/logo-mark";
+import { CrossIcon } from "@/components/ui/icons";
 import { signInWithGitHub } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -15,13 +17,21 @@ const ERROR_MESSAGES = new Map<string, string>([
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-6">
-      <div className="w-full max-w-sm space-y-6">
-        <h1 className="text-xl font-semibold">CP Dashboard</h1>
+    <main className="flex min-h-svh items-center justify-center px-5 py-10">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-card border border-border p-8">
+        <div className="flex flex-col gap-4">
+          <LogoMark />
+          <div className="flex flex-col gap-1">
+            <h1 className="text-xl font-semibold">CP Dashboard</h1>
+            <p className="text-pretty text-text-muted">
+              Private dashboard. Only its owner can sign in.
+            </p>
+          </div>
+        </div>
         <form action={signInWithGitHub}>
           <button
             type="submit"
-            className="w-full rounded-md border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm font-medium transition-transform duration-150 ease-out hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-300 active:scale-[0.97] motion-reduce:transition-none"
+            className="h-11 w-full rounded-button bg-accent px-5 font-semibold whitespace-nowrap text-accent-ink"
           >
             Sign in with GitHub
           </button>
@@ -39,8 +49,11 @@ async function LoginError({ searchParams }: Pick<PageProps<"/login">, "searchPar
   if (typeof error !== "string") return null;
 
   return (
-    <p role="alert" className="text-sm text-red-300">
-      {ERROR_MESSAGES.get(error) ?? "Something went wrong. Try again."}
+    <p role="alert" className="flex gap-2 text-bad">
+      <CrossIcon className="mt-0.75 shrink-0" />
+      <span className="text-pretty">
+        {ERROR_MESSAGES.get(error) ?? "Something went wrong. Try again."}
+      </span>
     </p>
   );
 }
