@@ -1,0 +1,69 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { findLeaks, listBundles } from "../scripts/check-client-bundles.mjs";
+
+// A stand-in secret: long enough to be searched for, not shaped like a real key.
+const CRON_SECRET = "test-only-cron-secret-0123456789abcdef";
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "client-bundles-"));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function bundle(file: string, text: string): void {
+  const full = path.join(dir, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+describe("findLeaks", () => {
+  it("passes bundles that hold no secret", () => {
+    bundle("chunks/app.js", 'const url="https://abc.supabase.co";');
+
+    expect(findLeaks(dir, { CRON_SECRET })).toEqual([]);
+  });
+
+  it("flags every bundle that names a server secret", () => {
+    bundle("chunks/page.js", "const key=process.env.SUPABASE_SECRET_KEY;");
+    bundle("chunks/route.js", "const auth=process.env.CRON_SECRET;");
+
+    expect(findLeaks(dir, {})).toEqual([
+      "chunks/page.js names SUPABASE_SECRET_KEY",
+      "chunks/route.js names CRON_SECRET",
+    ]);
+  });
+
+  it("flags a secret's value inlined under any name, without repeating the value", () => {
+    bundle("chunks/page.js", `const header="Bearer ${CRON_SECRET}";`);
+
+    const leaks = findLeaks(dir, { CRON_SECRET: `${CRON_SECRET}\n` });
+
+    expect(leaks).toEqual(["chunks/page.js contains the value of CRON_SECRET"]);
+    expect(leaks.join("\n")).not.toContain(CRON_SECRET);
+  });
+
+  it("doesn't search for a value too short to be a real secret", () => {
+    bundle("chunks/page.js", 'const mode="test";');
+
+    expect(findLeaks(dir, { CRON_SECRET: "test" })).toEqual([]);
+  });
+
+  it("reads only JavaScript", () => {
+    bundle("media/font.woff2", "SUPABASE_SECRET_KEY");
+    bundle("chunks/app.js", "export {};");
+
+    expect(listBundles(dir)).toEqual([path.join("chunks", "app.js")]);
+    expect(findLeaks(dir, {})).toEqual([]);
+  });
+
+  it("fails when there is nothing to check", () => {
+    expect(() => findLeaks(dir, {})).toThrow("No JavaScript bundles under");
+  });
+});
