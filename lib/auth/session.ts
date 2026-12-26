@@ -12,8 +12,9 @@ export interface OwnerSession {
 
 /**
  * Verifies the session JWT and returns it only if it belongs to the owner.
- * Every Route Handler and Server Action calls this itself rather than
- * trusting the proxy alone.
+ * Server Actions, and Route Handlers that serve a signed-in user, call this
+ * themselves rather than trusting the proxy alone. The routes in
+ * SELF_AUTHENTICATED_PATHS (the cron sync) check their own credentials instead.
  */
 export async function getOwnerSession(): Promise<OwnerSession | null> {
   const supabase = await createClient();

@@ -133,7 +133,7 @@ A wrong verdict keeps you in the workspace with the verdict, failing test number
 
 ## Data model
 
-Nine Supabase (Postgres) tables cover version 1 and leave room for the other platforms; every row carries a `platform` column (`cf`, `lc`, `ac`).
+Ten Supabase (Postgres) tables cover version 1: nine `cp_` tables, which leave room for the other platforms (every row carries a `platform` column: `cf`, `lc`, `ac`), and `app_owner`.
 
 Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
@@ -151,7 +151,7 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 | `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
 
 Row-level security is on for every table:
-- Only the owner can read, which `private.is_owner()` checks.
+- Only the owner can read the `cp_` tables, which `private.is_owner()` checks. No signed-in user can read `app_owner`, the owner included: only that check and the server do.
 - Only the server writes, using the Supabase secret key.
 
 `cp_contests.registered` stays empty for Codeforces, because its API can’t tell whether you registered.

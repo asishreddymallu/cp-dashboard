@@ -1,7 +1,8 @@
 /**
  * Owner-only access rules, kept free of Next.js and Supabase so they can be
- * unit-tested. The proxy applies the decision; route handlers and server
- * actions re-check ownership through lib/auth/session.ts.
+ * unit-tested. The proxy applies the decision. Server actions and the route
+ * handlers that serve a signed-in user re-check ownership through
+ * lib/auth/session.ts; SELF_AUTHENTICATED_PATHS check their own credentials.
  */
 
 export const LOGIN_PATH = "/login";
