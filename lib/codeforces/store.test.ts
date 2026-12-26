@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { jsonResponse } from "@/test/fake-fetch";
+import { jsonResponse, textResponse } from "@/test/fake-fetch";
 import { created, noContent, on, refused, sent, supabaseWith, type Route } from "@/test/supabase-fake";
 import type { ProblemRow, SubmissionRow } from "./rows";
 import { createSupabaseSyncStore, UPSERT_BATCH } from "./store";
@@ -275,12 +275,13 @@ describe("upserts", () => {
     expect(sent(fake, 0).prefer).toContain("resolution=ignore-duplicates");
   });
 
-  test("send each key once, keeping its first row", async () => {
-    // Paging can return a submission twice when a new one shifts the pages,
-    // and one upsert statement can't change the same row twice.
+  test("send each key once, keeping its last row", async () => {
+    // Paging can return a submission twice when a new one shifts the pages:
+    // the later page read it later, so its copy is the fresher one. One
+    // upsert statement can't change the same row twice.
     const { store, fake } = storeWith(on("POST", "cp_submissions", created));
 
-    await store.upsertSubmissions([submission(2), submission(1), submission(2, "TESTING")]);
+    await store.upsertSubmissions([submission(2, "TESTING"), submission(1), submission(2)]);
 
     expect(sent(fake, 0).body).toEqual([submission(2), submission(1)]);
     expect(sent(fake, 0).params.get("on_conflict")).toBe("platform,submission_id");
@@ -340,5 +341,94 @@ describe("upserts", () => {
       "Supabase couldn't save problems: insert or update violates foreign key",
     );
     expect(fake.calls).toHaveLength(1);
+  });
+
+  test("name the HTTP status, not the HTML, when a gateway's error page answers", async () => {
+    const page = `<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1>${"<p>cloudflare</p>".repeat(300)}</body></html>`;
+    const { store } = storeWith(
+      on("POST", "cp_problems", () => textResponse(page, 502, { "content-type": "text/html" })),
+    );
+
+    await expect(store.upsertProblems([problem(1)])).rejects.toThrow(
+      /^Supabase couldn't save problems: HTTP 502, not a Supabase reply$/,
+    );
+  });
+});
+
+describe("deleting what Codeforces no longer lists", () => {
+  /** A GET route for `table` that answers its stored contest ids a page at a time, as PostgREST would. */
+  function storedIds(table: string, ids: readonly string[]): Route {
+    return (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      if ((init?.method ?? "GET") !== "GET" || pathname !== `/rest/v1/${table}`) return undefined;
+      const offset = Number(searchParams.get("offset") ?? "0");
+      const limit = Number(searchParams.get("limit") ?? String(ids.length));
+      return jsonResponse(ids.slice(offset, offset + limit).map((contest_id) => ({ contest_id })));
+    };
+  }
+
+  test("deletes the stored rating changes whose contest the reply left out", async () => {
+    const { store, fake } = storeWith(
+      storedIds("cp_rating_changes", ["2290", "2305", "2310"]),
+      on("DELETE", "cp_rating_changes", noContent),
+    );
+
+    await store.deleteRatingChangesExcept(["2290", "2310"]);
+
+    const read = sent(fake, 0);
+    expect(read.params.get("select")).toBe("contest_id");
+    expect(read.params.get("platform")).toBe("eq.cf");
+    const removal = sent(fake, 1);
+    expect(removal.method).toBe("DELETE");
+    expect(removal.params.get("platform")).toBe("eq.cf");
+    expect(removal.params.get("contest_id")).toBe("in.(2305)");
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  test("reads the stored contests 1,000 at a time and deletes only what is missing", async () => {
+    const stored = Array.from({ length: 1_500 }, (_, n) => String(n + 1));
+    const { store, fake } = storeWith(
+      storedIds("cp_contests", stored),
+      on("DELETE", "cp_contests", noContent),
+    );
+
+    await store.deleteContestsExcept(stored.filter((id) => id !== "1200"));
+
+    expect([0, 1].map((index) => sent(fake, index).params.get("offset"))).toEqual(["0", "1000"]);
+    expect(sent(fake, 0).params.get("limit")).toBe("1000");
+    expect(sent(fake, 2).params.get("contest_id")).toBe("in.(1200)");
+    expect(fake.calls).toHaveLength(3);
+  });
+
+  test("sends no delete when nothing is missing", async () => {
+    const { store, fake } = storeWith(storedIds("cp_contests", ["1", "2"]));
+
+    await store.deleteContestsExcept(["1", "2", "3"]);
+
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  test("keeps everything when the reply listed nothing, which is likelier a glitch than a wiped history", async () => {
+    const { store, fake } = storeWith();
+
+    await store.deleteRatingChangesExcept([]);
+    await store.deleteContestsExcept([]);
+
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  test("says what failed", async () => {
+    const reading = storeWith(on("GET", "cp_contests", refused("permission denied for table cp_contests")));
+    const deleting = storeWith(
+      storedIds("cp_rating_changes", ["2290", "2305"]),
+      on("DELETE", "cp_rating_changes", refused("permission denied for table cp_rating_changes")),
+    );
+
+    await expect(reading.store.deleteContestsExcept(["1"])).rejects.toThrow(
+      "Supabase couldn't read the stored contests: permission denied for table cp_contests",
+    );
+    await expect(deleting.store.deleteRatingChangesExcept(["2290"])).rejects.toThrow(
+      "Supabase couldn't delete withdrawn rating changes: permission denied for table cp_rating_changes",
+    );
   });
 });

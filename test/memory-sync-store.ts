@@ -87,7 +87,24 @@ export function memorySyncStore(handle: string | null = "Asish_Uchiha"): MemoryS
       enter("upsertContests");
       for (const row of rows) store.contests.set(row.contest_id, row);
     },
+    async deleteRatingChangesExcept(contestIds) {
+      enter("deleteRatingChangesExcept");
+      deleteMissing(store.ratingChanges, contestIds);
+    },
+    async deleteContestsExcept(contestIds) {
+      enter("deleteContestsExcept");
+      deleteMissing(store.contests, contestIds);
+    },
   };
+
+  /** As the Supabase store does: keys not in `keep` go, and an empty `keep` deletes nothing. */
+  function deleteMissing(rows: Map<string, unknown>, keep: readonly string[]): void {
+    if (keep.length === 0) return;
+    const kept = new Set(keep);
+    for (const id of [...rows.keys()]) {
+      if (!kept.has(id)) rows.delete(id);
+    }
+  }
 
   function enter(method: Method): void {
     store.calls.push(method);

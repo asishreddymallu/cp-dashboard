@@ -174,6 +174,15 @@ describe("retries", () => {
     expect(fetchFn.calls).toHaveLength(2);
   });
 
+  it.each([500, 503, 429])("retries a FAILED reply sent with HTTP %i", async (status) => {
+    const busy = { status: "FAILED", comment: "Internal Server Error" };
+    const fetchFn = replies(jsonResponse(busy, status), jsonResponse(userRating));
+    await expect(clientWith(fetchFn).userRating("Asish_Uchiha")).resolves.toHaveLength(
+      userRating.result.length,
+    );
+    expect(fetchFn.calls).toHaveLength(2);
+  });
+
   it("retries a network error and a timeout", async () => {
     const fetchFn = replies(
       new TypeError("fetch failed"),

@@ -82,6 +82,26 @@ function fakeClock(start = START) {
   };
 }
 
+type FakeClock = ReturnType<typeof fakeClock>;
+
+/**
+ * Replies that take `ms` on the fake clock, unless the call's time limit (the
+ * AbortSignal.timeout the client set for it) runs out first: then the call
+ * times out at its limit, as it would for real.
+ */
+function slowReplies(clock: FakeClock, ms: number) {
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
+  return {
+    /** Each call's time limit, in order. */
+    limits: () => timeouts.mock.calls.map(([limit]) => limit),
+    onCall: () => {
+      const limit = timeouts.mock.calls.at(-1)?.[0] ?? Number.POSITIVE_INFINITY;
+      clock.advance(Math.min(ms, limit));
+      if (ms > limit) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    },
+  };
+}
+
 function run(store: MemorySyncStore, api: FakeFetch, clock = fakeClock()) {
   return runCodeforcesSync({
     store,
@@ -126,7 +146,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  consoleError.mockRestore();
+  // consoleError, and any AbortSignal.timeout spy from slowReplies.
+  vi.restoreAllMocks();
 });
 
 describe("a first run", () => {
@@ -426,13 +447,16 @@ describe("failures", () => {
   });
 
   it("stops calling Codeforces when the run's time is up, and says so", async () => {
-    // Every reply takes 20 s, so the fourth call would start after the 50 s budget.
+    // Every reply takes 14.9 s, inside each call's 15 s limit, so the third
+    // ends 44.7 s in: too late to start another within the 45 s budget.
     const clock = fakeClock();
-    const api = codeforcesApi({ onCall: () => clock.advance(20_000) });
+    const replies = slowReplies(clock, 14_900);
+    const api = codeforcesApi({ onCall: replies.onCall });
 
     const result = await run(memorySyncStore(), api, clock);
 
     expect(methodsCalled(api)).toEqual(["user.status", "user.rating", "contest.list"]);
+    expect(replies.limits()).toEqual([15_000, 15_000, 15_000]);
     expect(result).toMatchObject({
       ok: false,
       resources: [
@@ -448,6 +472,28 @@ describe("failures", () => {
     });
   });
 
+  it("gives a call only the time left in the run's budget", async () => {
+    // 12 s replies: the problemset starts 36 s in, with 9 of the 45 s left.
+    const clock = fakeClock();
+    const replies = slowReplies(clock, 12_000);
+
+    const result = await run(memorySyncStore(), codeforcesApi({ onCall: replies.onCall }), clock);
+
+    expect(replies.limits()).toEqual([15_000, 15_000, 15_000, 9_000]);
+    expect(result).toMatchObject({
+      resources: [
+        { status: "synced" },
+        { status: "synced" },
+        { status: "synced" },
+        {
+          resource: "problemset",
+          status: "failed",
+          error: "Codeforces problemset.problems: no reply within 9 s",
+        },
+      ],
+    });
+  });
+
   it("gives up, and still gives the lease back, when the sync state can't be saved", async () => {
     const store = memorySyncStore();
     store.failing.add("saveSyncState");
@@ -457,7 +503,57 @@ describe("failures", () => {
   });
 });
 
+describe("what Codeforces no longer lists", () => {
+  it("drops a rating change whose contest was rolled back", async () => {
+    const store = syncedStore("403486266");
+    store.ratingChanges.set("999999", {
+      platform: "cf",
+      contest_id: "999999",
+      contest_name: "A rolled-back round",
+      rank: 1,
+      old_rating: 1493,
+      new_rating: 1600,
+      rated_at: iso(START - HOUR),
+    });
+
+    await run(store, codeforcesApi());
+
+    expect(store.ratingChanges.has("999999")).toBe(false);
+    expect(store.ratingChanges.size).toBe(userRating.result.length);
+  });
+
+  it("drops a contest that Codeforces took off its list", async () => {
+    const store = memorySyncStore();
+    store.contests.set("999999", {
+      platform: "cf",
+      contest_id: "999999",
+      name: "A cancelled round",
+      phase: "BEFORE",
+      start_at: iso(START + HOUR),
+      duration_s: 7_200,
+    });
+
+    await run(store, codeforcesApi());
+
+    expect(store.contests.has("999999")).toBe(false);
+    expect(store.contests.size).toBe(contestList.result.length);
+  });
+});
+
 describe("the lease", () => {
+  it("is given back when the claim went through but its reply was lost", async () => {
+    const store = memorySyncStore();
+    const claim = store.claimLease;
+    store.claimLease = async (now, until) => {
+      await claim(now, until);
+      throw new Error("Supabase couldn't take the sync lease: TypeError: fetch failed");
+    };
+
+    await expect(run(store, codeforcesApi())).rejects.toThrow("TypeError: fetch failed");
+    expect(store.leaseUntil).toBeNull();
+    expect(store.calls).toEqual(["claimLease", "releaseLease"]);
+  });
+
   it("takes the lease for 90 seconds from the start of the run", async () => {
     const store = memorySyncStore();
     const claim = vi.spyOn(store, "claimLease");

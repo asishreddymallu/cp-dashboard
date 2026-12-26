@@ -194,14 +194,14 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
 }
 
 function readReply<T>(status: number, body: string, schema: z.ZodType<T>): Outcome<T> {
+  const serverBusy = status === 429 || status >= 500;
   const envelope = envelopeSchema.safeParse(parseJson(body));
   if (!envelope.success) {
-    const retryable = status === 429 || status >= 500;
-    return { ok: false, retryable, message: `HTTP ${status}, not a Codeforces API reply` };
+    return { ok: false, retryable: serverBusy, message: `HTTP ${status}, not a Codeforces API reply` };
   }
   if (envelope.data.status === "FAILED") {
     const { comment } = envelope.data;
-    return { ok: false, retryable: CALL_LIMIT.test(comment), message: comment };
+    return { ok: false, retryable: serverBusy || CALL_LIMIT.test(comment), message: comment };
   }
 
   const parsed = schema.safeParse(envelope.data.result);

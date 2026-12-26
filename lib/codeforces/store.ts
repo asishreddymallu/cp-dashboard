@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { supabaseReason } from "@/lib/supabase/reason";
 import {
   CF_PLATFORM,
   type ContestRow,
@@ -14,6 +15,10 @@ export type SyncResource = (typeof SYNC_RESOURCES)[number];
 
 /** Rows per upsert request: the problemset's ~11,600 problems go in 12. */
 export const UPSERT_BATCH = 1_000;
+/** Rows per read when listing stored keys: Supabase's API returns at most 1,000 a request. */
+export const READ_PAGE = 1_000;
+/** Keys per delete request, so the filter stays well inside a URL's length. */
+const DELETE_BATCH = 200;
 
 /** One cp_sync_state row. Timestamps are ISO strings. */
 export interface SyncState {
@@ -46,14 +51,26 @@ export interface SyncStore {
   upsertSubmissions(rows: readonly SubmissionRow[]): Promise<void>;
   upsertRatingChanges(rows: readonly RatingChangeRow[]): Promise<void>;
   upsertContests(rows: readonly ContestRow[]): Promise<void>;
+  /**
+   * Deletes the stored rating changes whose contest isn't in `contestIds`, the
+   * whole history Codeforces sent: one it drops was rolled back. Given none,
+   * it deletes nothing, since an empty reply is likelier a glitch.
+   */
+  deleteRatingChangesExcept(contestIds: readonly string[]): Promise<void>;
+  /** Deletes the stored contests Codeforces no longer lists; given none, nothing. */
+  deleteContestsExcept(contestIds: readonly string[]): Promise<void>;
 }
 
-interface UpsertTarget<T> {
+/** A table and how errors name its rows. */
+interface StoredTable {
   table: string;
-  onConflict: string;
-  key: (row: T) => string | number;
   /** Ends "Supabase couldn't save …". */
   what: string;
+}
+
+interface UpsertTarget<T> extends StoredTable {
+  onConflict: string;
+  key: (row: T) => string | number;
 }
 
 const PROBLEMS: UpsertTarget<ProblemRow> = {
@@ -82,6 +99,7 @@ const CONTESTS: UpsertTarget<ContestRow> = {
 };
 
 const handleRowsSchema = z.array(z.object({ handle: z.string() }));
+const contestIdRowsSchema = z.array(z.object({ contest_id: z.string() }));
 
 const syncStateRowsSchema = z.array(
   z.object({
@@ -100,33 +118,68 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
     rows: readonly T[],
     ignoreDuplicates = false,
   ): Promise<void> {
-    for (const batch of inBatches(uniqueBy(rows, target.key), UPSERT_BATCH)) {
-      const { error } = await supabase
+    for (const batch of inBatches(lastBy(rows, target.key), UPSERT_BATCH)) {
+      const { error, status } = await supabase
         .from(target.table)
         .upsert(batch, { onConflict: target.onConflict, ignoreDuplicates });
-      if (error) throw storeError(`save ${target.what}`, error);
+      if (error) throw storeError(`save ${target.what}`, error, status);
     }
   }
 
   async function readHandles(): Promise<string[]> {
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("cp_accounts")
       .select("handle")
       .eq("platform", CF_PLATFORM);
-    if (error) throw storeError("read the Codeforces account", error);
+    if (error) throw storeError("read the Codeforces account", error, status);
     return parseRows(handleRowsSchema, data, "the account").map((row) => row.handle);
+  }
+
+  /** Every contest_id stored in the target's table, a page at a time. */
+  async function readContestIds(target: StoredTable): Promise<string[]> {
+    let ids: string[] = [];
+    for (let from = 0; ; from += READ_PAGE) {
+      const { data, error, status } = await supabase
+        .from(target.table)
+        .select("contest_id")
+        .eq("platform", CF_PLATFORM)
+        .order("contest_id")
+        .range(from, from + READ_PAGE - 1);
+      if (error) throw storeError(`read the stored ${target.what}`, error, status);
+      const page = parseRows(contestIdRowsSchema, data, `the stored ${target.what}`);
+      ids = [...ids, ...page.map((row) => row.contest_id)];
+      if (page.length < READ_PAGE) return ids;
+    }
+  }
+
+  /** Deletes the target's rows whose contest isn't in `keep`; nothing when `keep` is empty. */
+  async function deleteContestsMissing(
+    target: StoredTable,
+    keep: readonly string[],
+  ): Promise<void> {
+    if (keep.length === 0) return;
+    const kept = new Set(keep);
+    const gone = (await readContestIds(target)).filter((id) => !kept.has(id));
+    for (const batch of inBatches(gone, DELETE_BATCH)) {
+      const { error, status } = await supabase
+        .from(target.table)
+        .delete()
+        .eq("platform", CF_PLATFORM)
+        .in("contest_id", batch);
+      if (error) throw storeError(`delete withdrawn ${target.what}`, error, status);
+    }
   }
 
   return {
     async claimLease(now, until) {
-      const { data, error } = await supabase
+      const { data, error, status } = await supabase
         .from("cp_accounts")
         .update({ sync_lease_until: until })
         .eq("platform", CF_PLATFORM)
         // Quoted: a timestamp's ":" and "." are reserved inside or=(…).
         .or(`sync_lease_until.is.null,sync_lease_until.lt."${now}"`)
         .select("handle");
-      if (error) throw storeError("take the sync lease", error);
+      if (error) throw storeError("take the sync lease", error, status);
       const [claimed] = parseRows(handleRowsSchema, data, "the account");
       if (claimed) return claimed.handle;
 
@@ -138,27 +191,27 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
     },
 
     async releaseLease(until) {
-      const { error } = await supabase
+      const { error, status } = await supabase
         .from("cp_accounts")
         .update({ sync_lease_until: null })
         .eq("platform", CF_PLATFORM)
         .eq("sync_lease_until", until);
-      if (error) throw storeError("release the sync lease", error);
+      if (error) throw storeError("release the sync lease", error, status);
     },
 
     async setOwner(userId) {
-      const { error } = await supabase
+      const { error, status } = await supabase
         .from("app_owner")
         .upsert({ singleton: true, user_id: userId }, { onConflict: "singleton" });
-      if (error) throw storeError("record the owner", error);
+      if (error) throw storeError("record the owner", error, status);
     },
 
     async readSyncStates() {
-      const { data, error } = await supabase
+      const { data, error, status } = await supabase
         .from("cp_sync_state")
         .select("resource, cursor, last_run_at, last_success_at, last_error")
         .eq("platform", CF_PLATFORM);
-      if (error) throw storeError("read the sync state", error);
+      if (error) throw storeError("read the sync state", error, status);
       return parseRows(syncStateRowsSchema, data, "the sync state").flatMap((row) =>
         isSyncResource(row.resource)
           ? [
@@ -175,7 +228,7 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
     },
 
     async saveSyncState(state) {
-      const { error } = await supabase.from("cp_sync_state").upsert(
+      const { error, status } = await supabase.from("cp_sync_state").upsert(
         {
           platform: CF_PLATFORM,
           resource: state.resource,
@@ -186,15 +239,15 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
         },
         { onConflict: "platform,resource" },
       );
-      if (error) throw storeError(`save the ${state.resource} sync state`, error);
+      if (error) throw storeError(`save the ${state.resource} sync state`, error, status);
     },
 
     async markSynced(at) {
-      const { error } = await supabase
+      const { error, status } = await supabase
         .from("cp_accounts")
         .update({ last_synced_at: at })
         .eq("platform", CF_PLATFORM);
-      if (error) throw storeError("record the sync time", error);
+      if (error) throw storeError("record the sync time", error, status);
     },
 
     upsertProblems: (rows) => upsertAll(PROBLEMS, rows),
@@ -202,6 +255,8 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
     upsertSubmissions: (rows) => upsertAll(SUBMISSIONS, rows),
     upsertRatingChanges: (rows) => upsertAll(RATING_CHANGES, rows),
     upsertContests: (rows) => upsertAll(CONTESTS, rows),
+    deleteRatingChangesExcept: (contestIds) => deleteContestsMissing(RATING_CHANGES, contestIds),
+    deleteContestsExcept: (contestIds) => deleteContestsMissing(CONTESTS, contestIds),
   };
 }
 
@@ -209,8 +264,8 @@ function isSyncResource(value: string): value is SyncResource {
   return (SYNC_RESOURCES as readonly string[]).includes(value);
 }
 
-function storeError(action: string, error: { message: string }): Error {
-  return new Error(`Supabase couldn't ${action}: ${error.message}`);
+function storeError(action: string, error: { message: string }, status: number): Error {
+  return new Error(`Supabase couldn't ${action}: ${supabaseReason(error, status)}`);
 }
 
 function parseRows<T>(schema: z.ZodType<T>, data: unknown, what: string): T {
@@ -219,15 +274,13 @@ function parseRows<T>(schema: z.ZodType<T>, data: unknown, what: string): T {
   return parsed.data;
 }
 
-/** The first row for each key: one upsert statement can't change a row twice. */
-function uniqueBy<T>(rows: readonly T[], key: (row: T) => string | number): T[] {
-  const seen = new Set<string | number>();
-  return rows.filter((row) => {
-    const id = key(row);
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
+/**
+ * One row per key, in the order the keys first appear, keeping each key's
+ * last row: one upsert statement can't change a row twice, and when paging
+ * returns a submission twice, the later page read the fresher copy.
+ */
+function lastBy<T>(rows: readonly T[], key: (row: T) => string | number): T[] {
+  return [...new Map(rows.map((row) => [key(row), row] as const)).values()];
 }
 
 function inBatches<T>(rows: readonly T[], size: number): T[][] {

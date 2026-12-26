@@ -7,8 +7,12 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 /** Outlives the route's 60 s limit, so a killed run's lease frees itself 30 s later. */
 export const LEASE_MS = 90_000;
-/** Codeforces calls must end by then, leaving the 60 s route time for the last writes. */
-export const RUN_BUDGET_MS = 50_000;
+/**
+ * Codeforces calls must end by then. That leaves 15 s of the route's 60 s for
+ * the writes after the last call (up to 12 problemset batches) and, for Sync
+ * now, the page's refresh.
+ */
+export const RUN_BUDGET_MS = 45_000;
 export const SUBMISSIONS_PAGE_SIZE = 100;
 /** Further behind than this many pages, one full fetch is quicker than paging back. */
 export const MAX_SUBMISSION_PAGES = 5;
@@ -75,14 +79,18 @@ const STEPS: Readonly<Record<SyncResource, Step>> = {
     return { rows: submissions.length, cursor: newest > 0 ? String(newest) : null };
   },
   async rating({ client, store, handle }) {
-    const changes = await client.userRating(handle);
-    await store.upsertRatingChanges(changes.map(toRatingChangeRow));
-    return { rows: changes.length, cursor: null };
+    const rows = (await client.userRating(handle)).map(toRatingChangeRow);
+    await store.upsertRatingChanges(rows);
+    // The reply is the whole history, so a contest it leaves out was rolled back.
+    await store.deleteRatingChangesExcept(rows.map((row) => row.contest_id));
+    return { rows: rows.length, cursor: null };
   },
   async contests({ client, store }) {
-    const contests = await client.contestList();
-    await store.upsertContests(contests.map(toContestRow));
-    return { rows: contests.length, cursor: null };
+    const rows = (await client.contestList()).map(toContestRow);
+    await store.upsertContests(rows);
+    // The reply lists every contest, so one it leaves out is gone from Codeforces.
+    await store.deleteContestsExcept(rows.map((row) => row.contest_id));
+    return { rows: rows.length, cursor: null };
   },
   async problemset({ client, store }) {
     const problems = toProblemsetRows(await client.problemset());
@@ -100,7 +108,15 @@ export async function runCodeforcesSync(options: SyncOptions): Promise<SyncResul
   const { store, makeClient, ownerUserId, now = Date.now } = options;
   const startedAt = now();
   const leaseUntil = iso(startedAt + LEASE_MS);
-  const handle = await store.claimLease(iso(startedAt), leaseUntil);
+  let handle: string | null;
+  try {
+    handle = await store.claimLease(iso(startedAt), leaseUntil);
+  } catch (error: unknown) {
+    // The claim may have gone through before its reply was lost: give back
+    // any lease it took, or it would block every run until it expires.
+    await releaseQuietly(store, leaseUntil);
+    throw error;
+  }
   if (handle === null) return { status: "busy" };
 
   try {
@@ -116,11 +132,16 @@ export async function runCodeforcesSync(options: SyncOptions): Promise<SyncResul
     if (ok) await store.markSynced(iso(startedAt));
     return { status: "done", ok, resources };
   } finally {
-    await store.releaseLease(leaseUntil).catch((error: unknown) => {
-      // Harmless: the lease runs out on its own after LEASE_MS.
-      console.error("[sync] couldn't release the Codeforces sync lease:", describeFailure(error));
-    });
+    await releaseQuietly(store, leaseUntil);
   }
+}
+
+/** Gives back this run's lease, if it still holds one; a failure only gets logged. */
+async function releaseQuietly(store: SyncStore, leaseUntil: string): Promise<void> {
+  await store.releaseLease(leaseUntil).catch((error: unknown) => {
+    // Harmless: the lease runs out on its own after LEASE_MS.
+    console.error("[sync] couldn't release the Codeforces sync lease:", describeFailure(error));
+  });
 }
 
 async function syncResource(
