@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import type { SyncResult } from "@/lib/codeforces/sync";
-import { describeSyncResult, runSyncNow, SYNC_NOW_IDLE } from "./sync-now";
+import { catchRequestFailure, describeSyncResult, runSyncNow, SYNC_NOW_IDLE } from "./sync-now";
 
 const AT = 1_766_000_000_000;
 
@@ -114,5 +114,39 @@ describe("runSyncNow", () => {
     });
     expect(run.refresh).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalledWith("[sync-now] the Codeforces sync failed:", reason);
+  });
+});
+
+describe("catchRequestFailure", () => {
+  let consoleError: MockInstance<typeof console.error>;
+
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
+  test("passes the action's answer through", async () => {
+    const send = catchRequestFailure(async () => ({ tone: "ok", message: "Synced", at: 5 }), () => AT);
+
+    await expect(send()).resolves.toEqual({ tone: "ok", message: "Synced", at: 5 });
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test("turns a request that never came back into a message, since the sync may still have run", async () => {
+    // A dropped connection, a 504, or a redeploy that no longer knows the action.
+    const lost = new TypeError("Failed to fetch");
+    const send = catchRequestFailure(async () => {
+      throw lost;
+    }, () => AT);
+
+    await expect(send()).resolves.toEqual({
+      tone: "bad",
+      message: "The server didn't reply. Reload the page to see whether it synced.",
+      at: AT,
+    });
+    expect(consoleError).toHaveBeenCalledWith("[sync-now] the request failed:", lost);
   });
 });

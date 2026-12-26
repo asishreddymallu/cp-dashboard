@@ -1,9 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import type { TodayLoad, TodayStats } from "@/lib/today/load";
-import type { SyncNowState } from "@/lib/today/sync-now";
-import { allClasses, renderHtml, textOf } from "@/test/render";
+import { SYNC_NOW_IDLE, type SyncNowState } from "@/lib/today/sync-now";
+import { allClasses, classesAround, renderHtml, rootClasses, textOf } from "@/test/render";
 import { LastSynced } from "./last-synced";
-import { SyncMessage, SyncNowButton } from "./sync-now-button";
+import { SyncMessage, SyncNowButton, SyncNowForm } from "./sync-now-button";
 import { SyncStatus, SyncStatusSkeleton } from "./sync-status";
 
 const RENDERED_AT = Date.parse("2026-12-25T10:30:00.000Z");
@@ -23,14 +23,35 @@ function render(load: TodayLoad): string {
   return renderHtml(<SyncStatus load={load} renderedAt={RENDERED_AT} action={action} />);
 }
 
+/** Class names on the status region that holds the last result. */
+function statusClasses(html: string): string[] {
+  return html.match(/<p role="status" class="([^"]*)"/)?.[1].split(" ") ?? [];
+}
+
 describe("SyncStatus", () => {
   test("says when the data last synced, beside Sync now", () => {
     const html = render({ ok: true, stats: STATS });
 
     expect(html).toMatch(/^<section aria-label="Codeforces sync"/);
-    expect(textOf(html)).toBe("Last synced 4 min agoSync now");
-    expect(html).toMatch(/<button type="submit"[^>]*>Sync now<\/button>/);
+    // "Syncing…" waits in the button, hidden, to crossfade in.
+    expect(textOf(html)).toBe("Last synced 4 min agoSync nowSyncing…");
+    expect(html).toMatch(/<button type="submit"[^>]*>.*Sync now.*<\/button>/);
     expect(html).not.toContain("<ul");
+  });
+
+  test("sits under the tiles from lg up, where they are on the right, with the result at its free end", () => {
+    const html = render({ ok: true, stats: STATS });
+    const row = html.match(/<form[^>]*class="([^"]*)"/)?.[1].split(" ") ?? [];
+
+    expect(row).toContain("lg:justify-end");
+    expect(row.some((name) => name.startsWith("md:"))).toBe(false);
+    expect(statusClasses(html)).toContain("lg:order-first");
+  });
+
+  test("starts the failure reasons on the page's left edge, like the title", () => {
+    const html = render({ ok: true, stats: { ...STATS, failures: [{ resource: "rating", error: "down" }] } });
+
+    expect(rootClasses(html)).toEqual(["flex", "flex-col", "gap-2"]);
   });
 
   test("lists each failed part of the sync with its reason, as icon and words", () => {
@@ -56,7 +77,7 @@ describe("SyncStatus", () => {
   test("shows why the stats couldn't be read, and still offers Sync now", () => {
     const html = render({ ok: false, error: "Couldn't read the Codeforces stats: timeout" });
 
-    expect(textOf(html)).toBe("Sync nowCouldn't read the Codeforces stats: timeout");
+    expect(textOf(html)).toBe("Sync nowSyncing…Couldn't read the Codeforces stats: timeout");
     expect(html).toContain('data-icon="cross"');
   });
 });
@@ -79,7 +100,8 @@ describe("SyncNowButton", () => {
   test("starts with nothing to report in its status region", () => {
     const html = renderHtml(<SyncNowButton action={action} />);
 
-    expect(html).toContain('<p role="status" class="text-meta"></p>');
+    expect(html).toMatch(/<p role="status" class="[^"]*"><\/p>/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="false"/);
     expect(html).not.toMatch(/<button[^>]*\sdisabled=/);
   });
 
@@ -90,6 +112,44 @@ describe("SyncNowButton", () => {
     expect(button).toEqual(
       expect.arrayContaining(["h-10", "rounded-control", "border", "border-border-strong", "whitespace-nowrap"]),
     );
+  });
+});
+
+describe("SyncNowForm", () => {
+  const run = () => {};
+  const SYNCED: SyncNowState = { tone: "ok", message: "Synced", at: 1 };
+
+  test("keeps keyboard focus while syncing: the button says it's busy instead of being disabled", () => {
+    const html = renderHtml(<SyncNowForm state={SYNCED} pending run={run} />);
+
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"/);
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=/);
+  });
+
+  test("crossfades its label, keeping both in one place so the button never changes width", () => {
+    const idle = renderHtml(<SyncNowForm state={SYNC_NOW_IDLE} pending={false} run={run} />);
+    const busy = renderHtml(<SyncNowForm state={SYNC_NOW_IDLE} pending run={run} />);
+
+    expect(classesAround(idle, "Sync now")).toEqual(
+      expect.arrayContaining(["col-start-1", "row-start-1", "opacity-100"]),
+    );
+    expect(classesAround(idle, "Syncing…")).toEqual(
+      expect.arrayContaining(["col-start-1", "row-start-1", "opacity-0", "blur-[2px]"]),
+    );
+    expect(classesAround(busy, "Sync now")).toContain("opacity-0");
+    expect(classesAround(busy, "Syncing…")).toContain("opacity-100");
+    // Only the label on show is read out.
+    expect(idle).toMatch(/aria-hidden="true"[^>]*>Syncing…</);
+    expect(busy).toMatch(/aria-hidden="true"[^>]*>Sync now</);
+  });
+
+  test("fades the last result out while a new sync runs, quicker than it came in", () => {
+    const shown = renderHtml(<SyncNowForm state={SYNCED} pending={false} run={run} />);
+    const fading = renderHtml(<SyncNowForm state={SYNCED} pending run={run} />);
+
+    expect(statusClasses(shown)).toEqual(expect.arrayContaining(["opacity-100", "duration-180", "ease-out"]));
+    expect(statusClasses(fading)).toEqual(expect.arrayContaining(["opacity-0", "duration-150", "ease-in"]));
+    expect(textOf(fading)).toContain("Synced");
   });
 });
 

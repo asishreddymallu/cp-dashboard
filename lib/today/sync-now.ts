@@ -65,3 +65,23 @@ export async function runSyncNow({ isOwner, sync, refresh, now }: SyncNowDeps): 
   if (result.status === "done") refresh();
   return describeSyncResult(result, now());
 }
+
+/**
+ * The action as the button calls it. A request that fails on the way (a
+ * dropped connection, a 504, a redeploy that no longer knows the action)
+ * rejects, and useActionState would rethrow that while rendering and take
+ * down the whole page. This says so instead: the sync may still have run.
+ */
+export function catchRequestFailure(
+  action: () => Promise<SyncNowState>,
+  now: () => number = Date.now,
+): () => Promise<SyncNowState> {
+  return async () => {
+    try {
+      return await action();
+    } catch (error: unknown) {
+      console.error("[sync-now] the request failed:", error);
+      return { tone: "bad", message: "The server didn't reply. Reload the page to see whether it synced.", at: now() };
+    }
+  };
+}

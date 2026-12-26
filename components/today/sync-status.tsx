@@ -12,8 +12,10 @@ interface SyncStatusProps {
 }
 
 /**
- * The row under the Today header: when the data last synced, Sync now, and
- * what went wrong, if anything did. Right-aligned from md up, left on phones.
+ * The part under the Today header: when the data last synced, Sync now, and
+ * what went wrong, if anything did. The row sits under the tiles: right-aligned
+ * from lg up, where the tiles are on the right, and left below that, where
+ * they wrap. The failure reasons start on the page's left edge, like the title.
  */
 export function SyncStatus({ load, renderedAt, action }: SyncStatusProps) {
   const problems = load.ok
@@ -21,11 +23,10 @@ export function SyncStatus({ load, renderedAt, action }: SyncStatusProps) {
     : [load.error];
 
   return (
-    <section aria-label="Codeforces sync" className="flex flex-col gap-2 md:items-end">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:justify-end">
+    <section aria-label="Codeforces sync" className="flex flex-col gap-2">
+      <SyncNowButton action={action}>
         {load.ok ? <LastSynced lastSyncedAt={load.stats.lastSyncedAt} renderedAt={renderedAt} /> : null}
-        <SyncNowButton action={action} />
-      </div>
+      </SyncNowButton>
       {problems.length > 0 ? (
         <ul className="flex max-w-xl flex-col gap-1 text-meta text-bad">
           {problems.map((problem) => (
@@ -43,7 +44,7 @@ export function SyncStatus({ load, renderedAt, action }: SyncStatusProps) {
 /** The row's place while the stats stream in: the "Last synced" line and the button's outline. */
 export function SyncStatusSkeleton() {
   return (
-    <div aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-2 md:justify-end">
+    <div aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:justify-end">
       <span className="h-3.5 w-36 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
       <span className="h-10 w-28 rounded-control border border-border-strong" />
     </div>

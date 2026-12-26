@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { SYNC_RESOURCES, type SyncResource } from "@/lib/codeforces/store";
+import { supabaseReason } from "@/lib/supabase/reason";
 import { currentStreak, istWeekStart } from "./stats";
 
 /** More days than any streak this dashboard will see. */
@@ -31,6 +32,7 @@ const ratingRowsSchema = z.array(
   z.object({ old_rating: z.number().int(), new_rating: z.number().int() }),
 );
 const dayRowsSchema = z.array(z.object({ day: z.string() }));
+const solvedRowsSchema = z.array(z.object({ problem_id: z.string() }));
 const accountRowsSchema = z.array(z.object({ last_synced_at: z.string().nullable() }));
 const stateRowsSchema = z.array(
   z.object({
@@ -59,9 +61,11 @@ export async function loadTodayStats(supabase: SupabaseClient, now: number): Pro
       .eq("platform", CF_PLATFORM)
       .order("day", { ascending: false })
       .limit(ACCEPTED_DAYS_LIMIT),
+    // The week's rows, counted here: a HEAD count has no body, so a missing
+    // view would read as 0 solved and other errors would lose their reason.
     supabase
       .from("cp_solved_problems")
-      .select("problem_id", { count: "exact", head: true })
+      .select("problem_id")
       .eq("platform", CF_PLATFORM)
       .gte("first_solved_at", istWeekStart(now).toISOString()),
     supabase.from("cp_accounts").select("last_synced_at").eq("platform", CF_PLATFORM),
@@ -71,14 +75,21 @@ export async function loadTodayStats(supabase: SupabaseClient, now: number): Pro
       .eq("platform", CF_PLATFORM),
   ]);
 
-  const refused = [rating, days, solved, account, states].find((reply) => reply.error)?.error;
-  if (refused) return failure(refused.message);
+  const refused = [rating, days, solved, account, states].find((reply) => reply.error);
+  if (refused?.error) return failure(supabaseReason(refused.error, refused.status));
 
   const ratingRows = ratingRowsSchema.safeParse(rating.data);
   const dayRows = dayRowsSchema.safeParse(days.data);
+  const solvedRows = solvedRowsSchema.safeParse(solved.data);
   const accountRows = accountRowsSchema.safeParse(account.data);
   const stateRows = stateRowsSchema.safeParse(states.data);
-  if (!ratingRows.success || !dayRows.success || !accountRows.success || !stateRows.success) {
+  if (
+    !ratingRows.success ||
+    !dayRows.success ||
+    !solvedRows.success ||
+    !accountRows.success ||
+    !stateRows.success
+  ) {
     return failure("Supabase returned them in an unexpected shape.");
   }
 
@@ -92,7 +103,7 @@ export async function loadTodayStats(supabase: SupabaseClient, now: number): Pro
         dayRows.data.map((row) => row.day),
         now,
       ),
-      solvedThisWeek: solved.count ?? 0,
+      solvedThisWeek: solvedRows.data.length,
       lastSyncedAt: accountRows.data[0]?.last_synced_at ?? null,
       synced: {
         rating: Boolean(stateOf.get("rating")?.last_success_at),
