@@ -1,48 +1,66 @@
 // Fails the build when a server secret reaches the browser.
 //
-//   next build && node scripts/check-client-bundles.mjs [dir]
+//   next build && node scripts/check-client-bundles.mjs [.next]
 //
-// Reads every JavaScript file Next.js serves to browsers (.next/static) and
-// looks for the names of the server's secrets, and for their values when the
-// build has them (Vercel builds do). It reports file names, never a value.
-// The "server-only" imports in lib/env.ts and lib/supabase/admin.ts should
-// make a leak impossible; this proves it on the real output.
+// Reads every file Next.js serves to browsers: the JavaScript bundles
+// (.next/static), and the prerendered pages with their RSC payloads and
+// headers (.next/server/app). It looks for the names of the server's secrets,
+// and for their values when the build has them (Vercel builds do). It reports
+// file names, never a value. The "server-only" imports in lib/env.ts and
+// lib/supabase/admin.ts should make a leak impossible; this proves it on the
+// real output.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Secrets that only the server may hold: no browser bundle may name them or contain their values. */
+/** Secrets that only the server may hold: nothing a browser is sent may name them or contain their values. */
 export const SECRET_NAMES = ["SUPABASE_SECRET_KEY", "CRON_SECRET"];
 
 /** Shorter values aren't searched for: they could turn up by chance. */
 const MIN_VALUE_LENGTH = 16;
 
+const BUNDLES = "static";
+
 /**
- * Every .js file under `dir`, relative to it.
+ * What browsers are sent, by folder under .next. The server's own code sits
+ * beside the prerendered pages in server/app and is left out: it may name its
+ * secrets.
+ */
+const SERVED = [
+  { folder: BUNDLES, extensions: [".js"] },
+  { folder: path.join("server", "app"), extensions: [".html", ".rsc", ".meta", ".body"] },
+];
+
+/**
+ * Every file under `root` (the build's .next folder) that browsers are sent,
+ * relative to it.
  *
- * @param {string} dir
+ * @param {string} root
  * @returns {string[]}
  */
-export function listBundles(dir) {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
-    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
-    .sort();
+export function listServedFiles(root) {
+  return SERVED.flatMap(({ folder, extensions }) => {
+    const dir = path.join(root, folder);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && extensions.some((extension) => entry.name.endsWith(extension)))
+      .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)));
+  }).sort();
 }
 
 /**
- * One line per leak in the bundles under `dir`, naming the file and the
- * secret but never its value. Throws when there are no bundles to check.
+ * One line per leak in what browsers are sent from `root`, naming the file
+ * and the secret but never its value. Throws when there are no bundles to check.
  *
- * @param {string} dir
+ * @param {string} root
  * @param {Record<string, string | undefined>} [env]
  * @returns {string[]}
  */
-export function findLeaks(dir, env = process.env) {
-  const bundles = listBundles(dir);
-  if (bundles.length === 0) {
-    throw new Error(`No JavaScript bundles under ${dir}. Run next build first.`);
+export function findLeaks(root, env = process.env) {
+  const files = listServedFiles(root);
+  if (!files.some((file) => file.startsWith(`${BUNDLES}${path.sep}`))) {
+    throw new Error(`No JavaScript bundles under ${path.join(root, BUNDLES)}. Run next build first.`);
   }
 
   const values = SECRET_NAMES.flatMap((name) => {
@@ -50,8 +68,8 @@ export function findLeaks(dir, env = process.env) {
     return value && value.length >= MIN_VALUE_LENGTH ? [{ name, value }] : [];
   });
 
-  return bundles.flatMap((file) => {
-    const text = readFileSync(path.join(dir, file), "utf8");
+  return files.flatMap((file) => {
+    const text = readFileSync(path.join(root, file), "utf8");
     const named = SECRET_NAMES.filter((name) => text.includes(name)).map(
       (name) => `${file} names ${name}`,
     );
@@ -64,17 +82,17 @@ export function findLeaks(dir, env = process.env) {
 
 /** @returns {number} the exit code */
 function main() {
-  const dir = path.resolve(process.argv[2] ?? ".next/static");
+  const root = path.resolve(process.argv[2] ?? ".next");
   try {
-    const leaks = findLeaks(dir);
+    const leaks = findLeaks(root);
     if (leaks.length > 0) {
-      console.error(`Server secrets reached the browser bundles:\n${leaks.map((leak) => `  ${leak}`).join("\n")}`);
+      console.error(`Server secrets reached what browsers are sent:\n${leaks.map((leak) => `  ${leak}`).join("\n")}`);
       return 1;
     }
-    console.log(`No server secrets in the ${listBundles(dir).length} browser bundles.`);
+    console.log(`No server secrets in the ${listServedFiles(root).length} files browsers are sent.`);
     return 0;
   } catch (error) {
-    console.error(`Couldn't check the browser bundles: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Couldn't check what browsers are sent: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
