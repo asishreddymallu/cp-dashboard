@@ -86,6 +86,13 @@ describe("the Codeforces sync schedule", () => {
   });
 
   it.each(["anon", "authenticated", "service_role"] as const)("can't be called by %s", async (role) => {
+    // The grant itself: a call would fail on schema access alone, with or
+    // without the REVOKE, so only this catches a lost REVOKE.
+    const { rows } = await db.query<{ allowed: boolean }>(
+      "select has_function_privilege($1, 'private.invoke_codeforces_sync()', 'execute') as allowed",
+      [role],
+    );
+    expect(rows[0]?.allowed).toBe(false);
     await expect(
       asRole(db, role, null, (tx) => tx.query("select private.invoke_codeforces_sync()")),
     ).rejects.toThrow(/permission denied/);
