@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
+  readCronSecret,
   readJudge0Env,
   readLeetCodeEnv,
   readOwnerUserId,
   readSupabaseEnv,
+  readSyncEnv,
 } from "./env";
 
 const OWNER_ID = "3f2b8c1e-4d5a-4f6b-9c7d-8e9f0a1b2c3d";
@@ -86,5 +88,66 @@ describe("readJudge0Env", () => {
   test("returns null when the url is missing or invalid", () => {
     expect(readJudge0Env({})).toBeNull();
     expect(readJudge0Env({ JUDGE0_URL: "not a url" })).toBeNull();
+  });
+});
+
+function thrownMessage(run: () => unknown): string {
+  try {
+    run();
+  } catch (error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+}
+
+describe("readSyncEnv", () => {
+  const complete = {
+    NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co",
+    SUPABASE_SECRET_KEY: "sb_secret_abc123",
+    OWNER_USER_ID: OWNER_ID,
+  };
+
+  test("returns what the sync needs to write to Supabase", () => {
+    expect(readSyncEnv(complete)).toEqual({
+      supabaseUrl: "https://abc.supabase.co",
+      secretKey: "sb_secret_abc123",
+      ownerUserId: OWNER_ID,
+    });
+  });
+
+  test("throws naming every missing variable", () => {
+    expect(() => readSyncEnv({})).toThrow(
+      /NEXT_PUBLIC_SUPABASE_URL.*SUPABASE_SECRET_KEY.*OWNER_USER_ID/,
+    );
+  });
+
+  test("refuses a key that isn't a secret key, without repeating the key", () => {
+    const message = thrownMessage(() =>
+      readSyncEnv({ ...complete, SUPABASE_SECRET_KEY: "sb_publishable_oops" }),
+    );
+    expect(message).toMatch(/SUPABASE_SECRET_KEY/);
+    expect(message).not.toContain("sb_publishable_oops");
+  });
+
+  test("accepts an owner id pasted in uppercase or with spaces", () => {
+    const env = { ...complete, OWNER_USER_ID: ` ${OWNER_ID.toUpperCase()} ` };
+    expect(readSyncEnv(env).ownerUserId).toBe(OWNER_ID);
+  });
+});
+
+describe("readCronSecret", () => {
+  const secret = "0123456789abcdef0123456789abcdef";
+
+  test("returns a secret of 32 characters or more, trimmed", () => {
+    expect(readCronSecret({ CRON_SECRET: secret })).toBe(secret);
+    expect(readCronSecret({ CRON_SECRET: ` ${secret}\n` })).toBe(secret);
+  });
+
+  test.each([
+    ["unset", {}],
+    ["blank", { CRON_SECRET: "   " }],
+    ["31 characters", { CRON_SECRET: secret.slice(1) }],
+  ])("returns null when %s, which refuses every request", (_case, env) => {
+    expect(readCronSecret(env)).toBeNull();
   });
 });

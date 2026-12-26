@@ -1,23 +1,66 @@
 import type { Metadata } from "next";
 import { io } from "next/cache";
-import { Suspense } from "react";
-import { PagePlaceholder } from "@/components/page-placeholder";
+import { cache, Suspense } from "react";
+import { PageHeader } from "@/components/page-header";
+import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
+import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
+import { Card } from "@/components/ui/card";
 import { formatDayLabel } from "@/lib/date";
+import { createClient } from "@/lib/supabase/server";
+import { loadTodayStats } from "@/lib/today/load";
+import { syncNow } from "./actions";
 
 export const metadata: Metadata = { title: "Today" };
 
+/** Sync now runs the whole Codeforces sync in this page's Server Action. */
+export const maxDuration = 60;
+
 export default function TodayPage() {
   return (
-    <PagePlaceholder
-      title="Today"
-      meta={
-        <Suspense fallback={<DateSkeleton />}>
-          <TodayDate />
-        </Suspense>
-      }
-      comingIn="Contests, upsolve queue and daily picks arrive in milestones 6 to 8."
-    />
+    <>
+      <PageHeader
+        title="Today"
+        meta={
+          <Suspense fallback={<DateSkeleton />}>
+            <TodayDate />
+          </Suspense>
+        }
+        aside={
+          <Suspense fallback={<TodayStatTilesSkeleton />}>
+            <Stats />
+          </Suspense>
+        }
+      />
+      <Suspense fallback={<SyncStatusSkeleton />}>
+        <Sync />
+      </Suspense>
+      <Card title="Not built yet">
+        <p className="px-5 py-4 text-text-soft">
+          Contests, upsolve queue and daily picks arrive in milestones 6 to 8.
+        </p>
+      </Card>
+    </>
   );
+}
+
+/**
+ * The stats, read once per request for both the tiles and the sync row.
+ * createClient() waits for a real request (io()), so the clock is read only then.
+ */
+const loadStats = cache(async () => {
+  const supabase = await createClient();
+  const renderedAt = Date.now();
+  return { load: await loadTodayStats(supabase, renderedAt), renderedAt };
+});
+
+async function Stats() {
+  const { load } = await loadStats();
+  return <TodayStatTiles stats={load.ok ? load.stats : null} />;
+}
+
+async function Sync() {
+  const { load, renderedAt } = await loadStats();
+  return <SyncStatus load={load} renderedAt={renderedAt} action={syncNow} />;
 }
 
 /**

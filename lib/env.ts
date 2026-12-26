@@ -19,12 +19,34 @@ export interface Judge0Env {
   apiKey: string | null;
 }
 
+/** What the Codeforces sync needs to write to Supabase past RLS. */
+export interface SyncEnv {
+  supabaseUrl: string;
+  secretKey: string;
+  ownerUserId: string;
+}
+
+/** A shorter CRON_SECRET is treated as unset, so every sync request is refused. */
+export const MIN_CRON_SECRET_LENGTH = 32;
+
 const httpUrl = z.url({ protocol: /^https?$/ });
 
 const supabaseSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: httpUrl,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
 });
+
+const syncSchema = z.object({
+  NEXT_PUBLIC_SUPABASE_URL: httpUrl,
+  // A publishable key would be accepted by Supabase and then fail every write under RLS.
+  SUPABASE_SECRET_KEY: z.string().regex(/^sb_secret_\S+$/),
+  OWNER_USER_ID: z.uuid(),
+});
+
+/** The variable names behind the issues, never their values: some are secrets. */
+function issueNames(error: z.ZodError): string {
+  return [...new Set(error.issues.map((issue) => issue.path.join(".")))].join(", ");
+}
 
 /**
  * Supabase is required for every page, so a missing value is a configuration
@@ -36,13 +58,44 @@ export function readSupabaseEnv(env: EnvSource = process.env): SupabaseEnv {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   });
   if (!parsed.success) {
-    const names = parsed.error.issues.map((issue) => issue.path.join(".")).join(", ");
-    throw new Error(`Supabase is not configured. Set: ${names}. See .env.example.`);
+    throw new Error(`Supabase is not configured. Set: ${issueNames(parsed.error)}. See .env.example.`);
   }
   return {
     url: parsed.data.NEXT_PUBLIC_SUPABASE_URL,
     publishableKey: parsed.data.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   };
+}
+
+/**
+ * The sync writes with the secret key and fills app_owner from OWNER_USER_ID,
+ * so it can't run without all three. Throws with the names to set.
+ */
+export function readSyncEnv(env: EnvSource = process.env): SyncEnv {
+  const parsed = syncSchema.safeParse({
+    NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
+    SUPABASE_SECRET_KEY: env.SUPABASE_SECRET_KEY?.trim(),
+    // Same normalisation as readOwnerUserId: Supabase's `sub` claim is lowercase.
+    OWNER_USER_ID: env.OWNER_USER_ID?.trim().toLowerCase(),
+  });
+  if (!parsed.success) {
+    throw new Error(
+      `The Codeforces sync is not configured. Set: ${issueNames(parsed.error)}. See .env.example.`,
+    );
+  }
+  return {
+    supabaseUrl: parsed.data.NEXT_PUBLIC_SUPABASE_URL,
+    secretKey: parsed.data.SUPABASE_SECRET_KEY,
+    ownerUserId: parsed.data.OWNER_USER_ID,
+  };
+}
+
+/**
+ * The bearer token pg_cron sends to the sync route. Null when unset or shorter
+ * than MIN_CRON_SECRET_LENGTH, which refuses every request (fail closed).
+ */
+export function readCronSecret(env: EnvSource = process.env): string | null {
+  const secret = env.CRON_SECRET?.trim();
+  return secret && secret.length >= MIN_CRON_SECRET_LENGTH ? secret : null;
 }
 
 /**

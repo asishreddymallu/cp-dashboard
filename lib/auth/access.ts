@@ -1,13 +1,20 @@
 /**
  * Owner-only access rules, kept free of Next.js and Supabase so they can be
- * unit-tested. The proxy applies the decision; route handlers and server
- * actions re-check ownership through lib/auth/session.ts.
+ * unit-tested. The proxy applies the decision. Server actions and the route
+ * handlers that serve a signed-in user re-check ownership through
+ * lib/auth/session.ts; SELF_AUTHENTICATED_PATHS check their own credentials.
  */
 
 export const LOGIN_PATH = "/login";
 export const CALLBACK_PATH = "/auth/callback";
 export const HOME_PATH = "/today";
 export const NOT_ALLOWED_PATH = `${LOGIN_PATH}?error=not_allowed`;
+
+/**
+ * API routes that check their own credentials instead of a session: pg_cron
+ * calls the sync with a bearer secret and no cookies. Exact paths only.
+ */
+export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set(["/api/sync/codeforces"]);
 
 export type AccessDecision =
   | { action: "allow"; signOut: boolean }
@@ -34,6 +41,7 @@ export function decideAccess({ pathname, userId, ownerUserId }: AccessRequest): 
   // The callback swaps an OAuth code for a session; signing out here would
   // race with the cookies it is about to set. The next request is checked.
   if (pathname === CALLBACK_PATH) return { action: "allow", signOut: false };
+  if (SELF_AUTHENTICATED_PATHS.has(pathname)) return { action: "allow", signOut: false };
 
   const isLogin = pathname === LOGIN_PATH;
   const isApi = isApiPath(pathname);

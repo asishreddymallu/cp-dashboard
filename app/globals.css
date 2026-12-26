@@ -131,13 +131,16 @@
     cursor: pointer;
   }
 
-  /* Buttons give a little when pressed (craft rules), unless motion is reduced. */
+  /*
+   * Buttons give a little when pressed (craft rules), unless motion is reduced
+   * or they're unavailable: disabled, or aria-disabled while busy.
+   */
   @media (prefers-reduced-motion: no-preference) {
     button {
       transition: scale 150ms ease-out;
     }
 
-    button:active:not(:disabled) {
+    button:active:not(:disabled, [aria-disabled="true"]) {
       scale: 0.97;
     }
   }

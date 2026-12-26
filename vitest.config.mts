@@ -12,7 +12,8 @@ export default defineConfig({
   test: {
     environment: "node",
     // Component tests render to static HTML with react-dom/server: no DOM needed.
-    include: ["lib/**/*.test.ts", "components/**/*.test.tsx"],
+    // test/ holds the database tests, which run the migrations in PGlite.
+    include: ["lib/**/*.test.ts", "components/**/*.test.tsx", "test/**/*.test.ts"],
     coverage: {
       provider: "v8",
       include: ["lib/**/*.ts", "components/**/*.tsx"],

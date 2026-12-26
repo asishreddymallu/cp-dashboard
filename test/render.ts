@@ -6,9 +6,24 @@ export function renderHtml(element: ReactElement): string {
   return renderToStaticMarkup(element);
 }
 
-/** The text a reader gets: the markup with its tags stripped. */
+// The five characters React escapes in text and attributes.
+const ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#x27;": "'",
+};
+
+/**
+ * The text a reader gets: the markup without its tags and scripts (React adds
+ * one after a form whose action is a function), with entities decoded.
+ */
 export function textOf(html: string): string {
-  return html.replace(/<[^>]*>/g, "");
+  return html
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity] ?? entity);
 }
 
 /** Class names on the outermost element. */
