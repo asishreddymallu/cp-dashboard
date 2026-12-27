@@ -13,7 +13,13 @@ const CP_TABLES = [
   "cp_rating_changes",
   "cp_sync_state",
 ] as const;
-const CP_VIEWS = ["cp_solved_problems", "cp_accepted_days"] as const;
+const CP_VIEWS = [
+  "cp_solved_problems",
+  "cp_accepted_days",
+  "cp_tag_rating_stats",
+  "cp_solved_by_rating",
+  "cp_daily_accepted",
+] as const;
 const CP_RELATIONS = [...CP_TABLES, ...CP_VIEWS];
 
 // Written as postgres, the table owner, which RLS doesn't apply to.
