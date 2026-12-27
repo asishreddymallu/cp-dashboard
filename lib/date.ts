@@ -21,7 +21,8 @@ export function istWeekStart(now: number): Date {
   return new Date(midnight - daysSinceMonday * DAY_MS - IST_OFFSET_MS);
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+/** Sunday first, as Date.getUTCDay() counts them. */
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 /*
  * The formats below are built by hand rather than with Intl, whose spacing

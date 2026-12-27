@@ -32,6 +32,7 @@ a colour. Code and numbers in a monospace font with slashed zeros.
 | `ok` | `#6CC28A` | Accepted, passed (border `#3E7F49`) |
 | `bad` | `#F07A5F` | Wrong answer, failed (border `#8A4433`) |
 | `warn` | `#C9A257` | Middling values in bars |
+| `heat-0` … `heat-4` | `track`, then `ok` mixed into `track` at 40, 60, 80 and 100% (OKLab) | Activity heatmap: no Accepted, then 1, 2–3, 4–5 and 6+ in a day |
 
 Never use colour alone for meaning: pair `ok`/`bad` with a word and an icon.
 

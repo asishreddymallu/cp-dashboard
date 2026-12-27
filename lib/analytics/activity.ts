@@ -1,4 +1,4 @@
-import { DAY_MS, istDay, istWeekStart, MONTHS } from "@/lib/date";
+import { DAY_MS, formatDay, istDay, istWeekStart, MONTHS, WEEKDAYS } from "@/lib/date";
 
 /**
  * The activity heatmap on /analytics: Accepted submissions per India-time
@@ -8,9 +8,16 @@ import { DAY_MS, istDay, istWeekStart, MONTHS } from "@/lib/date";
 export const ACTIVITY_WEEKS = 53;
 const DAYS_PER_WEEK = 7;
 
+/** The heatmap's weekdays, Monday first like its weeks. */
+export const ACTIVITY_WEEKDAYS: readonly string[] = [...WEEKDAYS.slice(1), WEEKDAYS[0]];
+
 /** A day's shade: none, then 1, 2–3, 4–5, and 6 or more accepted. */
 export type ActivityLevel = 0 | 1 | 2 | 3 | 4;
-const LEVEL_FLOORS = [1, 2, 4, 6] as const;
+export const ACTIVITY_LEVELS: readonly ActivityLevel[] = [0, 1, 2, 3, 4];
+/** The fewest accepted for each shade from 1 up. */
+const LEVEL_FLOORS: readonly number[] = [1, 2, 4, 6];
+/** A month's label needs two weeks of columns: one is narrower than the label. */
+const LABEL_MIN_WEEKS = 2;
 
 export interface ActivityDay {
   /** "YYYY-MM-DD" in India. */
@@ -43,6 +50,41 @@ export interface Activity {
 
 export function activityLevel(accepted: number): ActivityLevel {
   return LEVEL_FLOORS.filter((floor) => accepted >= floor).length as ActivityLevel;
+}
+
+/** The accepted counts a shade stands for, for the legend: "0", "1", "2–3", "4–5" or "6+". */
+export function levelRange(level: ActivityLevel): string {
+  if (level === 0) return "0";
+  const from = LEVEL_FLOORS[level - 1];
+  const next = LEVEL_FLOORS[level];
+  if (next === undefined) return `${from}+`;
+  return next - 1 === from ? `${from}` : `${from}–${next - 1}`;
+}
+
+/** "Tue 12 May 2026: 3 accepted", with ", today" after today's date. */
+export function describeDay({ day, accepted }: ActivityDay, isToday: boolean): string {
+  return `${formatDay(day)}${isToday ? ", today" : ""}: ${accepted} accepted`;
+}
+
+export interface MonthColumn {
+  /** Blank before the first month's label, and where a label has no room. */
+  label: string;
+  /** How many weeks the label sits over. */
+  span: number;
+}
+
+/**
+ * The month labels over the weeks-across heatmap: each spans the weeks from
+ * its month's first to the next month's.
+ */
+export function monthColumns(months: readonly MonthLabel[], weeks: number): MonthColumn[] {
+  const starts = months.map(({ week }) => week);
+  const lead = starts[0] ?? weeks;
+  const columns = months.map(({ week, label }, index): MonthColumn => {
+    const span = (starts[index + 1] ?? weeks) - week;
+    return { label: span < LABEL_MIN_WEEKS ? "" : label, span };
+  });
+  return lead > 0 ? [{ label: "", span: lead }, ...columns] : columns;
 }
 
 /** The heatmap's first day: the Monday 52 weeks before this week's, in India. */

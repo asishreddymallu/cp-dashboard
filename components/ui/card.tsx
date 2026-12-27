@@ -9,14 +9,18 @@ interface CardProps {
   children: ReactNode;
 }
 
-/** A bordered section with an optional header row (docs/DESIGN.md "Card"). */
+/**
+ * A bordered section with an optional header row (docs/DESIGN.md "Card"). It
+ * clips its content to its corners with overflow: clip rather than hidden,
+ * which would make it a scroll container and pin sticky content inside it.
+ */
 export function Card({ title, meta, children }: CardProps) {
   const titleId = useId();
 
   return (
     <section
       aria-labelledby={title ? titleId : undefined}
-      className="overflow-hidden rounded-card border border-border"
+      className="overflow-clip rounded-card border border-border"
     >
       {title ? (
         <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-5 py-4">

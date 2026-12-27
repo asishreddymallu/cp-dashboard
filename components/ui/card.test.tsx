@@ -39,6 +39,17 @@ describe("Card", () => {
     );
   });
 
+  test("clips its content to its corners without becoming a scroll container, so sticky content still sticks", () => {
+    const html = renderHtml(
+      <Card>
+        <p>rows</p>
+      </Card>,
+    );
+
+    expect(rootClasses(html)).toContain("overflow-clip");
+    expect(rootClasses(html)).not.toContain("overflow-hidden");
+  });
+
   test("without a title it has no header and no label", () => {
     const html = renderHtml(
       <Card>

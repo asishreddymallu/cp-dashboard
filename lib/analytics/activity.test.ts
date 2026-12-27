@@ -1,5 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { activityLevel, activityStart, buildActivity, moveDay } from "./activity";
+import {
+  ACTIVITY_LEVELS,
+  ACTIVITY_WEEKDAYS,
+  ACTIVITY_WEEKS,
+  activityLevel,
+  activityStart,
+  buildActivity,
+  describeDay,
+  levelRange,
+  monthColumns,
+  moveDay,
+} from "./activity";
 
 // Friday 25 December 2026, 16:00 in India.
 const NOW = Date.parse("2026-12-25T10:30:00.000Z");
@@ -142,5 +153,86 @@ describe("moveDay", () => {
   test("leaves other keys alone", () => {
     expect(moveDay(10, "Enter", LAST, false)).toBeNull();
     expect(moveDay(10, "Tab", LAST, true)).toBeNull();
+  });
+});
+
+describe("levelRange", () => {
+  test("names the accepted counts behind each shade, for the legend", () => {
+    expect(ACTIVITY_LEVELS.map(levelRange)).toEqual(["0", "1", "2–3", "4–5", "6+"]);
+  });
+
+  test("matches activityLevel at both ends of every range", () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(activityLevel)).toEqual([0, 1, 2, 2, 3, 3, 4]);
+  });
+});
+
+describe("ACTIVITY_WEEKDAYS", () => {
+  test("runs Monday first, like the heatmap's weeks", () => {
+    expect(ACTIVITY_WEEKDAYS).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  });
+});
+
+describe("describeDay", () => {
+  test("names the day and what was accepted on it", () => {
+    expect(describeDay({ day: "2026-05-12", accepted: 9, level: 4 }, false)).toBe(
+      "Tue 12 May 2026: 9 accepted",
+    );
+    expect(describeDay({ day: "2026-05-13", accepted: 0, level: 0 }, false)).toBe(
+      "Wed 13 May 2026: 0 accepted",
+    );
+  });
+
+  test("says which day is today", () => {
+    expect(describeDay({ day: "2026-12-25", accepted: 5, level: 3 }, true)).toBe(
+      "Fri 25 Dec 2026, today: 5 accepted",
+    );
+  });
+});
+
+describe("monthColumns", () => {
+  test("spans each month's label over its weeks, after a blank for the weeks before the first", () => {
+    const { months } = buildActivity([], NOW);
+
+    const columns = monthColumns(months, ACTIVITY_WEEKS);
+
+    expect(columns).toEqual([
+      { label: "", span: 1 },
+      { label: "Jan", span: 4 },
+      { label: "Feb", span: 4 },
+      { label: "Mar", span: 5 },
+      { label: "Apr", span: 4 },
+      { label: "May", span: 5 },
+      { label: "Jun", span: 4 },
+      { label: "Jul", span: 4 },
+      { label: "Aug", span: 5 },
+      { label: "Sep", span: 4 },
+      { label: "Oct", span: 4 },
+      { label: "Nov", span: 5 },
+      { label: "Dec", span: 4 },
+    ]);
+    expect(columns.reduce((weeks, { span }) => weeks + span, 0)).toBe(ACTIVITY_WEEKS);
+  });
+
+  test("starts with the first month when it begins in the first week", () => {
+    const columns = monthColumns([{ week: 0, label: "Jan" }, { week: 5, label: "Feb" }], 9);
+
+    expect(columns).toEqual([
+      { label: "Jan", span: 5 },
+      { label: "Feb", span: 4 },
+    ]);
+  });
+
+  test("leaves a label out where its month has only one week to show it in", () => {
+    const columns = monthColumns([{ week: 1, label: "Nov" }, { week: 5, label: "Dec" }], 6);
+
+    expect(columns).toEqual([
+      { label: "", span: 1 },
+      { label: "Nov", span: 4 },
+      { label: "", span: 1 },
+    ]);
+  });
+
+  test("is one blank span without any months", () => {
+    expect(monthColumns([], 3)).toEqual([{ label: "", span: 3 }]);
   });
 });

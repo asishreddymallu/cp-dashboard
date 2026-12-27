@@ -44,6 +44,30 @@ export function CheckIcon({ className, reveal = false }: CheckIconProps) {
   );
 }
 
+/** A warning triangle. Decorative: the words beside it carry the meaning. */
+export function WarnIcon({ className }: IconProps) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      aria-hidden="true"
+      data-icon="warn"
+      className={className}
+    >
+      <path
+        d="M7 1.75 12.75 12H1.25Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path d="M7 5.25v3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="7" cy="10.1" r="0.8" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** A cross. Decorative: the words beside it carry the meaning. */
 export function CrossIcon({ className }: IconProps) {
   return (

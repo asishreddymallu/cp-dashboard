@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { buildTagGrid, toneFor, WEAK_MIN_ATTEMPTED, WEAKEST_COUNT, type TagRatingRow } from "./tag-grid";
+import {
+  buildTagGrid,
+  formatAvgWrong,
+  formatSolveRate,
+  toneFor,
+  toneRange,
+  TONES,
+  WEAK_MIN_ATTEMPTED,
+  WEAKEST_COUNT,
+  type TagRatingRow,
+} from "./tag-grid";
 
 function row(tag: string, rating: number, attempted: number, solved: number, wrong = 0): TagRatingRow {
   return { tag, rating, attempted, solved, wrong_before_solve: wrong };
@@ -70,19 +80,27 @@ describe("buildTagGrid", () => {
       "math 1200",
       "greedy 1000",
       "math 800",
-      "greedy 800",
     ]);
     const marked = grid.rows.flatMap((tagRow) => tagRow.cells.filter((cell) => cell?.weak));
-    expect(marked).toHaveLength(4);
+    expect(marked).toHaveLength(3);
   });
 
-  test(`never calls a cell weak below ${WEAK_MIN_ATTEMPTED} attempts, or when everything there is solved`, () => {
+  test(`never calls a cell weak below ${WEAK_MIN_ATTEMPTED} attempts, or when it solves over 60%`, () => {
     const grid = buildTagGrid(ROWS, 0);
 
     const dp = grid.rows.find(({ tag }) => tag === "dp");
+    const greedy = grid.rows.find(({ tag }) => tag === "greedy");
     const implementation = grid.rows.find(({ tag }) => tag === "implementation");
     expect(dp?.cells[4]).toMatchObject({ attempted: 2, solveRate: 0, weak: false });
+    // Even with fewer weak candidates than the list has room for.
+    expect(greedy?.cells[0]).toMatchObject({ attempted: 10, solveRate: 0.9, weak: false });
     expect(implementation?.cells[1]).toMatchObject({ solveRate: 1, avgWrong: 4 / 3, weak: false });
+  });
+
+  test("can call a cell weak right up to a 60% solve rate", () => {
+    const grid = buildTagGrid([row("games", 1400, 5, 3), row("games", 1500, 3, 2)], 0);
+
+    expect(grid.weakest.map(({ rating, solveRate }) => [rating, solveRate])).toEqual([[1400, 0.6]]);
   });
 
   test("breaks ties by more wrong tries per solve, then more attempts, then tag and rating", () => {
@@ -124,5 +142,39 @@ describe("buildTagGrid", () => {
 
   test("is empty before anything is attempted", () => {
     expect(buildTagGrid([], 2)).toEqual({ columns: [], rows: [], weakest: [], unrated: 2 });
+  });
+});
+
+describe("formatSolveRate", () => {
+  test.each([
+    [0, "0%"],
+    [0.25, "25%"],
+    [2 / 3, "67%"],
+    [1, "100%"],
+  ] as const)("shows %s as %s", (rate, text) => {
+    expect(formatSolveRate(rate)).toBe(text);
+  });
+
+  test("never rounds a partial solve rate to 0% or 100%", () => {
+    expect(formatSolveRate(1 / 250)).toBe("1%");
+    expect(formatSolveRate(249 / 250)).toBe("99%");
+  });
+});
+
+describe("formatAvgWrong", () => {
+  test.each([
+    [0, "0.0"],
+    [1 / 3, "0.3"],
+    [4 / 3, "1.3"],
+    [2, "2.0"],
+  ] as const)("shows %s wrong attempts per solve as %s", (avgWrong, text) => {
+    expect(formatAvgWrong(avgWrong)).toBe(text);
+  });
+});
+
+describe("toneRange", () => {
+  test("names each tone's solve rates, lowest first, matching toneFor", () => {
+    expect(TONES.map(toneRange)).toEqual(["under 40%", "40–60%", "over 60%"]);
+    expect(TONES.map((tone) => toneFor({ bad: 0.39, warn: 0.5, ok: 0.61 }[tone]))).toEqual(TONES);
   });
 });

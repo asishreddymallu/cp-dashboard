@@ -17,6 +17,9 @@ export interface TagRatingRow {
 /** DESIGN.md's tag-bar colours: bad under 40% solved, warn from 40% to 60%, ok above. */
 export type Tone = "bad" | "warn" | "ok";
 
+/** The tones from the lowest solve rates to the highest, for the legend. */
+export const TONES: readonly Tone[] = ["bad", "warn", "ok"];
+
 export interface TagCell {
   tag: string;
   rating: number;
@@ -65,6 +68,31 @@ export function toneFor(solveRate: number): Tone {
   return "ok";
 }
 
+/** The solve rates a tone stands for: "under 40%", "40–60%" or "over 60%". */
+export function toneRange(tone: Tone): string {
+  const bad = Math.round(BAD_BELOW * 100);
+  const warn = Math.round(WARN_UP_TO * 100);
+  if (tone === "bad") return `under ${bad}%`;
+  if (tone === "warn") return `${bad}–${warn}%`;
+  return `over ${warn}%`;
+}
+
+/**
+ * A solve rate as a whole percentage, such as "67%". Only none solved shows
+ * as 0% and only all solved as 100%: a rate between them stays between them.
+ */
+export function formatSolveRate(solveRate: number): string {
+  const percent = Math.round(solveRate * 100);
+  if (solveRate > 0 && percent === 0) return "1%";
+  if (solveRate < 1 && percent === 100) return "99%";
+  return `${percent}%`;
+}
+
+/** Wrong attempts per solve to one decimal place, such as "1.5". */
+export function formatAvgWrong(avgWrong: number): string {
+  return avgWrong.toFixed(1);
+}
+
 export function buildTagGrid(rows: readonly TagRatingRow[], unrated: number): TagGrid {
   if (rows.length === 0) return { columns: [], rows: [], weakest: [], unrated };
 
@@ -111,9 +139,12 @@ function toCell(row: TagRatingRow): TagCell {
   };
 }
 
-/** Enough attempts to judge, and something there still unsolved. */
+/**
+ * Enough attempts to judge, and 60% or fewer solved: a cell tinted ok is never
+ * called weak, however few others qualify.
+ */
 function canBeWeak(cell: TagCell): boolean {
-  return cell.attempted >= WEAK_MIN_ATTEMPTED && cell.solveRate < 1;
+  return cell.attempted >= WEAK_MIN_ATTEMPTED && cell.tone !== "ok";
 }
 
 /**
