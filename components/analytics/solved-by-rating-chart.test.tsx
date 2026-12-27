@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildSolvedByRating, type SolvedBar } from "@/lib/analytics/solved-by-rating";
 import { classesAround, renderHtml, rootClasses, textOf } from "@/test/render";
-import { SolvedByRatingChart, SolvedTooltip } from "./solved-by-rating-chart";
+import { barMinHeight, SolvedByRatingChart, SolvedTooltip } from "./solved-by-rating-chart";
 
 const { bars } = buildSolvedByRating([
   { rating: 1200, attempted: 30, solved: 23 },
@@ -29,5 +29,18 @@ describe("SolvedByRatingChart", () => {
 
     expect(html).not.toContain("<svg");
     expect(rootClasses(html)).toEqual(expect.arrayContaining(["h-48", "sm:h-56"]));
+  });
+});
+
+describe("barMinHeight", () => {
+  test("lifts a bar of a few solves to 3 px, so it shows beside one of hundreds", () => {
+    expect(barMinHeight(1)).toBe(3);
+    expect(barMinHeight(445)).toBe(3);
+  });
+
+  test("leaves a rating with no solves flat", () => {
+    expect(barMinHeight(0)).toBe(0);
+    expect(barMinHeight(null)).toBe(0);
+    expect(barMinHeight(undefined)).toBe(0);
   });
 });

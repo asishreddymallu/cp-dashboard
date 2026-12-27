@@ -19,7 +19,9 @@ export function SolvedByRatingFigure({ solved }: SolvedByRatingFigureProps) {
   const { bars, rated, unrated, most } = solved;
 
   return (
-    <figure className="flex flex-col gap-3 px-5 py-4">
+    // relative: the screen-reader table below is absolutely placed and as wide as
+    // its text, so it must sit inside the card that clips it, not the page.
+    <figure className="relative flex flex-col gap-3 px-5 py-4">
       <figcaption className="text-meta text-text-soft">
         <span className="font-mono">{rated}</span> rated {problems(rated)} solved
         {most ? (

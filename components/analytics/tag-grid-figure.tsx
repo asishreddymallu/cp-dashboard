@@ -115,17 +115,24 @@ function cellClasses(cell: TagCell, layout: string): string {
   return [layout, TONE_CLASSES[cell.tone], cell.weak ? WEAK_BORDER : null].filter(Boolean).join(" ");
 }
 
+/**
+ * The header row stays at the top of the screen while a long grid scrolls under
+ * it. Its 2 px ring, in the page colour, covers the gaps between the cells, so
+ * the rows passing under it don't show through.
+ */
+const STUCK_HEADER = "sticky top-0 z-10 bg-bg ring-2 ring-bg";
+
 function TagTable({ columns, rows }: { columns: number[]; rows: TagRow[] }) {
   return (
     <table className="hidden w-full border-separate border-spacing-0.5 @3xl:table">
       <caption className="sr-only">Solve rate and wrong attempts per solve, by tag and problem rating</caption>
       <thead>
         <tr>
-          <th scope="col" className="w-40">
+          <th scope="col" className={`w-40 ${STUCK_HEADER}`}>
             <span className="sr-only">Tag</span>
           </th>
           {columns.map((rating) => (
-            <th key={rating} scope="col" className="pb-1 text-center font-normal">
+            <th key={rating} scope="col" className={`pb-1 text-center font-normal ${STUCK_HEADER}`}>
               <RatingChip rating={rating} variant="plain" className="font-mono text-xs" />
             </th>
           ))}

@@ -143,7 +143,7 @@ const WeeksDown = memo(function WeeksDown({ days, months, selected, onSelect, on
       role="grid"
       aria-label={GRID_LABEL}
       aria-readonly="true"
-      className="border-separate border-spacing-0.75 @2xl:hidden"
+      className="self-start border-separate border-spacing-0.75 @2xl:hidden"
       {...dayGridEvents({ vertical: true, lastIndex, onSelect, onHover })}
     >
       <thead>

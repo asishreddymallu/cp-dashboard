@@ -4,7 +4,7 @@ import {
   type RatingChangeRow,
   type RatingHistory,
 } from "@/lib/analytics/rating-history";
-import { classesAround, renderHtml, textOf } from "@/test/render";
+import { classesAround, renderHtml, rootClasses, textOf } from "@/test/render";
 import { RatingHistoryFigure } from "./rating-history-figure";
 
 const ROSE: RatingChangeRow = {
@@ -58,5 +58,9 @@ describe("RatingHistoryFigure", () => {
       "Tue 12 May 2026|Codeforces Round 1000 (Div. 2)|1204|1579 Specialist|+129|",
       "Wed 13 May 2026|Codeforces Round 1002 (Div. 2)|4012|1493 Specialist|\u221286|",
     ]);
+  });
+
+  test("holds that table, so the card clips its width on a phone instead of the page scrolling sideways", () => {
+    expect(rootClasses(figure([ROSE]))).toContain("relative");
   });
 });

@@ -98,6 +98,18 @@ describe("TagGridFigure", () => {
     ]);
   });
 
+  test("keeps the rating headers in view while a long grid scrolls under them", () => {
+    const head = part(figure(), /<thead>[\s\S]*?<\/thead>/);
+    const headers = [...head.matchAll(/<th [^>]*class="([^"]*)"/g)].map(([, classes]) =>
+      (classes ?? "").split(/\s+/),
+    );
+
+    expect(headers).toHaveLength(6);
+    for (const classes of headers) {
+      expect(classes).toEqual(expect.arrayContaining(["sticky", "top-0", "bg-bg"]));
+    }
+  });
+
   test("tints each cell by its solve rate: bad under 40%, warn up to 60%, ok above", () => {
     const html = figure();
 

@@ -100,6 +100,12 @@ describe("ActivityHeatmap", () => {
     expect(textOf(rowHeader(rows[1] ?? "") ?? "")).toBe("Jan");
   });
 
+  test("keeps the weeks-down grid at its own width instead of stretching it across the card", () => {
+    const [, down = ""] = tables(heatmap());
+
+    expect(attribute(down, "class")?.split(" ")).toContain("self-start");
+  });
+
   test("names every day for screen readers and shades it by how much was accepted", () => {
     const html = heatmap();
     const shade = (label: string) =>

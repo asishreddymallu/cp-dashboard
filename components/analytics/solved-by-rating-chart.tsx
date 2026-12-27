@@ -22,6 +22,10 @@ const MAX_LABELS = { phone: 5, wide: 12 } as const;
 const MAX_BAR_WIDTH = 24;
 const HALF_BAR_GAP = 1;
 const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
+/** The least height of a bar with any solves: a few at a high rating still show beside hundreds. */
+const MIN_BAR_HEIGHT = 3;
+/** The band behind the hovered bar: a fill only, without Recharts' default grey outline. */
+const HOVER_CURSOR = { fill: "var(--color-surface-hover)", stroke: "none" };
 
 interface SolvedByRatingChartProps {
   bars: SolvedBar[];
@@ -56,15 +60,22 @@ export function SolvedByRatingChart({ bars }: SolvedByRatingChartProps) {
           axisLine={AXIS_LINE}
         />
         <YAxis allowDecimals={false} tick={AXIS_TICK} tickLine={false} axisLine={false} width={32} />
-        <Tooltip
-          content={SolvedTooltip}
-          cursor={{ fill: "var(--color-surface-hover)" }}
+        <Tooltip content={SolvedTooltip} cursor={HOVER_CURSOR} isAnimationActive={false} />
+        <Bar
+          dataKey="solved"
+          shape={BandBar}
+          maxBarSize={MAX_BAR_WIDTH}
+          minPointSize={barMinHeight}
           isAnimationActive={false}
         />
-        <Bar dataKey="solved" shape={BandBar} maxBarSize={MAX_BAR_WIDTH} isAnimationActive={false} />
       </BarChart>
     </div>
   );
+}
+
+/** A bar's least height in px: enough to see one solve, and none for a rating with no solves. */
+export function barMinHeight(solved: number | null | undefined): number {
+  return solved != null && solved > 0 ? MIN_BAR_HEIGHT : 0;
 }
 
 function BandBar(props: BarShapeProps) {

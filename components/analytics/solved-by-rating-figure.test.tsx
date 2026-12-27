@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { buildSolvedByRating, type SolvedByRatingRow } from "@/lib/analytics/solved-by-rating";
-import { classesAround, renderHtml, textOf } from "@/test/render";
+import { classesAround, renderHtml, rootClasses, textOf } from "@/test/render";
 import { SolvedByRatingFigure } from "./solved-by-rating-figure";
 
 const ROWS: SolvedByRatingRow[] = [
@@ -47,5 +47,9 @@ describe("SolvedByRatingFigure", () => {
     );
 
     expect(rows).toEqual(["Rating|Solved|", "1000|1|", "1100|0|", "1200|23|"]);
+  });
+
+  test("holds that table, so the card clips its width on a phone instead of the page scrolling sideways", () => {
+    expect(rootClasses(figure(ROWS))).toContain("relative");
   });
 });
