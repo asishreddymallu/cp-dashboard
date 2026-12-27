@@ -46,3 +46,33 @@ export function rankForRating(rating: number): Rank {
   const step = RANK_STEPS.find(({ min }) => rating >= min);
   return step ? { title: step.title, band: step.band } : { title: "Newbie", band: "newbie" };
 }
+
+export interface RatingBandRange {
+  band: RatingBand;
+  /** The band's lowest rating: minus infinity for Newbie. */
+  min: number;
+  /** Where the next band begins: infinity for the grandmaster band. */
+  max: number;
+}
+
+/** A band begins at its lowest rank: RANK_STEPS runs highest first, so the last entry per band wins. */
+const BAND_STARTS = [...new Map(RANK_STEPS.map(({ band, min }) => [band, min] as const))].sort(
+  ([, a], [, b]) => a - b,
+);
+
+/** The 7 colour bands from lowest to highest, for shading a rating chart. */
+export const RATING_BANDS: readonly RatingBandRange[] = [
+  ["newbie", Number.NEGATIVE_INFINITY] as const,
+  ...BAND_STARTS,
+].map(([band, min], index, starts) => ({
+  band,
+  min,
+  max: starts[index + 1]?.[1] ?? Number.POSITIVE_INFINITY,
+}));
+
+/** "+38", "−86" with a true minus sign, or "±0". */
+export function formatRatingChange(change: number): string {
+  if (change > 0) return `+${change}`;
+  if (change < 0) return `\u2212${-change}`;
+  return "±0";
+}

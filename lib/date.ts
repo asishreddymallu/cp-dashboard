@@ -1,6 +1,46 @@
 /** The owner's time zone. Dates in the UI follow it, not the server's (UTC on Vercel). */
 export const OWNER_TIME_ZONE = "Asia/Kolkata";
 
+/** India Standard Time is UTC+5:30 all year: there is no daylight saving. */
+export const IST_OFFSET_MS = (5 * 60 + 30) * 60_000;
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** The date in India at `at` (epoch ms), as "YYYY-MM-DD": the form the cp_ day views use. */
+export function istDay(at: number): string {
+  return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Monday 00:00 in India of the week holding `now`: where "Solved this week" starts. */
+export function istWeekStart(now: number): Date {
+  const midnight = Date.parse(`${istDay(now)}T00:00:00Z`);
+  const daysSinceMonday = (new Date(midnight).getUTCDay() + 6) % 7;
+  return new Date(midnight - daysSinceMonday * DAY_MS - IST_OFFSET_MS);
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/*
+ * The formats below are built by hand rather than with Intl, whose spacing
+ * and punctuation differ between Node and browsers, so a server's HTML and
+ * the hydrated page agree.
+ */
+
+/** "Tue 12 May 2026" for the India-time day "2026-05-12". */
+export function formatDay(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+/** "Jun 2024": the month in India at `at` (epoch ms). */
+export function formatMonthYear(at: number): string {
+  const ist = new Date(at + IST_OFFSET_MS);
+  return `${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`;
+}
+
 const DAY_PARTS = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   day: "numeric",

@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { SYNC_RESOURCES, type SyncResource } from "@/lib/codeforces/store";
+import { istWeekStart } from "@/lib/date";
 import { supabaseReason } from "@/lib/supabase/reason";
-import { currentStreak, istWeekStart } from "./stats";
+import { currentStreak } from "./stats";
 
 /** More days than any streak this dashboard will see. */
 const ACCEPTED_DAYS_LIMIT = 1_000;

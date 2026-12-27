@@ -1,7 +1,8 @@
 import { RatingChip } from "@/components/ui/rating-chip";
 import { StatTile } from "@/components/ui/stat-tile";
+import { formatRatingChange } from "@/lib/rating";
 import type { TodayStats } from "@/lib/today/load";
-import { formatRatingChange, formatStreak } from "@/lib/today/stats";
+import { formatStreak } from "@/lib/today/stats";
 
 const LABELS = {
   rating: "Codeforces rating",

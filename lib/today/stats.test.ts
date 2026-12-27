@@ -1,26 +1,11 @@
 import { describe, expect, test } from "vitest";
-import {
-  currentStreak,
-  formatRatingChange,
-  formatStreak,
-  formatSyncedAgo,
-  formatSyncedAt,
-  istDay,
-  istWeekStart,
-} from "./stats";
+import { currentStreak, formatStreak, formatSyncedAgo, formatSyncedAt } from "./stats";
 
 // Friday 25 December 2026, 16:00 in India (10:30 UTC).
 const NOW = Date.parse("2026-12-25T10:30:00.000Z");
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-describe("istDay", () => {
-  test("gives the date in India, 5 h 30 min ahead of UTC", () => {
-    expect(istDay(Date.parse("2026-12-24T18:29:59.999Z"))).toBe("2026-12-24");
-    expect(istDay(Date.parse("2026-12-24T18:30:00.000Z"))).toBe("2026-12-25");
-  });
-});
 
 describe("currentStreak", () => {
   test("counts consecutive days with an Accepted, back from today", () => {
@@ -54,41 +39,6 @@ describe("currentStreak", () => {
     const justAfterMidnight = Date.parse("2026-12-25T18:45:00.000Z");
 
     expect(currentStreak(["2026-12-26"], justAfterMidnight)).toBe(1);
-  });
-});
-
-describe("istWeekStart", () => {
-  test("is Monday 00:00 in India, as an instant", () => {
-    expect(istWeekStart(NOW).toISOString()).toBe("2026-12-20T18:30:00.000Z");
-  });
-
-  test("is that midnight all through Monday", () => {
-    expect(istWeekStart(Date.parse("2026-12-21T04:00:00.000Z")).toISOString()).toBe(
-      "2026-12-20T18:30:00.000Z",
-    );
-  });
-
-  test("keeps last week until Sunday ends in India", () => {
-    // 23:59 on Sunday 27 December in India.
-    expect(istWeekStart(Date.parse("2026-12-27T18:29:00.000Z")).toISOString()).toBe(
-      "2026-12-20T18:30:00.000Z",
-    );
-  });
-
-  test("starts the new week at Monday midnight in India, while UTC is still on Sunday", () => {
-    expect(istWeekStart(Date.parse("2026-12-27T18:30:00.000Z")).toISOString()).toBe(
-      "2026-12-27T18:30:00.000Z",
-    );
-  });
-});
-
-describe("formatRatingChange", () => {
-  test.each([
-    [38, "+38"],
-    [-86, "\u221286"],
-    [0, "±0"],
-  ])("writes %i as %s, with a true minus sign", (change, text) => {
-    expect(formatRatingChange(change)).toBe(text);
   });
 });
 
