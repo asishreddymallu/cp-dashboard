@@ -22,15 +22,18 @@ export function ActivityFigure({ activity }: ActivityFigureProps) {
   );
 }
 
+/** Since the grid's first day: this week and the 52 before it, which can be a few days over a year. */
 function Summary({ activity }: ActivityFigureProps) {
-  const { total, activeDays, busiest } = activity;
-  if (!busiest) return "Nothing accepted in the last 12 months";
+  const { days, total, activeDays, busiest } = activity;
+  const first = days[0];
+  const since = first ? ` since ${formatDay(first.day)}` : "";
+  if (!busiest) return `Nothing accepted${since}`;
 
   return (
     <>
       <span className="font-mono">{total}</span> accepted on <span className="font-mono">{activeDays}</span>{" "}
-      {activeDays === 1 ? "day" : "days"} in the last 12 months, most on {formatDay(busiest.day)} (
-      <span className="font-mono">{busiest.accepted}</span>)
+      {activeDays === 1 ? "day" : "days"}
+      {since}, most on {formatDay(busiest.day)} (<span className="font-mono">{busiest.accepted}</span>)
     </>
   );
 }

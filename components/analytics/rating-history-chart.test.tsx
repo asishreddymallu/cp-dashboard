@@ -41,9 +41,15 @@ describe("RatingTooltip", () => {
     expect(classesAround(tooltip(ROSE), "+129")).toContain("text-ok");
   });
 
-  test("shows nothing while no contest is under the pointer", () => {
-    expect(tooltip(FELL, false)).toBe("");
-    expect(renderHtml(<RatingTooltip active payload={[]} />)).toBe("");
+  test("is a live region, so a contest reached with the arrow keys is read out", () => {
+    expect(tooltip(FELL)).toMatch(/^<div role="status" aria-live="assertive" class="[^"]*border/);
+  });
+
+  test("keeps the empty live region while no contest is under the pointer, so the next one is announced", () => {
+    const EMPTY = '<div role="status" aria-live="assertive"></div>';
+
+    expect(tooltip(FELL, false)).toBe(EMPTY);
+    expect(renderHtml(<RatingTooltip active payload={[]} />)).toBe(EMPTY);
   });
 });
 
@@ -53,5 +59,11 @@ describe("RatingHistoryChart", () => {
 
     expect(html).not.toContain("<svg");
     expect(rootClasses(html)).toEqual(expect.arrayContaining(["h-52", "sm:h-64"]));
+  });
+
+  test("pulses in its box until Recharts has drawn into it, so the skeleton never gives way to a blank", () => {
+    expect(rootClasses(renderHtml(<RatingHistoryChart history={HISTORY} />))).toEqual(
+      expect.arrayContaining(["not-has-[svg]:bg-surface-active", "motion-safe:not-has-[svg]:animate-pulse"]),
+    );
   });
 });

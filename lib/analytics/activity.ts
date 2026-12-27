@@ -61,6 +61,17 @@ export function levelRange(level: ActivityLevel): string {
   return next - 1 === from ? `${from}` : `${from}–${next - 1}`;
 }
 
+/**
+ * Where a date (YYYY-MM-DD) sits among `days`, or null for no date or one
+ * outside them. A day chosen by date stays chosen when the days are read again
+ * and their indexes shift, as they do when a new week starts.
+ */
+export function findDay(days: readonly ActivityDay[], day: string | null): number | null {
+  if (day === null) return null;
+  const index = days.findIndex((candidate) => candidate.day === day);
+  return index === -1 ? null : index;
+}
+
 /** "Tue 12 May 2026: 3 accepted", with ", today" after today's date. */
 export function describeDay({ day, accepted }: ActivityDay, isToday: boolean): string {
   return `${formatDay(day)}${isToday ? ", today" : ""}: ${accepted} accepted`;

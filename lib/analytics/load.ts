@@ -43,6 +43,9 @@ const tagRowsSchema = z.array(
   }),
 );
 const unratedRowsSchema = z.array(z.object({ attempted: count }));
+const untaggedRowsSchema = z.array(z.object({ problem_id: z.string() }));
+/** The tag the stats leave out: it marks joke and unusual-format problems, not a topic. */
+const SPECIAL_TAG = "*special";
 const solvedRowsSchema = z.array(
   z.object({ rating: z.number().int().nullable(), attempted: count, solved: count }),
 );
@@ -74,7 +77,7 @@ export async function loadRatingHistory(
 }
 
 export async function loadTagGrid(supabase: SupabaseClient): Promise<AnalyticsLoad<TagGrid>> {
-  const [stats, unrated] = await Promise.all([
+  const [stats, unrated, untagged] = await Promise.all([
     readAll((from, to) =>
       supabase
         .from("cp_tag_rating_stats")
@@ -89,12 +92,31 @@ export async function loadTagGrid(supabase: SupabaseClient): Promise<AnalyticsLo
       .select("attempted")
       .eq("platform", CF_PLATFORM)
       .is("rating", null),
+    // Rated problems whose tags, if any, are only *special: the stats have no row for them.
+    readAll((from, to) =>
+      supabase
+        .from("cp_problem_attempts")
+        .select("problem_id")
+        .eq("platform", CF_PLATFORM)
+        .not("rating", "is", null)
+        .containedBy("tags", [SPECIAL_TAG])
+        .order("problem_id")
+        .range(from, to),
+    ),
   ]);
   const statRows = checked(TAG_GRID, tagRowsSchema, stats);
   if (!statRows.ok) return statRows;
   const unratedRows = checked(TAG_GRID, unratedRowsSchema, unrated);
   if (!unratedRows.ok) return unratedRows;
-  return { ok: true, data: buildTagGrid(statRows.data, unratedRows.data[0]?.attempted ?? 0) };
+  const untaggedRows = checked(TAG_GRID, untaggedRowsSchema, untagged);
+  if (!untaggedRows.ok) return untaggedRows;
+  return {
+    ok: true,
+    data: buildTagGrid(statRows.data, {
+      unrated: unratedRows.data[0]?.attempted ?? 0,
+      untagged: untaggedRows.data.length,
+    }),
+  };
 }
 
 export async function loadSolvedByRating(
@@ -136,16 +158,21 @@ async function readAll(page: (from: number, to: number) => PromiseLike<Reply>): 
   }
 }
 
-/** The reply's rows if Supabase sent them in the expected shape; otherwise why not. */
+/**
+ * The reply's rows if Supabase sent them in the expected shape; otherwise why
+ * not. A shape the schema turns down is logged with the fields it named, for
+ * the server log only: the card says just that the shape was unexpected.
+ */
 function checked<T>(what: string, schema: z.ZodType<T>, reply: Reply): AnalyticsLoad<T> {
   if (reply.error) return failure(what, supabaseReason(reply.error, reply.status));
   const rows = schema.safeParse(reply.data);
   return rows.success
     ? { ok: true, data: rows.data }
-    : failure(what, "Supabase returned them in an unexpected shape.");
+    : failure(what, "Supabase returned them in an unexpected shape.", z.prettifyError(rows.error));
 }
 
-function failure(what: string, message: string): { ok: false; error: string } {
-  console.error(`[analytics] reading ${what} failed:`, message);
+function failure(what: string, message: string, detail?: string): { ok: false; error: string } {
+  const logged = detail === undefined ? [message] : [message, detail];
+  console.error(`[analytics] reading ${what} failed:`, ...logged);
   return { ok: false, error: `Couldn't read ${what}: ${message}` };
 }

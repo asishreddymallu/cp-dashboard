@@ -29,7 +29,11 @@ const HISTORY = buildRatingHistory([
     rated_at: "2026-05-12T17:05:00+00:00",
   },
 ]);
-const GRID = buildTagGrid([{ tag: "dp", rating: 1500, attempted: 4, solved: 1, wrong_before_solve: 3 }], 0);
+const NONE_LEFT_OUT = { unrated: 0, untagged: 0 };
+const GRID = buildTagGrid(
+  [{ tag: "dp", rating: 1500, attempted: 4, solved: 1, wrong_before_solve: 3 }],
+  NONE_LEFT_OUT,
+);
 const SOLVED = buildSolvedByRating([{ rating: 1200, attempted: 3, solved: 2 }]);
 const ACTIVITY = buildActivity([{ day: "2026-12-24", accepted: 2 }], NOW);
 
@@ -78,13 +82,21 @@ describe("card bodies", () => {
     expect(html).not.toContain("<figure");
   });
 
-  test("before any rated problem is tried, says so, and how many unrated ones it leaves out", () => {
-    const none = renderHtml(<TagGridBody load={{ ok: true, data: buildTagGrid([], 0) }} />);
-    const unrated = renderHtml(<TagGridBody load={{ ok: true, data: buildTagGrid([], 2) }} />);
+  test("before any rated problem is tried, says so, and how many problems it leaves out", () => {
+    const grid = (unrated: number, untagged: number) =>
+      renderHtml(<TagGridBody load={{ ok: true, data: buildTagGrid([], { unrated, untagged }) }} />);
 
-    expect(textOf(none)).toBe("No rated problems tried yet.");
-    expect(textOf(unrated)).toBe(
-      "No rated problems tried yet.Not shown: 2 tried problems Codeforces hasn't rated yet.",
+    expect(textOf(grid(0, 0))).toBe("No rated problems tried yet.");
+    expect(textOf(grid(2, 0))).toBe(
+      "No rated problems tried yet.Not shown: 2 tried problems without a Codeforces rating.",
+    );
+  });
+
+  test("doesn't claim nothing rated was tried when the rated ones had no topic tag", () => {
+    const html = renderHtml(<TagGridBody load={{ ok: true, data: buildTagGrid([], { unrated: 0, untagged: 1 }) }} />);
+
+    expect(textOf(html)).toBe(
+      "No rated problems with a topic tag tried yet.Not shown: 1 tried problem with no topic tag.",
     );
   });
 
@@ -104,14 +116,14 @@ describe("card bodies", () => {
 
     expect(textOf(none)).toBe("No rated problems solved yet.");
     expect(textOf(unrated)).toBe(
-      "No rated problems solved yet.Not shown: 1 solved problem Codeforces hasn't rated yet.",
+      "No rated problems solved yet.Not shown: 1 solved problem without a Codeforces rating.",
     );
   });
 
   test("draws the activity year even before the first Accepted", () => {
     const html = renderHtml(<ActivityBody load={{ ok: true, data: buildActivity([], NOW) }} />);
 
-    expect(textOf(html)).toContain("Nothing accepted in the last 12 months");
+    expect(textOf(html)).toContain("Nothing accepted since Mon 22 Dec 2025");
     expect(html).toContain('role="grid"');
   });
 });

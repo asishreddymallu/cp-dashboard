@@ -10,7 +10,7 @@ import {
   type TagRow,
   type Tone,
 } from "@/lib/analytics/tag-grid";
-import { UnratedNote } from "./unrated-note";
+import { LeftOutNote } from "./left-out-note";
 
 // Whole class names, so Tailwind finds them when it scans the source.
 const TONE_CLASSES: Record<Tone, string> = {
@@ -20,6 +20,35 @@ const TONE_CLASSES: Record<Tone, string> = {
 };
 /** A weak cell's border: drawn inside it, so it takes no room from the grid. */
 const WEAK_BORDER = "inset-ring inset-ring-bad-border";
+
+/*
+ * The narrowest the table gets: the tag column wraps its names, and each
+ * rating column holds "100%" in the cells' code font, plus the spacing. A
+ * column with a weak cell is wider for the mark. Measured in the browser,
+ * then rounded up.
+ */
+const TAG_COLUMN_PX = 120;
+const RATING_COLUMN_PX = 44;
+const WEAK_COLUMN_EXTRA_PX = 11;
+
+/** The card widths the table can take over from the blocks at, narrowest first (Tailwind's @3xl to @6xl). */
+const TABLE_FROM = [
+  { width: 768, table: "@3xl:table", blocks: "@3xl:hidden" },
+  { width: 896, table: "@4xl:table", blocks: "@4xl:hidden" },
+  { width: 1024, table: "@5xl:table", blocks: "@5xl:hidden" },
+  { width: 1152, table: "@6xl:table", blocks: "@6xl:hidden" },
+] as const;
+
+type TableBreakpoint = (typeof TABLE_FROM)[number];
+
+/**
+ * The narrowest card width that fits the whole table, so no rating column is
+ * ever cut off; null when no card is that wide, and the blocks always show.
+ */
+export function tableBreakpoint(columns: number, weakColumns: number): TableBreakpoint | null {
+  const needed = TAG_COLUMN_PX + columns * RATING_COLUMN_PX + weakColumns * WEAK_COLUMN_EXTRA_PX;
+  return TABLE_FROM.find(({ width }) => width >= needed) ?? null;
+}
 
 interface TagGridFigureProps {
   grid: TagGrid;
@@ -32,7 +61,8 @@ interface TagGridFigureProps {
  * listing only the ratings that tag was tried at.
  */
 export function TagGridFigure({ grid }: TagGridFigureProps) {
-  const { columns, rows, weakest, unrated } = grid;
+  const { columns, rows, weakest, unrated, untagged } = grid;
+  const breakpoint = tableBreakpoint(columns.length, new Set(weakest.map(({ rating }) => rating)).size);
 
   return (
     <div className="@container flex flex-col gap-4 px-5 py-4">
@@ -42,9 +72,9 @@ export function TagGridFigure({ grid }: TagGridFigureProps) {
       </p>
       {weakest.length > 0 ? <WeakestList cells={weakest} /> : null}
       <Legend />
-      <TagTable columns={columns} rows={rows} />
-      <TagBlocks rows={rows} />
-      {unrated > 0 ? <UnratedNote count={unrated} done="tried" /> : null}
+      {breakpoint ? <TagTable columns={columns} rows={rows} from={breakpoint.table} /> : null}
+      <TagBlocks rows={rows} hiddenFrom={breakpoint?.blocks} />
+      <LeftOutNote done="tried" unrated={unrated} untagged={untagged} />
     </div>
   );
 }
@@ -122,9 +152,20 @@ function cellClasses(cell: TagCell, layout: string): string {
  */
 const STUCK_HEADER = "sticky top-0 z-10 bg-bg ring-2 ring-bg";
 
-function TagTable({ columns, rows }: { columns: number[]; rows: TagRow[] }) {
+interface TagTableProps {
+  columns: number[];
+  rows: TagRow[];
+  /** The container-query class that shows the table. */
+  from: TableBreakpoint["table"];
+}
+
+/**
+ * The spacing also sits outside the outer cells, so the table reaches 2 px past
+ * each side: its first column then starts on the same edge as the text above.
+ */
+function TagTable({ columns, rows, from }: TagTableProps) {
   return (
-    <table className="hidden w-full border-separate border-spacing-0.5 @3xl:table">
+    <table className={`hidden -mx-0.5 w-[calc(100%+4px)] border-separate border-spacing-0.5 ${from}`}>
       <caption className="sr-only">Solve rate and wrong attempts per solve, by tag and problem rating</caption>
       <thead>
         <tr>
@@ -163,9 +204,15 @@ function TagTable({ columns, rows }: { columns: number[]; rows: TagRow[] }) {
   );
 }
 
-function TagBlocks({ rows }: { rows: TagRow[] }) {
+interface TagBlocksProps {
+  rows: TagRow[];
+  /** The container-query class that hides the blocks once the table shows; none keeps them. */
+  hiddenFrom?: TableBreakpoint["blocks"];
+}
+
+function TagBlocks({ rows, hiddenFrom }: TagBlocksProps) {
   return (
-    <ul className="flex flex-col divide-y divide-border-subtle @3xl:hidden">
+    <ul className={["flex flex-col divide-y divide-border-subtle", hiddenFrom].filter(Boolean).join(" ")}>
       {rows.map((row) => (
         <li key={row.tag} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
           <p className="flex items-baseline justify-between gap-3">

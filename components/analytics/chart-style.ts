@@ -17,6 +17,14 @@ export const AXIS_TICK = { fill: "var(--color-text-muted)", fontSize: 12 };
 /** An axis line, and the line chart's hover crosshair: a hairline one step off the page. */
 export const AXIS_LINE = { stroke: "var(--color-border-strong)" };
 
+/**
+ * A chart's box until Recharts draws into it, which it can only do in the
+ * browser once it has measured the box: the skeleton's pulse carries on, so
+ * the card never shows a blank between the skeleton and the chart.
+ */
+export const CHART_PLACEHOLDER =
+  "rounded-control not-has-[svg]:bg-surface-active motion-safe:not-has-[svg]:animate-pulse";
+
 /** A tooltip card: surface fill and a hairline border, no shadow. */
 export const TOOLTIP_CLASSES =
   "rounded-control border border-border-strong bg-surface px-3 py-2 font-sans text-meta";

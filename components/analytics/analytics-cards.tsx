@@ -9,7 +9,7 @@ import { ActivityFigure } from "./activity-figure";
 import { RatingHistoryFigure } from "./rating-history-figure";
 import { SolvedByRatingFigure } from "./solved-by-rating-figure";
 import { TagGridFigure } from "./tag-grid-figure";
-import { UnratedNote } from "./unrated-note";
+import { LeftOutNote } from "./left-out-note";
 
 /*
  * What each /analytics card shows once its read is done: the figure, a line
@@ -38,10 +38,11 @@ export function TagGridBody({ load, order }: BodyProps<TagGrid>) {
   let content: ReactNode;
   if (!load.ok) content = <LoadError message={load.error} />;
   else if (load.data.rows.length === 0) {
-    const { unrated } = load.data;
+    const { unrated, untagged } = load.data;
+    // Rated problems with no topic tag were tried, so don't say none were.
     content = (
-      <EmptyNote note={unrated > 0 ? <UnratedNote count={unrated} done="tried" /> : null}>
-        No rated problems tried yet.
+      <EmptyNote note={<LeftOutNote done="tried" unrated={unrated} untagged={untagged} />}>
+        {untagged > 0 ? "No rated problems with a topic tag tried yet." : "No rated problems tried yet."}
       </EmptyNote>
     );
   } else content = <TagGridFigure grid={load.data} />;
@@ -54,7 +55,7 @@ export function SolvedByRatingBody({ load, order }: BodyProps<SolvedByRating>) {
   else if (load.data.rated === 0) {
     const { unrated } = load.data;
     content = (
-      <EmptyNote note={unrated > 0 ? <UnratedNote count={unrated} done="solved" /> : null}>
+      <EmptyNote note={<LeftOutNote done="solved" unrated={unrated} />}>
         No rated problems solved yet.
       </EmptyNote>
     );

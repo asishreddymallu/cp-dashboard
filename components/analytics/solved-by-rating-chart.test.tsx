@@ -17,9 +17,17 @@ describe("SolvedTooltip", () => {
     expect(classesAround(html, "1200")).toContain("text-rank-pupil");
   });
 
-  test("shows nothing while no bar is under the pointer", () => {
-    expect(renderHtml(<SolvedTooltip active={false} payload={[{ payload: PUPIL }]} />)).toBe("");
-    expect(renderHtml(<SolvedTooltip active payload={[]} />)).toBe("");
+  test("is a live region, so a bar reached with the arrow keys is read out", () => {
+    expect(renderHtml(<SolvedTooltip active payload={[{ payload: PUPIL }]} />)).toMatch(
+      /^<div role="status" aria-live="assertive" class="[^"]*border/,
+    );
+  });
+
+  test("keeps the empty live region while no bar is under the pointer, so the next one is announced", () => {
+    const EMPTY = '<div role="status" aria-live="assertive"></div>';
+
+    expect(renderHtml(<SolvedTooltip active={false} payload={[{ payload: PUPIL }]} />)).toBe(EMPTY);
+    expect(renderHtml(<SolvedTooltip active payload={[]} />)).toBe(EMPTY);
   });
 });
 
@@ -29,6 +37,12 @@ describe("SolvedByRatingChart", () => {
 
     expect(html).not.toContain("<svg");
     expect(rootClasses(html)).toEqual(expect.arrayContaining(["h-48", "sm:h-56"]));
+  });
+
+  test("pulses in its box until Recharts has drawn into it, so the skeleton never gives way to a blank", () => {
+    expect(rootClasses(renderHtml(<SolvedByRatingChart bars={bars} />))).toEqual(
+      expect.arrayContaining(["not-has-[svg]:bg-surface-active", "motion-safe:not-has-[svg]:animate-pulse"]),
+    );
   });
 });
 

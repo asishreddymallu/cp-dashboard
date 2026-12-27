@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { buildTagGrid, type TagRatingRow } from "@/lib/analytics/tag-grid";
+import { buildTagGrid, type TagGrid, type TagRatingRow } from "@/lib/analytics/tag-grid";
 import { classesAround, renderHtml, spokenTextOf, textOf, visibleTextOf } from "@/test/render";
-import { TagGridFigure } from "./tag-grid-figure";
+import { tableBreakpoint, TagGridFigure } from "./tag-grid-figure";
 
 function row(tag: string, rating: number, attempted: number, solved: number, wrong = 0): TagRatingRow {
   return { tag, rating, attempted, solved, wrong_before_solve: wrong };
@@ -17,8 +17,11 @@ const ROWS = [
   row("greedy", 1000, 4, 1, 2),
 ];
 
-function figure(rows: TagRatingRow[] = ROWS, unrated = 0): string {
-  return renderHtml(<TagGridFigure grid={buildTagGrid(rows, unrated)} />);
+function figure(
+  rows: TagRatingRow[] = ROWS,
+  leftOut: Pick<TagGrid, "unrated" | "untagged"> = { unrated: 0, untagged: 0 },
+): string {
+  return renderHtml(<TagGridFigure grid={buildTagGrid(rows, leftOut)} />);
 }
 
 function part(html: string, pattern: RegExp): string {
@@ -165,9 +168,46 @@ describe("TagGridFigure", () => {
     expect(bands("dp")).toEqual(["1200: 0% solved"]);
   });
 
-  test("says how many tried problems it leaves out for having no rating yet", () => {
-    expect(textOf(figure(ROWS, 3))).toContain("Not shown: 3 tried problems Codeforces hasn't rated yet.");
-    expect(textOf(figure(ROWS, 1))).toContain("Not shown: 1 tried problem Codeforces hasn't rated yet.");
-    expect(textOf(figure(ROWS, 0))).not.toContain("Not shown");
+  test("lines the table's first column up with the text above it, despite the cell spacing", () => {
+    const classes = part(figure(), /<table[^>]*>/).match(/class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+
+    expect(classes).toEqual(expect.arrayContaining(["-mx-0.5", "w-[calc(100%+4px)]"]));
+  });
+
+  test("keeps to the blocks when the ratings span more columns than any card can hold", () => {
+    const html = figure([row("dp", 800, 1, 1), row("dp", 3100, 1, 1)]);
+
+    expect(html).not.toContain("<table");
+    expect(part(html, /<ul class="[^"]*"/)).not.toContain("hidden");
+  });
+
+  test("says how many tried problems it leaves out: unrated ones, and rated ones with no topic tag", () => {
+    expect(textOf(figure(ROWS, { unrated: 3, untagged: 0 }))).toContain(
+      "Not shown: 3 tried problems without a Codeforces rating.",
+    );
+    expect(textOf(figure(ROWS, { unrated: 1, untagged: 2 }))).toContain(
+      "Not shown: 1 tried problem without a Codeforces rating, and 2 with no topic tag.",
+    );
+    expect(textOf(figure(ROWS))).not.toContain("Not shown");
+  });
+});
+
+describe("tableBreakpoint", () => {
+  test.each([
+    [5, 0, "@3xl:table"],
+    [14, 1, "@3xl:table"],
+    [16, 1, "@4xl:table"],
+    [19, 1, "@5xl:table"],
+    [22, 1, "@6xl:table"],
+  ] as const)("shows %s rating columns, %s with a weak cell, as a table from %s", (columns, weak, table) => {
+    expect(tableBreakpoint(columns, weak)?.table).toBe(table);
+  });
+
+  test("hides the blocks from the same card width the table shows at", () => {
+    expect(tableBreakpoint(16, 1)?.blocks).toBe("@4xl:hidden");
+  });
+
+  test("keeps to the blocks when no card is wide enough for every column", () => {
+    expect(tableBreakpoint(24, 1)).toBeNull();
   });
 });

@@ -49,8 +49,10 @@ export interface TagGrid {
   rows: TagRow[];
   /** The weakest cells, weakest first. */
   weakest: TagCell[];
-  /** Attempted problems Codeforces hasn't rated yet, which the grid leaves out. */
+  /** Attempted problems without a Codeforces rating, which the grid leaves out. */
   unrated: number;
+  /** Attempted rated problems with no topic tag (none, or only *special): no row holds them. */
+  untagged: number;
 }
 
 /** A cell needs this many attempted problems before it can count as weak. */
@@ -59,33 +61,39 @@ export const WEAK_MIN_ATTEMPTED = 3;
 export const WEAKEST_COUNT = 5;
 
 const RATING_STEP = 100;
-const BAD_BELOW = 0.4;
-const WARN_UP_TO = 0.6;
+/** The tones' bounds, in the whole percentages the cells show. */
+const BAD_BELOW_PERCENT = 40;
+const WARN_UP_TO_PERCENT = 60;
 
+/**
+ * A solve rate as the whole percentage a cell shows. Only none solved is 0
+ * and only all solved is 100: a rate between them stays between them.
+ */
+export function solvePercent(solveRate: number): number {
+  const percent = Math.round(solveRate * 100);
+  if (solveRate > 0 && percent === 0) return 1;
+  if (solveRate < 1 && percent === 100) return 99;
+  return percent;
+}
+
+/** The tint for a solve rate, judged on the percentage shown, so the two always agree. */
 export function toneFor(solveRate: number): Tone {
-  if (solveRate < BAD_BELOW) return "bad";
-  if (solveRate <= WARN_UP_TO) return "warn";
+  const percent = solvePercent(solveRate);
+  if (percent < BAD_BELOW_PERCENT) return "bad";
+  if (percent <= WARN_UP_TO_PERCENT) return "warn";
   return "ok";
 }
 
 /** The solve rates a tone stands for: "under 40%", "40–60%" or "over 60%". */
 export function toneRange(tone: Tone): string {
-  const bad = Math.round(BAD_BELOW * 100);
-  const warn = Math.round(WARN_UP_TO * 100);
-  if (tone === "bad") return `under ${bad}%`;
-  if (tone === "warn") return `${bad}–${warn}%`;
-  return `over ${warn}%`;
+  if (tone === "bad") return `under ${BAD_BELOW_PERCENT}%`;
+  if (tone === "warn") return `${BAD_BELOW_PERCENT}–${WARN_UP_TO_PERCENT}%`;
+  return `over ${WARN_UP_TO_PERCENT}%`;
 }
 
-/**
- * A solve rate as a whole percentage, such as "67%". Only none solved shows
- * as 0% and only all solved as 100%: a rate between them stays between them.
- */
+/** A solve rate as a cell shows it, such as "67%". */
 export function formatSolveRate(solveRate: number): string {
-  const percent = Math.round(solveRate * 100);
-  if (solveRate > 0 && percent === 0) return "1%";
-  if (solveRate < 1 && percent === 100) return "99%";
-  return `${percent}%`;
+  return `${solvePercent(solveRate)}%`;
 }
 
 /** Wrong attempts per solve to one decimal place, such as "1.5". */
@@ -93,8 +101,13 @@ export function formatAvgWrong(avgWrong: number): string {
   return avgWrong.toFixed(1);
 }
 
-export function buildTagGrid(rows: readonly TagRatingRow[], unrated: number): TagGrid {
-  if (rows.length === 0) return { columns: [], rows: [], weakest: [], unrated };
+/** `leftOut` counts the attempted problems the stats rows don't hold. */
+export function buildTagGrid(
+  rows: readonly TagRatingRow[],
+  leftOut: Pick<TagGrid, "unrated" | "untagged">,
+): TagGrid {
+  const { unrated, untagged } = leftOut;
+  if (rows.length === 0) return { columns: [], rows: [], weakest: [], unrated, untagged };
 
   const scored = rows.map(toCell);
   const weak = new Set([...scored.filter(canBeWeak)].sort(byWeakness).slice(0, WEAKEST_COUNT));
@@ -122,6 +135,7 @@ export function buildTagGrid(rows: readonly TagRatingRow[], unrated: number): Ta
     rows: tagRows.sort((a, b) => b.attempted - a.attempted || compareText(a.tag, b.tag)),
     weakest: cells.filter((cell) => cell.weak).sort(byWeakness),
     unrated,
+    untagged,
   };
 }
 
@@ -140,8 +154,8 @@ function toCell(row: TagRatingRow): TagCell {
 }
 
 /**
- * Enough attempts to judge, and 60% or fewer solved: a cell tinted ok is never
- * called weak, however few others qualify.
+ * Enough attempts to judge, and 60% or fewer solved as the cell shows it: a
+ * cell tinted ok is never called weak, however few others qualify.
  */
 function canBeWeak(cell: TagCell): boolean {
   return cell.attempted >= WEAK_MIN_ATTEMPTED && cell.tone !== "ok";

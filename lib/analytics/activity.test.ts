@@ -7,6 +7,7 @@ import {
   activityStart,
   buildActivity,
   describeDay,
+  findDay,
   levelRange,
   monthColumns,
   moveDay,
@@ -234,5 +235,21 @@ describe("monthColumns", () => {
 
   test("is one blank span without any months", () => {
     expect(monthColumns([], 3)).toEqual([{ label: "", span: 3 }]);
+  });
+});
+
+describe("findDay", () => {
+  const { days } = buildActivity([], NOW);
+
+  test("finds a day by its date, wherever the weeks start", () => {
+    expect(findDay(days, "2026-12-25")).toBe(days.length - 1);
+    expect(findDay(days, "2025-12-22")).toBe(0);
+    expect(findDay(days, "2026-05-12")).toBe(days.findIndex(({ day }) => day === "2026-05-12"));
+  });
+
+  test("finds nothing for a date outside the weeks shown, or no date", () => {
+    expect(findDay(days, "2025-12-21")).toBeNull();
+    expect(findDay(days, "2026-12-26")).toBeNull();
+    expect(findDay(days, null)).toBeNull();
   });
 });

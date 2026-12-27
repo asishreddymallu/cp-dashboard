@@ -85,13 +85,18 @@ describe("loadRatingHistory", () => {
     );
   });
 
-  test("turns down a change that isn't dated", async () => {
+  test("turns down a change that isn't dated, and logs which field was wrong", async () => {
     const { supabase } = supabaseWith(paged("cp_rating_changes", [{ ...ROW, rated_at: "yesterday" }]));
 
     await expect(loadRatingHistory(supabase)).resolves.toEqual({
       ok: false,
       error: `Couldn't read the rating history: ${UNEXPECTED}`,
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      "[analytics] reading the rating history failed:",
+      UNEXPECTED,
+      expect.stringContaining("rated_at"),
+    );
   });
 });
 
@@ -106,14 +111,24 @@ describe("loadTagGrid", () => {
     }));
   const unrated = (attempted: number) =>
     on("GET", "cp_solved_by_rating", () => jsonResponse([{ attempted }]));
+  const untagged = (problemIds: readonly string[]) =>
+    paged(
+      "cp_problem_attempts",
+      problemIds.map((problem_id) => ({ problem_id })),
+    );
 
-  test("reads every tag and band a page at a time, and how many unrated problems it leaves out", async () => {
-    const { supabase, fake } = supabaseWith(paged("cp_tag_rating_stats", statRows(1005)), unrated(6));
+  test("reads every tag and band a page at a time, and how many problems it leaves out", async () => {
+    const { supabase, fake } = supabaseWith(
+      paged("cp_tag_rating_stats", statRows(1005)),
+      unrated(6),
+      untagged(["1431A", "1571A"]),
+    );
 
     const load = await loadTagGrid(supabase);
 
     expect(load.ok && load.data.rows).toHaveLength(1005);
     expect(load.ok && load.data.unrated).toBe(6);
+    expect(load.ok && load.data.untagged).toBe(2);
 
     const pages = requestsTo(fake, "cp_tag_rating_stats");
     expect(pages.map((page) => page.params.get("offset"))).toEqual(["0", "1000"]);
@@ -128,23 +143,46 @@ describe("loadTagGrid", () => {
     expect(unratedRequest?.params.get("select")).toBe("attempted");
     expect(unratedRequest?.params.get("platform")).toBe("eq.cf");
     expect(unratedRequest?.params.get("rating")).toBe("is.null");
+
+    // Rated problems whose only tag, if any, is *special: the grid has no row for them.
+    const [untaggedRequest] = requestsTo(fake, "cp_problem_attempts");
+    expect(untaggedRequest?.params.get("select")).toBe("problem_id");
+    expect(untaggedRequest?.params.get("platform")).toBe("eq.cf");
+    expect(untaggedRequest?.params.get("rating")).toBe("not.is.null");
+    expect(untaggedRequest?.params.get("tags")).toBe("cd.{*special}");
+    expect(untaggedRequest?.params.get("order")).toBe("problem_id.asc");
   });
 
   test("leaves out no unrated problems when there's no unrated row", async () => {
     const { supabase } = supabaseWith(
       paged("cp_tag_rating_stats", statRows(2)),
       on("GET", "cp_solved_by_rating", () => jsonResponse([])),
+      untagged([]),
     );
 
     const load = await loadTagGrid(supabase);
 
-    expect(load).toMatchObject({ ok: true, data: { unrated: 0 } });
+    expect(load).toMatchObject({ ok: true, data: { unrated: 0, untagged: 0 } });
+  });
+
+  test("says why the count of problems with no topic tag was refused", async () => {
+    const { supabase } = supabaseWith(
+      paged("cp_tag_rating_stats", statRows(2)),
+      unrated(0),
+      on("GET", "cp_problem_attempts", refused("permission denied for view cp_problem_attempts")),
+    );
+
+    await expect(loadTagGrid(supabase)).resolves.toEqual({
+      ok: false,
+      error: "Couldn't read the tag and rating stats: permission denied for view cp_problem_attempts",
+    });
   });
 
   test("says why a later page was refused", async () => {
     const { supabase } = supabaseWith(
       paged("cp_tag_rating_stats", statRows(1005), 1000),
       unrated(0),
+      untagged([]),
     );
 
     await expect(loadTagGrid(supabase)).resolves.toEqual({
@@ -157,6 +195,7 @@ describe("loadTagGrid", () => {
     const { supabase } = supabaseWith(
       paged("cp_tag_rating_stats", statRows(2)),
       on("GET", "cp_solved_by_rating", refused("permission denied for view cp_solved_by_rating")),
+      untagged([]),
     );
 
     await expect(loadTagGrid(supabase)).resolves.toEqual({
@@ -169,6 +208,7 @@ describe("loadTagGrid", () => {
     const { supabase } = supabaseWith(
       paged("cp_tag_rating_stats", [{ ...statRows(1)[0], solved: 0.5 }]),
       unrated(0),
+      untagged([]),
     );
 
     await expect(loadTagGrid(supabase)).resolves.toEqual({

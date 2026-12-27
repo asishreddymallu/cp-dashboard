@@ -14,7 +14,8 @@ import { RatingChip } from "@/components/ui/rating-chip";
 import { barLabels, type SolvedBar } from "@/lib/analytics/solved-by-rating";
 import { usePhoneWidth } from "@/lib/phone-width";
 import { rankColor } from "@/lib/rating";
-import { AXIS_LINE, AXIS_TICK, TOOLTIP_CLASSES, type TooltipProps } from "./chart-style";
+import { AXIS_LINE, AXIS_TICK, CHART_PLACEHOLDER, type TooltipProps } from "./chart-style";
+import { TooltipCard } from "./tooltip-card";
 
 /** The most rating labels on the x axis. */
 const MAX_LABELS = { phone: 5, wide: 12 } as const;
@@ -40,14 +41,15 @@ export function SolvedByRatingChart({ bars }: SolvedByRatingChartProps) {
   const phone = usePhoneWidth();
 
   return (
-    <div className="h-48 font-mono sm:h-56">
+    <div className={`h-48 font-mono sm:h-56 ${CHART_PLACEHOLDER}`}>
+      {/* Named with aria-label: a title would become the svg's <title>, which browsers show as a second tooltip. */}
       <BarChart
         responsive
         style={{ width: "100%", height: "100%" }}
         data={bars}
         margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
         barCategoryGap={HALF_BAR_GAP}
-        title="Problems solved at each rating"
+        aria-label="Problems solved at each rating"
         desc="The arrow keys step through the ratings."
       >
         <CartesianGrid vertical={false} stroke="var(--color-border-subtle)" />
@@ -85,15 +87,18 @@ function BandBar(props: BarShapeProps) {
 
 /** The bar under the pointer or keyboard focus: the count first, then its rating. */
 export function SolvedTooltip({ active, payload }: TooltipProps) {
-  const bar = payload?.[0]?.payload as SolvedBar | undefined;
-  if (!active || !bar) return null;
+  const bar = active ? (payload?.[0]?.payload as SolvedBar | undefined) : undefined;
 
   return (
-    <div className={TOOLTIP_CLASSES}>
-      <p className="font-mono text-sm font-semibold text-text">{bar.solved} solved</p>
-      <p className="text-text-soft">
-        <RatingChip rating={bar.rating} variant="plain" className="font-mono" /> · {bar.rankTitle}
-      </p>
-    </div>
+    <TooltipCard>
+      {bar ? (
+        <>
+          <p className="font-mono text-sm font-semibold text-text">{bar.solved} solved</p>
+          <p className="text-text-soft">
+            <RatingChip rating={bar.rating} variant="plain" className="font-mono" /> · {bar.rankTitle}
+          </p>
+        </>
+      ) : null}
+    </TooltipCard>
   );
 }

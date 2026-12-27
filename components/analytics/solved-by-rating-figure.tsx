@@ -1,7 +1,7 @@
 import { RatingChip } from "@/components/ui/rating-chip";
 import type { SolvedByRating } from "@/lib/analytics/solved-by-rating";
 import { SolvedByRatingChart } from "./solved-by-rating-chart";
-import { UnratedNote } from "./unrated-note";
+import { LeftOutNote } from "./left-out-note";
 
 interface SolvedByRatingFigureProps {
   solved: SolvedByRating;
@@ -32,7 +32,7 @@ export function SolvedByRatingFigure({ solved }: SolvedByRatingFigureProps) {
         ) : null}
       </figcaption>
       <SolvedByRatingChart bars={bars} />
-      {unrated > 0 ? <UnratedNote count={unrated} done="solved" /> : null}
+      <LeftOutNote done="solved" unrated={unrated} />
       <table className="sr-only">
         <caption>Problems solved at each rating</caption>
         <thead>

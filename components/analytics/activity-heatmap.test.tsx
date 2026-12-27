@@ -50,7 +50,7 @@ describe("ActivityHeatmap", () => {
     const rows = bodyRows(across);
 
     expect(attribute(across, "role")).toBe("grid");
-    expect(attribute(across, "aria-label")).toBe("Accepted per day, the last 12 months");
+    expect(attribute(across, "aria-label")).toBe("Accepted per day since Mon 22 Dec 2025");
     expect(attribute(across, "class")).toMatch(/^hidden .*@2xl:table/);
     expect(rows.map((row) => visibleTextOf(rowHeader(row) ?? ""))).toEqual(["Mon", "", "Wed", "", "Fri", "", ""]);
     expect(rows.map((row) => textOf(rowHeader(row) ?? ""))).toEqual([
@@ -106,6 +106,22 @@ describe("ActivityHeatmap", () => {
     expect(attribute(down, "class")?.split(" ")).toContain("self-start");
   });
 
+  test("spaces the days with their own padding, so every point of the grid belongs to a day", () => {
+    const [across = "", down = ""] = tables(heatmap());
+    const padded = (table: string, padding: string) =>
+      dayCells(table).every((cell) => attribute(cell, "class")?.split(" ").includes(padding));
+
+    for (const table of [across, down]) expect(attribute(table, "class")).not.toMatch(/border-(spacing|separate)/);
+    expect(padded(across, "p-px")).toBe(true);
+    expect(padded(down, "p-[1.5px]")).toBe(true);
+  });
+
+  test("keeps a focused day on the narrow grid clear of the line stuck under it", () => {
+    const [, down = ""] = tables(heatmap());
+
+    expect(dayCells(down).every((cell) => attribute(cell, "class")?.split(" ").includes("scroll-mb-20"))).toBe(true);
+  });
+
   test("names every day for screen readers and shades it by how much was accepted", () => {
     const html = heatmap();
     const shade = (label: string) =>
@@ -139,19 +155,28 @@ function fakeTarget(index: number | null) {
   return { closest: () => (index === null ? null : { getAttribute: () => String(index) }) };
 }
 
-function keyDown(key: string, from: number | null, vertical = false) {
+interface Modifiers {
+  altKey?: boolean;
+  metaKey?: boolean;
+}
+
+function keyDown(key: string, from: number | null, vertical = false, modifiers: Modifiers = {}) {
   const focus = vi.fn();
-  const querySelector = vi.fn(() => ({ focus }));
+  const scrollIntoView = vi.fn();
+  const querySelector = vi.fn(() => ({ focus, scrollIntoView }));
   const preventDefault = vi.fn();
   const events = dayGridEvents({ vertical, lastIndex: LAST, onSelect: vi.fn(), onHover: vi.fn() });
 
   events.onKeyDown({
     key,
+    altKey: false,
+    metaKey: false,
+    ...modifiers,
     target: fakeTarget(from),
     currentTarget: { querySelector },
     preventDefault,
   } as unknown as KeyboardEvent<HTMLTableElement>);
-  return { querySelector, focus, preventDefault };
+  return { querySelector, focus, scrollIntoView, preventDefault };
 }
 
 describe("dayGridEvents", () => {
@@ -163,6 +188,22 @@ describe("dayGridEvents", () => {
     expect(across.focus).toHaveBeenCalledOnce();
     expect(across.preventDefault).toHaveBeenCalledOnce();
     expect(down.querySelector).toHaveBeenCalledWith('[data-index="11"]');
+  });
+
+  test("scrolls the day it moves to into view itself, so its scroll margin keeps it clear of the stuck line", () => {
+    const { focus, scrollIntoView } = keyDown("ArrowDown", 10, true);
+
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  });
+
+  test("leaves Alt and Cmd with an arrow to the browser, which goes back or forward", () => {
+    for (const modifiers of [{ altKey: true }, { metaKey: true }]) {
+      const { preventDefault, focus } = keyDown("ArrowLeft", 10, false, modifiers);
+
+      expect(preventDefault).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    }
   });
 
   test("keeps the page from scrolling at an edge, where focus stays put", () => {
@@ -188,6 +229,15 @@ describe("dayGridEvents", () => {
     events.onFocus({ target: fakeTarget(null) } as unknown as FocusEvent<HTMLTableElement>);
 
     expect(onSelect.mock.calls).toEqual([[12], [40]]);
+  });
+
+  test("lets a day that gets focus take over from the one under a resting pointer", () => {
+    const onHover = vi.fn();
+    const events = dayGridEvents({ vertical: false, lastIndex: LAST, onSelect: vi.fn(), onHover });
+
+    events.onFocus({ target: fakeTarget(12) } as unknown as FocusEvent<HTMLTableElement>);
+
+    expect(onHover).toHaveBeenCalledWith(null);
   });
 
   test("shows the day under the pointer, and the selected day again once the pointer leaves", () => {

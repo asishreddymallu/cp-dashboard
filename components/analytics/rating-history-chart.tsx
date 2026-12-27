@@ -7,7 +7,8 @@ import { monthTicks, type RatingHistory, type RatingPoint } from "@/lib/analytic
 import { formatMonthYear } from "@/lib/date";
 import { usePhoneWidth } from "@/lib/phone-width";
 import { rankColor } from "@/lib/rating";
-import { AXIS_LINE, AXIS_TICK, TOOLTIP_CLASSES, type TooltipProps } from "./chart-style";
+import { AXIS_LINE, AXIS_TICK, CHART_PLACEHOLDER, type TooltipProps } from "./chart-style";
+import { TooltipCard } from "./tooltip-card";
 
 /** The most month labels on the time axis. */
 const MAX_TIME_TICKS = { phone: 3, wide: 6 } as const;
@@ -31,13 +32,14 @@ export function RatingHistoryChart({ history }: RatingHistoryChartProps) {
   const [from, to] = history.timeDomain;
 
   return (
-    <div className="h-52 font-mono sm:h-64">
+    <div className={`h-52 font-mono sm:h-64 ${CHART_PLACEHOLDER}`}>
+      {/* Named with aria-label: a title would become the svg's <title>, which browsers show as a second tooltip. */}
       <LineChart
         responsive
         style={{ width: "100%", height: "100%" }}
         data={history.points}
         margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
-        title="Codeforces rating after each rated contest"
+        aria-label="Codeforces rating after each rated contest"
         desc="The arrow keys step through the contests."
       >
         {history.areas.map((area) => (
@@ -88,19 +90,22 @@ export function RatingHistoryChart({ history }: RatingHistoryChartProps) {
 
 /** The contest under the pointer or keyboard focus: the values first, then what they belong to. */
 export function RatingTooltip({ active, payload }: TooltipProps) {
-  const point = payload?.[0]?.payload as RatingPoint | undefined;
-  if (!active || !point) return null;
+  const point = active ? (payload?.[0]?.payload as RatingPoint | undefined) : undefined;
 
   return (
-    <div className={TOOLTIP_CLASSES}>
-      <p className="font-mono text-sm font-semibold">
-        <RatingChip rating={point.rating} variant="plain" /> <RatingChange change={point.change} />
-      </p>
-      <p className="text-text-soft">{point.rankTitle}</p>
-      <p className="mt-1 max-w-64 text-text">{point.contestName}</p>
-      <p className="text-text-muted">
-        Rank {point.place} · {point.day}
-      </p>
-    </div>
+    <TooltipCard>
+      {point ? (
+        <>
+          <p className="font-mono text-sm font-semibold">
+            <RatingChip rating={point.rating} variant="plain" /> <RatingChange change={point.change} />
+          </p>
+          <p className="text-text-soft">{point.rankTitle}</p>
+          <p className="mt-1 max-w-64 text-text">{point.contestName}</p>
+          <p className="text-text-muted">
+            Rank {point.place} · {point.day}
+          </p>
+        </>
+      ) : null}
+    </TooltipCard>
   );
 }

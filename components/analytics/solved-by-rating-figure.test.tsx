@@ -26,7 +26,7 @@ describe("SolvedByRatingFigure", () => {
   });
 
   test("says how many unrated solves the bars leave out", () => {
-    expect(textOf(figure(ROWS))).toContain("Not shown: 3 solved problems Codeforces hasn't rated yet.");
+    expect(textOf(figure(ROWS))).toContain("Not shown: 3 solved problems without a Codeforces rating.");
     expect(textOf(figure(ROWS.slice(0, 2)))).not.toContain("Not shown");
   });
 
@@ -37,7 +37,7 @@ describe("SolvedByRatingFigure", () => {
     ]);
 
     expect(captionOf(html)).toBe("1 rated problem solved, most at 1000 (1)");
-    expect(textOf(html)).toContain("Not shown: 1 solved problem Codeforces hasn't rated yet.");
+    expect(textOf(html)).toContain("Not shown: 1 solved problem without a Codeforces rating.");
   });
 
   test("lists every rating for screen readers in a table", () => {

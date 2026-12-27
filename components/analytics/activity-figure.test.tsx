@@ -15,25 +15,26 @@ function captionOf(html: string): string {
 }
 
 describe("ActivityFigure", () => {
-  test("sums the year up in its caption: how much, on how many days, and the busiest", () => {
+  test("sums the weeks up in its caption: since when, how much, on how many days, and the busiest", () => {
     const html = figure([
       { day: "2026-05-12", accepted: 9 },
       { day: "2026-12-24", accepted: 3 },
     ]);
 
-    expect(captionOf(html)).toBe("12 accepted on 2 days in the last 12 months, most on Tue 12 May 2026 (9)");
+    // The heatmap's first day: the Monday 52 weeks before this week's.
+    expect(captionOf(html)).toBe("12 accepted on 2 days since Mon 22 Dec 2025, most on Tue 12 May 2026 (9)");
   });
 
   test("speaks of one day in the singular", () => {
     expect(captionOf(figure([{ day: "2026-12-24", accepted: 1 }]))).toBe(
-      "1 accepted on 1 day in the last 12 months, most on Thu 24 Dec 2026 (1)",
+      "1 accepted on 1 day since Mon 22 Dec 2025, most on Thu 24 Dec 2026 (1)",
     );
   });
 
-  test("says when nothing was accepted, and still draws the empty year", () => {
+  test("says when nothing was accepted, and still draws the empty weeks", () => {
     const html = figure([]);
 
-    expect(captionOf(html)).toBe("Nothing accepted in the last 12 months");
+    expect(captionOf(html)).toBe("Nothing accepted since Mon 22 Dec 2025");
     expect(html).toContain('role="grid"');
   });
 
