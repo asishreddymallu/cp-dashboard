@@ -7,11 +7,11 @@
 -- Codeforces doesn't penalise either), was skipped, or is still queued
 -- (TESTING: PENDING_VERDICT in lib/codeforces/rows.ts).
 
--- One row per tag and 100-point rating band: the problems attempted and
--- solved there, and the wrong attempts made before solving the solved ones.
--- Problems Codeforces hasn't rated yet are left out, and so is the *special
--- tag, which marks joke and unusual-format problems.
-create view public.cp_tag_rating_stats
+-- One row per attempted problem, with its rating and tags: when it was first
+-- solved (null if never), and the wrong attempts made before that (0 while
+-- it's unsolved). The two views below count from it, so they agree on what
+-- an attempt and a solve are.
+create view public.cp_problem_attempts
 with (security_invoker = on) as
 with attempts as (
   select
@@ -29,34 +29,52 @@ problems as (
     platform,
     problem_id,
     solved_at,
-    count(*) filter (where verdict <> 'OK' and submitted_at < solved_at) as wrong_before_solve
+    count(*) filter (where verdict <> 'OK' and submitted_at < solved_at)::integer
+      as wrong_before_solve
   from attempts
   group by platform, problem_id, solved_at
 )
 select
   problems.platform,
-  t.tag,
-  (p.rating / 100) * 100 as rating,
-  count(*)::integer as attempted,
-  count(problems.solved_at)::integer as solved,
-  sum(problems.wrong_before_solve)::integer as wrong_before_solve
+  problems.problem_id,
+  p.rating,
+  p.tags,
+  problems.solved_at,
+  problems.wrong_before_solve
 from problems
 join public.cp_problems p
-  on p.platform = problems.platform and p.problem_id = problems.problem_id
-cross join lateral unnest(p.tags) as t(tag)
-where p.rating is not null
-  and t.tag <> '*special'
-group by problems.platform, t.tag, (p.rating / 100) * 100;
+  on p.platform = problems.platform and p.problem_id = problems.problem_id;
 
--- Distinct problems solved at each problem rating. rating is null for those
--- not rated yet, so the page can say how many it leaves out.
+-- One row per tag and 100-point rating band: the problems attempted and
+-- solved there, and the wrong attempts made before solving the solved ones.
+-- Problems Codeforces hasn't rated yet are left out, and so is the *special
+-- tag, which marks joke and unusual-format problems.
+create view public.cp_tag_rating_stats
+with (security_invoker = on) as
+select
+  attempted.platform,
+  t.tag,
+  (attempted.rating / 100) * 100 as rating,
+  count(*)::integer as attempted,
+  count(attempted.solved_at)::integer as solved,
+  sum(attempted.wrong_before_solve)::integer as wrong_before_solve
+from public.cp_problem_attempts attempted
+cross join lateral unnest(attempted.tags) as t(tag)
+where attempted.rating is not null
+  and t.tag <> '*special'
+group by attempted.platform, t.tag, (attempted.rating / 100) * 100;
+
+-- Distinct problems attempted and solved at each problem rating. rating is
+-- null for those not rated yet, so the page can say how many it leaves out.
 create view public.cp_solved_by_rating
 with (security_invoker = on) as
-select solved.platform, p.rating, count(*)::integer as solved
-from public.cp_solved_problems solved
-join public.cp_problems p
-  on p.platform = solved.platform and p.problem_id = solved.problem_id
-group by solved.platform, p.rating;
+select
+  platform,
+  rating,
+  count(*)::integer as attempted,
+  count(solved_at)::integer as solved
+from public.cp_problem_attempts
+group by platform, rating;
 
 -- Accepted submissions per India-time calendar day, re-solves included, for
 -- the activity heatmap. cp_accepted_days lists the same days once each, for
@@ -76,13 +94,16 @@ group by platform, (submitted_at at time zone 'Asia/Kolkata')::date;
 -- narrows that to the owner; service_role keeps everything.
 
 revoke all on table
-  public.cp_tag_rating_stats, public.cp_solved_by_rating, public.cp_daily_accepted
+  public.cp_problem_attempts, public.cp_tag_rating_stats,
+  public.cp_solved_by_rating, public.cp_daily_accepted
 from anon, authenticated;
 
 grant select on table
-  public.cp_tag_rating_stats, public.cp_solved_by_rating, public.cp_daily_accepted
+  public.cp_problem_attempts, public.cp_tag_rating_stats,
+  public.cp_solved_by_rating, public.cp_daily_accepted
 to authenticated;
 
 grant all on table
-  public.cp_tag_rating_stats, public.cp_solved_by_rating, public.cp_daily_accepted
+  public.cp_problem_attempts, public.cp_tag_rating_stats,
+  public.cp_solved_by_rating, public.cp_daily_accepted
 to service_role;

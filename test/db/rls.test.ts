@@ -16,6 +16,7 @@ const CP_TABLES = [
 const CP_VIEWS = [
   "cp_solved_problems",
   "cp_accepted_days",
+  "cp_problem_attempts",
   "cp_tag_rating_stats",
   "cp_solved_by_rating",
   "cp_daily_accepted",

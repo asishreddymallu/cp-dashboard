@@ -55,6 +55,78 @@ beforeAll(async () => {
   await db.exec(SEED);
 }, 30_000);
 
+interface ProblemAttemptRow {
+  platform: string;
+  problem_id: string;
+  rating: number | null;
+  tags: string[];
+  solved_at: Date | null;
+  wrong_before_solve: number;
+}
+
+describe("cp_problem_attempts", () => {
+  it("has one row per attempted problem: its rating and tags, its first Accepted, and the wrong tries before it", async () => {
+    const { rows } = await db.query<ProblemAttemptRow>(
+      `select platform, problem_id, rating, tags, solved_at, wrong_before_solve
+       from public.cp_problem_attempts order by platform, problem_id`,
+    );
+    expect(rows).toEqual([
+      {
+        platform: "ac",
+        problem_id: "abc300_a",
+        rating: null,
+        tags: [],
+        solved_at: new Date("2026-12-22T00:00:00Z"),
+        wrong_before_solve: 0,
+      },
+      // The compilation error isn't a wrong try, and neither is the one after the solve.
+      {
+        platform: "cf",
+        problem_id: "100A",
+        rating: 800,
+        tags: ["math", "greedy"],
+        solved_at: new Date("2026-12-20T18:29:59Z"),
+        wrong_before_solve: 2,
+      },
+      // Never solved: its wrong tries aren't "before Accepted".
+      {
+        platform: "cf",
+        problem_id: "100B",
+        rating: 1200,
+        tags: ["greedy"],
+        solved_at: null,
+        wrong_before_solve: 0,
+      },
+      {
+        platform: "cf",
+        problem_id: "100C",
+        rating: 1200,
+        tags: ["greedy", "dp"],
+        solved_at: new Date("2026-12-21T10:00:00Z"),
+        wrong_before_solve: 0,
+      },
+      {
+        platform: "cf",
+        problem_id: "100D",
+        rating: null,
+        tags: ["dp"],
+        solved_at: new Date("2026-12-22T00:00:00Z"),
+        wrong_before_solve: 0,
+      },
+      // A hack counts as a wrong try.
+      {
+        platform: "cf",
+        problem_id: "100E",
+        rating: 1500,
+        tags: ["*special", "implementation"],
+        solved_at: new Date("2026-12-22T09:30:00Z"),
+        wrong_before_solve: 1,
+      },
+      // 100F (only skipped) and 100G (queued, then a compilation error) weren't attempted.
+    ]);
+  });
+});
+
 interface TagRatingRow {
   platform: string;
   tag: string;
@@ -104,17 +176,23 @@ describe("cp_tag_rating_stats", () => {
 });
 
 describe("cp_solved_by_rating", () => {
-  it("counts each solved problem once at its rating, with unrated ones under null", async () => {
-    const { rows } = await db.query<{ platform: string; rating: number | null; solved: number }>(
-      `select platform, rating, solved from public.cp_solved_by_rating
+  it("counts each attempted and solved problem once at its rating, with unrated ones under null", async () => {
+    const { rows } = await db.query<{
+      platform: string;
+      rating: number | null;
+      attempted: number;
+      solved: number;
+    }>(
+      `select platform, rating, attempted, solved from public.cp_solved_by_rating
        order by platform, rating nulls last`,
     );
     expect(rows).toEqual([
-      { platform: "ac", rating: null, solved: 1 },
-      { platform: "cf", rating: 800, solved: 1 },
-      { platform: "cf", rating: 1200, solved: 1 },
-      { platform: "cf", rating: 1500, solved: 1 },
-      { platform: "cf", rating: null, solved: 1 },
+      { platform: "ac", rating: null, attempted: 1, solved: 1 },
+      { platform: "cf", rating: 800, attempted: 1, solved: 1 },
+      // 100B was attempted but never solved.
+      { platform: "cf", rating: 1200, attempted: 2, solved: 1 },
+      { platform: "cf", rating: 1500, attempted: 1, solved: 1 },
+      { platform: "cf", rating: null, attempted: 1, solved: 1 },
     ]);
   });
 });
