@@ -59,7 +59,7 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Scheduled sync | Supabase pg\_cron + pg\_net, calling the app’s sync route | Every 10 minutes; Vercel’s free cron is too infrequent, and the sync code stays in the one Next.js app |
 | Sample test runs | Judge0 CE (hosted free tier first) | Vercel can’t compile C++ itself |
 | Solution storage | GitHub repo `cp-solutions` via the GitHub API | One file per accepted problem, committed automatically |
-| Charts | Recharts | Simple React charts for rating and heatmaps |
+| Charts | Recharts for the rating line and the solved-by-rating bars; HTML tables for the tag grid and the activity heatmap | Recharts is composable React SVG, so the rank bands, ticks and tooltips are ours, in the design tokens’ colours; it loads on /analytics only (about 136 KB gzipped). Tables give the grid and heatmap keyboard and screen-reader access and their own phone layouts |
 
 ## Version 1 features
 
@@ -156,9 +156,22 @@ Row-level security is on for every table:
 
 `cp_contests.registered` stays empty for Codeforces, because its API can’t tell whether you registered.
 
-Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `cp_submissions` and `cp_problems`, not stored tables, so they’re always current. Milestone 3 added the first two:
+Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `cp_submissions` and `cp_problems`, not stored tables, so they’re always current. Every view is `security_invoker`: it reads with the caller’s rights, so the tables’ row-level security still applies, and signed-out visitors can read none of them.
+
+Milestone 3 added the first two:
 - `cp_solved_problems`: each problem’s first Accepted.
 - `cp_accepted_days`: India-time days with at least one Accepted, for the streak.
+
+Milestone 4 added four for /analytics. They return counts only; the app works out the rates.
+- `cp_problem_attempts`: one row per problem tried, with its rating, tags, first Accepted (if any) and the wrong attempts before it. The next two views count from it.
+- `cp_tag_rating_stats`: per tag and 100-point rating band, the problems tried and solved, and the wrong attempts before solving. Unrated problems and the `*special` tag are left out.
+- `cp_solved_by_rating`: per problem rating, the problems tried and solved. Unrated problems share a null rating, so the page can say how many it leaves out.
+- `cp_daily_accepted`: Accepted submissions per India-time day, re-solves included, for the heatmap.
+
+What the analytics count:
+- **Attempt:** any submission except a compilation error, a skipped one or one still being judged. Contest, practice and virtual submissions all count.
+- **Wrong attempts:** the attempts on a problem before its first Accepted.
+- **Weak cell:** a tag-grid cell with at least 3 problems tried and 60% or fewer solved. The five lowest solve rates are marked; ties go to more wrong attempts per solve.
 
 ## Design direction
 
