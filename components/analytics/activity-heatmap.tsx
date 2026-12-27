@@ -23,6 +23,12 @@ const GRID_LABEL = "Accepted per day, the last 12 months";
 const DAYS_PER_WEEK = ACTIVITY_WEEKDAYS.length;
 /** The weekdays the weeks-across grid names (Mon, Wed, Fri); screen readers get them all. */
 const NAMED_WEEKDAYS = new Set([0, 2, 4]);
+/**
+ * A row's label (a weekday across, a month down) is laid over its cell rather
+ * than in it, so its line height can't make that row taller than the squares.
+ */
+const ROW_LABEL = "relative p-0 text-left text-xs font-normal text-text-muted";
+const ROW_LABEL_TEXT = "absolute inset-y-0 left-0 flex items-center leading-none whitespace-nowrap";
 
 interface ActivityHeatmapProps {
   days: ActivityDay[];
@@ -102,8 +108,10 @@ const WeeksAcross = memo(function WeeksAcross({ days, months, selected, onSelect
       <tbody>
         {ACTIVITY_WEEKDAYS.map((name, weekday) => (
           <tr key={name}>
-            <th scope="row" className="pr-1 text-left text-xs font-normal text-text-muted">
-              {NAMED_WEEKDAYS.has(weekday) ? name : <span className="sr-only">{name}</span>}
+            <th scope="row" className={ROW_LABEL}>
+              <span className={ROW_LABEL_TEXT}>
+                {NAMED_WEEKDAYS.has(weekday) ? name : <span className="sr-only">{name}</span>}
+              </span>
             </th>
             {days.map((day, index) =>
               index % DAYS_PER_WEEK === weekday ? (
@@ -140,7 +148,7 @@ const WeeksDown = memo(function WeeksDown({ days, months, selected, onSelect, on
     >
       <thead>
         <tr>
-          <td />
+          <td className="w-8" />
           {ACTIVITY_WEEKDAYS.map((name) => (
             <th key={name} scope="col" aria-label={name} className="text-xs font-normal text-text-muted">
               {name[0]}
@@ -154,8 +162,8 @@ const WeeksDown = memo(function WeeksDown({ days, months, selected, onSelect, on
           return (
             <tr key={first}>
               {month ? (
-                <th scope="row" className="pr-2 text-left text-xs font-normal text-text-muted">
-                  {month}
+                <th scope="row" className={ROW_LABEL}>
+                  <span className={ROW_LABEL_TEXT}>{month}</span>
                 </th>
               ) : (
                 <td />

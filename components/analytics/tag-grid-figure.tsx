@@ -10,6 +10,7 @@ import {
   type TagRow,
   type Tone,
 } from "@/lib/analytics/tag-grid";
+import { UnratedNote } from "./unrated-note";
 
 // Whole class names, so Tailwind finds them when it scans the source.
 const TONE_CLASSES: Record<Tone, string> = {
@@ -43,12 +44,7 @@ export function TagGridFigure({ grid }: TagGridFigureProps) {
       <Legend />
       <TagTable columns={columns} rows={rows} />
       <TagBlocks rows={rows} />
-      {unrated > 0 ? (
-        <p className="text-meta text-text-muted">
-          Not shown: <span className="font-mono">{unrated}</span> tried {unrated === 1 ? "problem" : "problems"}{" "}
-          Codeforces hasn&apos;t rated yet.
-        </p>
-      ) : null}
+      {unrated > 0 ? <UnratedNote count={unrated} done="tried" /> : null}
     </div>
   );
 }

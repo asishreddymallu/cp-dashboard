@@ -1,6 +1,7 @@
 import { RatingChip } from "@/components/ui/rating-chip";
 import type { SolvedByRating } from "@/lib/analytics/solved-by-rating";
 import { SolvedByRatingChart } from "./solved-by-rating-chart";
+import { UnratedNote } from "./unrated-note";
 
 interface SolvedByRatingFigureProps {
   solved: SolvedByRating;
@@ -29,12 +30,7 @@ export function SolvedByRatingFigure({ solved }: SolvedByRatingFigureProps) {
         ) : null}
       </figcaption>
       <SolvedByRatingChart bars={bars} />
-      {unrated > 0 ? (
-        <p className="text-meta text-text-muted">
-          Not shown: <span className="font-mono">{unrated}</span> solved {problems(unrated)} Codeforces
-          hasn&apos;t rated yet.
-        </p>
-      ) : null}
+      {unrated > 0 ? <UnratedNote count={unrated} done="solved" /> : null}
       <table className="sr-only">
         <caption>Problems solved at each rating</caption>
         <thead>
