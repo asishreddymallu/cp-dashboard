@@ -1,9 +1,38 @@
 import { describe, expect, test } from "vitest";
-import { buildSolvedByRating, type SolvedByRatingRow } from "./solved-by-rating";
+import { barLabels, buildSolvedByRating, type SolvedByRatingRow } from "./solved-by-rating";
 
 function row(rating: number | null, solved: number, attempted = solved): SolvedByRatingRow {
   return { rating, attempted, solved };
 }
+
+describe("barLabels", () => {
+  /** A bar for every 100 from `from` to `to`. */
+  const bars = (from: number, to: number) =>
+    buildSolvedByRating(
+      Array.from({ length: (to - from) / 100 + 1 }, (_, index) => row(from + index * 100, 1)),
+    ).bars;
+
+  test("labels every bar when they all fit", () => {
+    expect(barLabels(bars(800, 1800), 12)).toEqual([
+      800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800,
+    ]);
+  });
+
+  test("labels every 200, 400, 800 or 1600 instead, the closest spacing that fits", () => {
+    expect(barLabels(bars(800, 1800), 5)).toEqual([800, 1200, 1600]);
+    expect(barLabels(bars(800, 3500), 12)).toEqual([800, 1200, 1600, 2000, 2400, 2800, 3200]);
+    expect(barLabels(bars(800, 3500), 5)).toEqual([800, 1600, 2400, 3200]);
+  });
+
+  test("labels a lone bar", () => {
+    expect(barLabels(bars(900, 900), 5)).toEqual([900]);
+  });
+
+  test("labels nothing when nothing fits", () => {
+    expect(barLabels([], 5)).toEqual([]);
+    expect(barLabels(bars(800, 1800), 0)).toEqual([]);
+  });
+});
 
 describe("buildSolvedByRating", () => {
   test("has a bar for every 100 from the lowest to the highest rating solved, in its rank's colour", () => {

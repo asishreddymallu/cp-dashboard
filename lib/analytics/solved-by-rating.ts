@@ -28,6 +28,20 @@ export interface SolvedByRating {
 }
 
 const RATING_STEP = 100;
+/** Spacings for the x axis's labels, closest first. */
+const LABEL_STEPS = [100, 200, 400, 800, 1600] as const;
+
+/**
+ * The bar ratings to label on the x axis: every 100, 200, 400, 800 or 1600,
+ * whichever is the closest spacing that keeps to `maxLabels`.
+ */
+export function barLabels(bars: readonly SolvedBar[], maxLabels: number): number[] {
+  for (const step of LABEL_STEPS) {
+    const labels = bars.filter(({ rating }) => rating % step === 0).map(({ rating }) => rating);
+    if (labels.length > 0 && labels.length <= maxLabels) return labels;
+  }
+  return [];
+}
 
 /** The histogram of distinct problems solved per problem rating. */
 export function buildSolvedByRating(rows: readonly SolvedByRatingRow[]): SolvedByRating {

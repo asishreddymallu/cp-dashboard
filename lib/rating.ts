@@ -70,6 +70,11 @@ export const RATING_BANDS: readonly RatingBandRange[] = [
   max: starts[index + 1]?.[1] ?? Number.POSITIVE_INFINITY,
 }));
 
+/** A band's colour as a CSS value, for chart marks that take a colour rather than a class. */
+export function rankColor(band: RatingBand): string {
+  return `var(--color-rank-${band})`;
+}
+
 /** "+38", "−86" with a true minus sign, or "±0". */
 export function formatRatingChange(change: number): string {
   if (change > 0) return `+${change}`;

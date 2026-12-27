@@ -1,5 +1,20 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { formatRatingChange, RATING_BANDS, rankForRating, type RatingBand } from "./rating";
+import { formatRatingChange, RATING_BANDS, rankColor, rankForRating, type RatingBand } from "./rating";
+
+describe("rankColor", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+  test.each(RATING_BANDS.map(({ band }) => band))(
+    "paints %s with its rank colour token, which globals.css defines",
+    (band) => {
+      const token = rankColor(band).match(/^var\((--[\w-]+)\)$/)?.[1];
+
+      expect(token).toBe(`--color-rank-${band}`);
+      expect(css).toMatch(new RegExp(`^\\s*${token}:\\s*#[0-9a-f]{6};`, "m"));
+    },
+  );
+});
 
 describe("formatRatingChange", () => {
   test.each([

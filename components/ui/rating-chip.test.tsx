@@ -28,6 +28,13 @@ describe("RatingChip", () => {
     expect(classes.some((name) => name.startsWith("bg-"))).toBe(false);
   });
 
+  test("adds the caller's classes after its own, such as a font for a number in prose", () => {
+    expect(rootClasses(renderHtml(<RatingChip rating={1432} variant="plain" className="font-mono" />))).toEqual([
+      "text-rank-specialist",
+      "font-mono",
+    ]);
+  });
+
   test("plain: only the number in its rank colour, sized by its surroundings", () => {
     const html = renderHtml(<RatingChip rating={1432} variant="plain" />);
 
