@@ -281,6 +281,18 @@ describe("submissions", () => {
     expect(store.submissions.get(NEWEST.id)?.verdict).toBe("OK");
   });
 
+  it("keeps a verdict the workspace saved when it reads the submission still being judged", async () => {
+    const store = memorySyncStore();
+    const clock = fakeClock();
+    await run(store, codeforcesApi(), clock);
+
+    // This run read the submission before Codeforces finished, after the watch saved the verdict.
+    clock.advance(10 * MINUTE);
+    await run(store, codeforcesApi({ submissions: [{ ...NEWEST, verdict: undefined }, ...history.slice(1)] }), clock);
+
+    expect(store.submissions.get(NEWEST.id)?.verdict).toBe("OK");
+  });
+
   it("adds a gym problem from its submission and leaves stored problems alone", async () => {
     const store = syncedStore("403486266");
     const stored = toProblemRow(NEWEST.problem, 8979);

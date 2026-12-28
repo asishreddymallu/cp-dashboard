@@ -1,10 +1,16 @@
-import type { ContestRow, ProblemRow, RatingChangeRow, SubmissionRow } from "@/lib/codeforces/rows";
-import type { SyncResource, SyncState, SyncStore } from "@/lib/codeforces/store";
+import {
+  PENDING_VERDICT,
+  type ContestRow,
+  type ProblemRow,
+  type RatingChangeRow,
+  type SubmissionRow,
+} from "@/lib/codeforces/rows";
+import type { SyncResource, SyncState, SyncStore, WatchStore } from "@/lib/codeforces/store";
 
-type Method = keyof SyncStore;
+type Method = keyof (SyncStore & WatchStore);
 
-/** An in-memory SyncStore for the sync's tests: its fields are the database. */
-export interface MemorySyncStore extends SyncStore {
+/** An in-memory store for the sync's and the verdict watch's tests: its fields are the database. */
+export interface MemorySyncStore extends SyncStore, WatchStore {
   /** The cp_accounts handle; null when the account row is missing. */
   handle: string | null;
   leaseUntil: string | null;
@@ -72,12 +78,21 @@ export function memorySyncStore(handle: string | null = "Asish_Uchiha"): MemoryS
         if (!store.problems.has(row.problem_id)) store.problems.set(row.problem_id, row);
       }
     },
+    async readHandle() {
+      enter("readHandle");
+      return store.handle;
+    },
     async upsertSubmissions(rows) {
       enter("upsertSubmissions");
       // The foreign key to cp_problems, as Postgres would enforce it.
       const orphan = rows.find((row) => !store.problems.has(row.problem_id));
       if (orphan) throw new Error(`submission ${orphan.submission_id} has no problem ${orphan.problem_id}`);
-      for (const row of rows) store.submissions.set(row.submission_id, row);
+      const latest = new Map(rows.map((row) => [row.submission_id, row]));
+      for (const row of latest.values()) {
+        // As the Supabase store does: a submission still being judged is only ever added.
+        if (row.verdict === PENDING_VERDICT && store.submissions.has(row.submission_id)) continue;
+        store.submissions.set(row.submission_id, row);
+      }
     },
     async upsertRatingChanges(rows) {
       enter("upsertRatingChanges");

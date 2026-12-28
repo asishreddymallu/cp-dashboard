@@ -112,6 +112,29 @@ describe("claimLease", () => {
   });
 });
 
+describe("readHandle", () => {
+  test("reads the Codeforces handle", async () => {
+    const { store, fake } = storeWith(on("GET", "cp_accounts", () => jsonResponse([{ handle: "Asish_Uchiha" }])));
+
+    await expect(store.readHandle()).resolves.toBe("Asish_Uchiha");
+    expect(sent(fake, 0).params.get("platform")).toBe("eq.cf");
+  });
+
+  test("is null when there's no Codeforces account", async () => {
+    const { store } = storeWith(on("GET", "cp_accounts", () => jsonResponse([])));
+
+    await expect(store.readHandle()).resolves.toBeNull();
+  });
+
+  test("says what failed", async () => {
+    const { store } = storeWith(on("GET", "cp_accounts", refused("permission denied for table cp_accounts")));
+
+    await expect(store.readHandle()).rejects.toThrow(
+      "Supabase couldn't read the Codeforces account: permission denied for table cp_accounts",
+    );
+  });
+});
+
 test("releaseLease clears the lease only if it is still this run's", async () => {
   const { store, fake } = storeWith(on("PATCH", "cp_accounts", noContent));
 
@@ -285,6 +308,20 @@ describe("upserts", () => {
 
     expect(sent(fake, 0).body).toEqual([submission(2), submission(1)]);
     expect(sent(fake, 0).params.get("on_conflict")).toBe("platform,submission_id");
+  });
+
+  test("only ever add a submission still being judged, so it can't write over a saved verdict", async () => {
+    // The workspace's watch may have saved the final verdict a moment after
+    // a sync read the submission still testing; the next sync rereads it.
+    const { store, fake } = storeWith(on("POST", "cp_submissions", created));
+
+    await store.upsertSubmissions([submission(3, "TESTING"), submission(1)]);
+
+    expect(fake.calls).toHaveLength(2);
+    expect(sent(fake, 0).body).toEqual([submission(1)]);
+    expect(sent(fake, 0).prefer).toContain("resolution=merge-duplicates");
+    expect(sent(fake, 1).body).toEqual([submission(3, "TESTING")]);
+    expect(sent(fake, 1).prefer).toContain("resolution=ignore-duplicates");
   });
 
   test("send nothing when there are no rows", async () => {

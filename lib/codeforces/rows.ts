@@ -77,8 +77,23 @@ export function problemUrl({ contestId, problemsetName, index }: ProblemRef): st
     const set = encodeURIComponent(problemsetName ?? "problemset");
     return `${CF_SITE}/problemsets/${set}/problem/99999/${problem}`;
   }
+  return `${contestSite(contestId)}/problem/${problem}`;
+}
+
+/** Codeforces' submit page for a contest's problem, with the problem picked. */
+export function submitUrl(contestId: number, index: string): string {
+  return `${contestSite(contestId)}/submit/${encodeURIComponent(index)}`;
+}
+
+/** A submission's page, in the contest it was made to. */
+export function submissionPageUrl(contestId: number, submissionId: number): string {
+  return `${contestSite(contestId)}/submission/${submissionId}`;
+}
+
+/** A contest's address: a gym contest lives under /gym, the rest under /contest. */
+function contestSite(contestId: number): string {
   const section = contestId >= FIRST_GYM_CONTEST_ID ? "gym" : "contest";
-  return `${CF_SITE}/${section}/${contestId}/problem/${problem}`;
+  return `${CF_SITE}/${section}/${contestId}`;
 }
 
 export function toProblemRow(problem: CfProblem, solvedCount: number | null = null): ProblemRow {
