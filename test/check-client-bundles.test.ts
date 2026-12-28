@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findLeaks, listServedFiles } from "../scripts/check-client-bundles.mjs";
+import { SECRET_NAMES, findLeaks, listServedFiles } from "../scripts/check-client-bundles.mjs";
 
 // A stand-in secret: long enough to be searched for, not shaped like a real key.
 const CRON_SECRET = "test-only-cron-secret-0123456789abcdef";
@@ -24,7 +24,22 @@ function output(file: string, text: string): void {
   writeFileSync(full, text);
 }
 
+describe("SECRET_NAMES", () => {
+  it("covers every secret the server holds, the workspace's included", () => {
+    expect(SECRET_NAMES).toEqual(["SUPABASE_SECRET_KEY", "CRON_SECRET", "STATEMENT_CAPTURE_TOKEN", "VERCEL_OIDC_TOKEN"]);
+  });
+});
+
 describe("findLeaks", () => {
+  it("finds the capture token's value too", () => {
+    const token = "test-only-capture-token-0123456789abcdef";
+    output("static/chunks/workspace.js", `fetch("/api/statements",{headers:{authorization:"Bearer ${token}"}})`);
+
+    expect(findLeaks(dir, { STATEMENT_CAPTURE_TOKEN: token })).toEqual([
+      "static/chunks/workspace.js contains the value of STATEMENT_CAPTURE_TOKEN",
+    ]);
+  });
+
   it("passes output that holds no secret", () => {
     output("static/chunks/app.js", 'const url="https://abc.supabase.co";');
     output("server/app/today.html", "<p>Last synced 4 min ago</p>");

@@ -119,8 +119,14 @@ describe("decideAccess for the scheduled sync", () => {
     }
   });
 
+  test("lets the statement capture and its userscript through: one checks its token, the other holds no secrets", () => {
+    for (const pathname of ["/api/statements", "/capture.user.js"]) {
+      expect(decideAccess({ pathname, userId: null, ownerUserId: OWNER })).toEqual({ action: "allow", signOut: false });
+    }
+  });
+
   test("keeps every other API path behind the session", () => {
-    for (const pathname of ["/api/sync/other", "/api/sync/codeforces/extra", "/api/sync", "/api/sync/codeforces/"]) {
+    for (const pathname of ["/api/sync/other", "/api/sync/codeforces/extra", "/api/sync", "/api/sync/codeforces/", "/api/statements/x"]) {
       const decision = decideAccess({ pathname, userId: null, ownerUserId: OWNER });
 
       expect(decision).toEqual({ action: "deny", status: 401, signOut: false });

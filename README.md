@@ -145,6 +145,61 @@ The route's status codes:
 
 Vercel's function logs have the details on lines starting `[sync]`. A second job, `cron-history-cleanup`, deletes `cron.job_run_details` rows older than 7 days once a day.
 
+## Workspace
+
+`/problems/1985F` is where you solve problem 1985F: the statement on the left, the editor on the right and the tests panel under it. You get there from Problems, by id or link, or from your drafts.
+
+- **Statements** come from your own browser, because Codeforces sends this server a Cloudflare challenge (see "Health checks"). A userscript posts each Codeforces problem page you open to `POST /api/statements`.
+- **Runs.** Run samples (Ctrl Enter) and Run custom input (Ctrl Shift Enter) run your code in a Vercel Sandbox microVM in `bom1`, about 5 s from click to verdicts. C++ compiles with `g++ -std=c++20 -O2 -DONLINE_JUDGE -Wno-unused-result`: as on Codeforces, plus a flag that hides the warning Ubuntu's glibc gives every unchecked `scanf`. Python runs with `python3`. The page sends each run to `POST /api/run`, which needs your session and takes JSON from the dashboard's own pages only. It isn't a Server Action, because Next runs a page's actions one at a time and a minute-long run would hold up your draft saves.
+- **Drafts** save per problem and language 1 s after you stop typing, on Ctrl S and when you leave the page. The browser keeps a copy until the server has it, and both are stamped with the browser's clock, so the newer one opens next time. "Save as my template" sets the code new problems start from.
+
+### Env vars
+
+Two more server-only variables. Drafts, templates and statements are written with `SUPABASE_SECRET_KEY`, as the sync is.
+
+| Name | Value |
+| --- | --- |
+| `RUNNER_SNAPSHOT_ID` | The id `scripts/sandbox-snapshot.mjs` prints, `snap_…` |
+| `STATEMENT_CAPTURE_TOKEN` | The output of `openssl rand -hex 32`, at least 32 characters. Mark it Sensitive in Vercel. |
+
+### The runner snapshot
+
+Each run starts a 1-vCPU sandbox from a snapshot, writes your code and the tests, runs one command that compiles once and runs every test, then deletes the sandbox after replying. Sandboxes are made non-persistent, so a run leaves no snapshot or stopped sandbox behind. To build the snapshot:
+
+1. Get an OIDC token for the scripts: `vercel link`, then `vercel env pull .env.vercel`.
+2. Run `node --env-file=.env.vercel scripts/sandbox-snapshot.mjs`. It installs g++ and Python 3 on Ubuntu, precompiles `<bits/stdc++.h>` for the flags the runner uses, and keeps the snapshot with no expiry.
+3. Put the id it prints in `RUNNER_SNAPSHOT_ID`, in Vercel and in `.env.local`. `scripts/sandbox-timing.mjs` times five runs from it.
+
+Deployed, functions reach Sandbox with Vercel's own OIDC token. `npm run dev` needs `VERCEL_OIDC_TOKEN` in `.env.local`; `vercel link` writes it there, and it lasts 12 hours.
+
+Per run: 30 s to compile; each test gets twice the problem's time limit (5 s when unknown), at most 10 s; all tests 20 s together, at most 10 of them; a 256 MB stack, as on Codeforces; 64 KB of output kept per test and 4 MB written at most. Code is at most 64 KB and each input or expected output 256 KB; the page says which is over before sending. The Hobby allowance is 5 CPU-hours, 5,000 sandboxes and 15 GB of snapshots a month. When it runs out, runs say so and stop until next month.
+
+### Statement capture
+
+1. Install Violentmonkey in the browser you open Codeforces in.
+2. Open `https://<your-app>/capture.user.js` and install it.
+3. On a Codeforces problem page, open the Violentmonkey menu → **Set the CP Dashboard capture token**, and paste `STATEMENT_CAPTURE_TOKEN`.
+4. Open any problem. A badge says "Saved to CP Dashboard", and the workspace shows the statement when you come back to it.
+
+The script reads the page as Codeforces sent it, so the maths is still TeX, and takes the samples from the page on screen. The server checks the token in constant time before reading anything, then reads at most 600 KB. It keeps only Codeforces problem pages, cuts each section down to an HTML allowlist with its addresses resolved against the problem's page, and saves it. The workspace cleans the HTML again before showing it.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Saved |
+| `400` | Not a capture it can read, or not a Codeforces problem page |
+| `401` | The token is missing or wrong |
+| `413` | Over 600 KB sent, or over the 512 KB of sections and samples the table keeps |
+| `500` | The save failed |
+| `503` | `STATEMENT_CAPTURE_TOKEN` isn't set |
+
+**Previews and localhost.** The menu's **Send to another dashboard address** takes any link on that site; empty goes back to the deployed one. Previews sit behind Vercel's login, which can stop the script's request; the badge then says "Vercel's login stopped this". In that case:
+
+1. Create a secret in Vercel → Project → Settings → Deployment Protection → Protection Bypass for Automation.
+2. Paste it into **Set a Vercel bypass secret (previews only)**. The script sends it only to an address you set, never to the deployed dashboard.
+3. Delete the secret in Vercel after the check: it opens every preview of the project.
+
+Function logs: `[run]` for runs, `[statements]` for captures, `[drafts]` and `[workspace]` for saves and reads.
+
 ## Health checks
 
 Owner-only `GET` endpoints. Open them in the browser while signed in. Each returns JSON with `ok`, `verdict`, `message`, `httpStatus`, `details`, `region`, `durationMs` and `checkedAt`. The status is `200` when the check passes and `503` when it doesn't.

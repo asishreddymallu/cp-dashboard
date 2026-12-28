@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
+  readCaptureToken,
   readCronSecret,
   readJudge0Env,
   readLeetCodeEnv,
   readOwnerUserId,
+  readRunnerEnv,
   readSupabaseEnv,
   readSyncEnv,
 } from "./env";
@@ -88,6 +90,31 @@ describe("readJudge0Env", () => {
   test("returns null when the url is missing or invalid", () => {
     expect(readJudge0Env({})).toBeNull();
     expect(readJudge0Env({ JUDGE0_URL: "not a url" })).toBeNull();
+  });
+});
+
+describe("readCaptureToken", () => {
+  const TOKEN = "a-capture-token-long-enough-to-guess-at-never";
+
+  test("returns the userscript's token, trimmed", () => {
+    expect(readCaptureToken({ STATEMENT_CAPTURE_TOKEN: ` ${TOKEN} ` })).toBe(TOKEN);
+  });
+
+  test("returns null when it's missing or too short to be safe", () => {
+    expect(readCaptureToken({})).toBeNull();
+    expect(readCaptureToken({ STATEMENT_CAPTURE_TOKEN: "short" })).toBeNull();
+  });
+});
+
+describe("readRunnerEnv", () => {
+  test("returns the sample runner's snapshot id, trimmed", () => {
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: " snap_Example123 " })).toEqual({ snapshotId: "snap_Example123" });
+  });
+
+  test("returns null when the id is missing or isn't a snapshot id", () => {
+    expect(readRunnerEnv({})).toBeNull();
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: "" })).toBeNull();
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: "sbx_5e6d40b6" })).toBeNull();
   });
 });
 

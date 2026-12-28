@@ -23,6 +23,14 @@ describe("VerdictChip", () => {
     expect(rootClasses(html)).toEqual(expect.arrayContaining(["text-bad", "border-bad-border"]));
   });
 
+  test("a neutral verdict is its words alone, in a quiet outline", () => {
+    const html = renderHtml(<VerdictChip verdict="neutral" label="Sample 3 not run" />);
+
+    expect(textOf(html)).toBe("Sample 3 not run");
+    expect(html).not.toContain("<svg");
+    expect(rootClasses(html)).toEqual(expect.arrayContaining(["text-text-soft", "border-border-strong"]));
+  });
+
   test("hides the icon from screen readers, since the words carry the meaning", () => {
     const html = renderHtml(<VerdictChip verdict="bad" label="Wrong answer" />);
 

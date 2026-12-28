@@ -1,4 +1,4 @@
-import { DAY_MS, HOUR_MS, IST_OFFSET_MS, istDay, MINUTE_MS, MONTHS } from "@/lib/date";
+import { DAY_MS, formatIstDateTime, HOUR_MS, istDay, MINUTE_MS } from "@/lib/date";
 
 function dayBefore(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
@@ -45,17 +45,8 @@ export function formatSyncedAgo(lastSyncedAt: string | null, now: number): strin
   return `Last synced ${days === 1 ? "1 day" : `${days} days`} ago`;
 }
 
-/**
- * "25 Dec 2026, 15:56 IST": the last sync's full time, for the line's tooltip.
- * Built by hand rather than with Intl, whose spacing and punctuation differ
- * between Node and browsers, so the server's HTML and the hydrated page agree.
- */
+/** "25 Dec 2026, 15:56 IST": the last sync's full time, for the line's tooltip. */
 export function formatSyncedAt(lastSyncedAt: string | null): string | null {
   const at = parseSyncedAt(lastSyncedAt);
-  if (at === null) return null;
-
-  const ist = new Date(at + IST_OFFSET_MS);
-  const hours = String(ist.getUTCHours()).padStart(2, "0");
-  const minutes = String(ist.getUTCMinutes()).padStart(2, "0");
-  return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${hours}:${minutes} IST`;
+  return at === null ? null : `${formatIstDateTime(at)} IST`;
 }

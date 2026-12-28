@@ -1,5 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { MAX_REASON_LENGTH, supabaseReason } from "./reason";
+import { MAX_REASON_LENGTH, supabaseReason, writeFailure } from "./reason";
+
+describe("writeFailure", () => {
+  test("is null when the write went through", () => {
+    expect(writeFailure({ error: null, status: 201 })).toBeNull();
+  });
+
+  test("keeps PostgREST's reason", () => {
+    expect(writeFailure({ error: { message: "permission denied for table cp_drafts" }, status: 403 })).toBe(
+      "permission denied for table cp_drafts",
+    );
+  });
+
+  test("still fails a write whose error came with no message", () => {
+    expect(writeFailure({ error: { message: "" }, status: 503 })).toBe("HTTP 503 with no reason given");
+    expect(writeFailure({ error: {}, status: 500 })).toBe("HTTP 500 with no reason given");
+  });
+});
 
 describe("supabaseReason", () => {
   test("keeps PostgREST's own message", () => {

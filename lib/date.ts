@@ -42,6 +42,14 @@ export function formatMonthYear(at: number): string {
   return `${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`;
 }
 
+/** "25 Dec 2026, 15:56": the date and time in India at `at` (epoch ms). */
+export function formatIstDateTime(at: number): string {
+  const ist = new Date(at + IST_OFFSET_MS);
+  const hours = String(ist.getUTCHours()).padStart(2, "0");
+  const minutes = String(ist.getUTCMinutes()).padStart(2, "0");
+  return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${hours}:${minutes}`;
+}
+
 const DAY_PARTS = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   day: "numeric",
