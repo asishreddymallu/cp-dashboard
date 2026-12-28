@@ -103,6 +103,13 @@ describe("SamplesContent", () => {
     expect(html).toContain("motion-safe:animate-check-reveal");
   });
 
+  test("gives one sample only its own verdict, with no 'All 1 samples' line", () => {
+    const html = samplesTab(ran([{ verdict: "passed", run: RUN }], ["3\n"]), 0, SAMPLES.slice(0, 1));
+
+    expect(textOf(html)).toContain("Sample 1 passed");
+    expect(textOf(html)).not.toContain("samples passed");
+  });
+
   test("shows each sample's verdict as a button that picks whose details show", () => {
     const html = samplesTab(
       ran([{ verdict: "passed", run: RUN }, { verdict: "wrong_answer", run: { ...RUN, stdout: "4\n" } }]),

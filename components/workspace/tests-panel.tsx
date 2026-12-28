@@ -7,7 +7,7 @@ import { COMPILE_LIMIT_MS, KEPT_OUTPUT_BYTES, MAX_TESTS, WRITE_LIMIT_BYTES } fro
 import type { TestResult } from "@/lib/run/run-code";
 import type { Sample } from "@/lib/statements/capture";
 import { crashReason, runVerdict } from "@/lib/workspace/format";
-import type { RunView } from "@/lib/workspace/run-view";
+import { samplesOutcome, type RunView } from "@/lib/workspace/run-view";
 
 export type TestsTab = "samples" | "custom" | "submissions";
 export type TabDirection = "left" | "right";
@@ -357,19 +357,19 @@ function TestResults({ results, expected, subject, selected, onSelect }: TestRes
 
 /** How the samples went, all together: the moment to celebrate when every one passed. */
 function Summary({ results }: { results: readonly TestResult[] }) {
-  const passed = results.filter((result) => result.verdict === "passed").length;
-  if (passed === results.length) {
+  const outcome = samplesOutcome(results);
+  if (results.every((result) => result.verdict === "passed")) {
     return (
       <p className="flex items-center gap-1.5 font-semibold text-ok motion-safe:animate-chip-in">
         <CheckIcon reveal className="shrink-0" />
-        All {results.length} samples passed
+        {outcome}
       </p>
     );
   }
   return (
     <p className="flex items-center gap-1.5 text-bad">
       <CrossIcon className="shrink-0" />
-      {passed} of {results.length} samples passed
+      {outcome}
     </p>
   );
 }

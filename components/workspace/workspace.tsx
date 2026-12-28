@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -13,13 +13,16 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { FADE, GONE, SHOWN } from "@/components/ui/crossfade";
 import { BackIcon } from "@/components/ui/icons";
+import { submitPageUrl } from "@/lib/codeforces/problem-id";
 import { isLanguageId, LANGUAGE_IDS, LANGUAGES, type LanguageId } from "@/lib/run/languages";
 import type { RunCodeResult } from "@/lib/run/run-code";
 import type { Sample } from "@/lib/statements/capture";
 import { pickLanguage, type ServerDraft } from "@/lib/workspace/autosave";
 import { readVimMode, writeVimMode } from "@/lib/workspace/browser-store";
 import type { SaveResult } from "@/lib/workspace/drafts";
+import { copyToClipboard, handOffToUserscript } from "@/lib/workspace/handoff";
 import { requestRun } from "@/lib/workspace/run-request";
 import {
   announce,
@@ -33,7 +36,8 @@ import {
   type RunView,
   type TestInput,
 } from "@/lib/workspace/run-view";
-import { shortcutFor, type Shortcut } from "@/lib/workspace/shortcuts";
+import { readShortcut, type Shortcut } from "@/lib/workspace/shortcuts";
+import { submitRefusal } from "@/lib/workspace/verdict-watch";
 import type { EditorControls } from "./editor-pane";
 import {
   CustomContent,
@@ -44,6 +48,8 @@ import {
   type TestRunState,
   type TestsTab,
 } from "./tests-panel";
+import { useVerdictWatch } from "./use-verdict-watch";
+import { VerdictBar } from "./verdict-bar";
 import { EditorSkeleton } from "./workspace-states";
 
 /** CodeMirror, its languages and Vim load on their own, behind a skeleton (decision 11). */
@@ -84,10 +90,8 @@ function whenStale(result: SaveResult): (error: unknown) => SaveResult | null {
   return (error) => (unstable_isUnrecognizedActionError(error) ? result : null);
 }
 
-/** Old and new labels overlap rather than swap (craft rules), as on Sync now. */
-const FADE = "motion-safe:transition-[opacity,filter]";
-const SHOWN = "opacity-100 duration-180 ease-out";
-const GONE = "opacity-0 blur-[2px] duration-150 ease-in";
+/** A double-click, or a second press of Submit this soon after the first, does nothing. */
+const SUBMIT_GAP_MS = 1_000;
 
 const TAB_SHORTCUTS: Readonly<Partial<Record<Shortcut, TestsTab>>> = {
   "tab-samples": "samples",
@@ -169,6 +173,18 @@ export function Workspace({
   const testsPanel = useRef<HTMLDivElement>(null);
   /** Set when a tab switch takes away the control that had focus, so focus moves to the new tab. */
   const refocusTab = useRef(false);
+  /** When Submit last went: a double-click or a second press right after it does nothing. */
+  const lastSubmitAt = useRef(Number.NEGATIVE_INFINITY);
+  /** Set when the browser blocked the submit tab, so the bar's link to it takes focus and Enter opens it. */
+  const focusSubmitLink = useRef(false);
+  const submitLink = useCallback((link: HTMLAnchorElement | null) => {
+    if (link === null || !focusSubmitLink.current) return;
+    focusSubmitLink.current = false;
+    link.focus();
+  }, []);
+  const router = useRouter();
+  // A verdict is saved by the time it shows: re-reading the page lists it under Submissions.
+  const verdicts = useVerdictWatch(problemId, () => router.refresh());
 
   const registerEditor = useCallback((id: LanguageId, controls: EditorControls | null) => {
     editors.current = { ...editors.current, [id]: controls ?? undefined };
@@ -236,12 +252,48 @@ export function Workspace({
     }
   }
 
+  /**
+   * Submit (milestone 6): copies the code, offers it to the userscript to
+   * fill Codeforces' form, and opens the submit page, all within the press,
+   * as the clipboard and a new tab need; then saves the draft and watches for
+   * the verdict. Codeforces gets the final click, never this page.
+   */
+  function submit() {
+    const editor = editors.current[language];
+    if (!editor) return;
+    const pressedAt = Date.now();
+    if (pressedAt - lastSubmitAt.current < SUBMIT_GAP_MS) return;
+    lastSubmitAt.current = pressedAt;
+    const code = editor.code();
+    const refusal = submitRefusal(code);
+    if (refusal !== null) {
+      verdicts.refuse(refusal);
+      return;
+    }
+    const copying = copyToClipboard(code);
+    const filled = handOffToUserscript({ problemId, language, code });
+    const tab = window.open(submitPageUrl(problemId), "_blank");
+    // The Codeforces tab gets no hold on this one (what noopener would do, but this way a blocked tab shows).
+    if (tab) tab.opener = null;
+    // Firefox lets a page open a tab on a click, not on a key: after Ctrl+Shift+S the bar's link takes focus.
+    else focusSubmitLink.current = true;
+    const startedAt = verdicts.start(filled ? "filled" : "copied", tab !== null);
+    void editor.flush();
+    void copying.then((copied) => {
+      if (!copied && !filled) verdicts.noteHandoff("not_copied", startedAt);
+    });
+  }
+
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = shortcutFor(event);
-    if (shortcut === null) return;
+    const read = readShortcut(event);
+    if (read === null) return;
     event.preventDefault();
+    // A key held down runs its shortcut once: the repeats are swallowed, not passed on to the browser.
+    if (read.repeat) return;
+    const { shortcut } = read;
     if (shortcut === "run-samples") void run("samples");
     else if (shortcut === "run-custom") void run("custom");
+    else if (shortcut === "submit") submit();
     else if (shortcut === "save") void editors.current[language]?.flush();
     else {
       const tab = TAB_SHORTCUTS[shortcut];
@@ -268,7 +320,8 @@ export function Workspace({
           <BackIcon />
         </Link>
         <div className="min-w-0 flex-[1_1_260px]">{heading}</div>
-        <div className="flex flex-wrap items-center gap-3">
+        {/* At phone width the gaps and padding are a little tighter, so the select and both buttons share a row. */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <label className="flex items-center gap-2 text-meta text-text-muted">
             {/* At phone width the select names itself, so it fits on Run samples' row. */}
             <span className="sr-only sm:not-sr-only">Language</span>
@@ -289,14 +342,14 @@ export function Workspace({
             onClick={() => void run("samples")}
             aria-disabled={running !== null || !ready.has(language)}
             aria-keyshortcuts="Control+Enter"
-            className="grid h-10 place-items-center rounded-button bg-accent px-4 font-semibold whitespace-nowrap text-accent-ink aria-disabled:cursor-wait"
+            className="grid h-10 place-items-center rounded-button border border-border-strong bg-surface px-3 font-medium whitespace-nowrap text-text hover:bg-surface-hover aria-disabled:cursor-wait sm:px-4"
           >
             <span
               aria-hidden={runningSamples || undefined}
               className={`col-start-1 row-start-1 ${FADE} ${runningSamples ? GONE : SHOWN}`}
             >
               Run samples{" "}
-              <span className="hidden font-mono text-xs font-normal opacity-75 sm:inline">Ctrl Enter</span>
+              <span className="hidden font-mono text-xs font-normal text-text-muted sm:inline">Ctrl Enter</span>
             </span>
             <span
               aria-hidden={!runningSamples || undefined}
@@ -304,6 +357,15 @@ export function Workspace({
             >
               Running…
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={submit}
+            aria-disabled={!ready.has(language)}
+            aria-keyshortcuts="Control+Shift+S"
+            className="h-10 rounded-button bg-accent px-3.5 font-semibold whitespace-nowrap text-accent-ink aria-disabled:cursor-wait sm:px-4.5"
+          >
+            Submit <span className="hidden font-mono text-xs font-normal opacity-75 sm:inline">Ctrl Shift S</span>
           </button>
         </div>
       </header>
@@ -336,6 +398,7 @@ export function Workspace({
                   onControls={registerEditor}
                   onRun={() => void run("samples")}
                   onRunCustom={() => void run("custom")}
+                  onSubmit={submit}
                 />
               </div>
             ))}
@@ -364,6 +427,7 @@ export function Workspace({
               {tabs.tab === "submissions" ? submissions : null}
             </TestsPanel>
           </div>
+          <VerdictBar watch={verdicts.watch} onCheckAgain={verdicts.checkAgain} linkRef={submitLink} />
         </section>
       </main>
     </div>

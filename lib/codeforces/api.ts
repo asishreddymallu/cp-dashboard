@@ -48,6 +48,8 @@ const submissionSchema = z.object({
   passedTestCount: z.number().int(),
   timeConsumedMillis: z.number().int(),
   memoryConsumedBytes: z.number().int(),
+  /** The tests it was judged on: PRETESTS during a live round, TESTS for the full set. */
+  testset: z.string().optional(),
 });
 
 const ratingChangeSchema = z.object({

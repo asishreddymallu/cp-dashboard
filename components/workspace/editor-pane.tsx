@@ -47,6 +47,7 @@ export interface EditorPaneProps {
   onControls: (language: LanguageId, controls: EditorControls | null) => void;
   onRun: () => void;
   onRunCustom: () => void;
+  onSubmit: () => void;
 }
 
 type TemplateNote = { tone: "ok" | "bad"; text: string } | null;
@@ -69,6 +70,7 @@ export function EditorPane({
   onControls,
   onRun,
   onRunCustom,
+  onSubmit,
 }: EditorPaneProps) {
   const hintId = useId();
   const storageKey = draftStorageKey(problemId, language);
@@ -176,11 +178,13 @@ export function EditorPane({
           onRun={onRun}
           onRunCustom={onRunCustom}
           onSave={() => void autosave.flush()}
+          onSubmit={onSubmit}
         />
       </div>
       <p id={hintId} className="sr-only">
         {/* With Vim keys, the first Escape only leaves insert mode. */}
-        Control Enter runs the samples. To leave the editor, press Escape{vimMode ? " twice" : ""}, then Tab.
+        Control Enter runs the samples, and Control Shift S submits. To leave the editor, press Escape
+        {vimMode ? " twice" : ""}, then Tab.
       </p>
     </div>
   );

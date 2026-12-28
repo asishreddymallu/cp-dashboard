@@ -79,7 +79,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
    - Submit button: copies code, opens the submit page with the problem selected, then tracks the verdict.
 3. **Verdict tracking**
    - Polls the Codeforces API after each submit and shows the verdict, time and memory in the workspace.
-   - On Accepted: commits the solution to GitHub and removes the problem from the upsolve queue.
+   - On Accepted: counts the problem as solved at once (milestone 6), then commits the solution to GitHub and removes the problem from the upsolve queue (milestone 6b).
 4. **Analytics (Codeforces)**
    - Rating history graph.
    - Tag by rating-band grid: solve rate and average wrong attempts per cell, weakest cells highlighted.
@@ -200,14 +200,15 @@ Visual options (dark palette, type pairing, layout of the Today page) get mocked
 
 ## Build order
 
-Eight milestones, each shippable to Vercel on its own. Each one starts with `/ecc:plan` in Claude Code and ends with `/code-review` before merging.
+Eight milestones, and a 6b split off milestone 6, each shippable to Vercel on its own. Each one starts with `/ecc:plan` in Claude Code and ends with `/code-review` before merging.
 
 1. **Foundations.** Next.js repo, Supabase project, GitHub login locked to your account, deploy an empty shell to Vercel.
 2. **Design pass.** Mock the Today page and the workspace, pick palette and type, write `DESIGN.md` and add the playbook rules to `CLAUDE.md`.
 3. **Codeforces sync.** Pull your submissions, rating history and the problemset into Supabase; scheduled refresh.
 4. **Analytics v1.** Rating graph, tag-by-rating grid, histogram, heatmap.
 5. **Problem workspace.** Statement, editor, sample runner, drafts. The way in: an "Open a problem" box and your drafts list on Problems.
-6. **Submit + verdict loop.** Handoff submit, verdict polling, GitHub commit on Accepted, upsolve queue.
+6. **Submit + verdict loop.** Handoff submit (code copied, submit page opened, the form filled in by the userscript), verdict polling, and an Accepted counted as solved at once.
+   - **6b. Solutions and upsolve**, split off milestone 6 so it kept to the submit loop: GitHub commit on Accepted, and the upsolve queue on Today.
 7. **Contests.** Calendar for all three platforms, register handoff, live contest mode.
 8. **Recommendations and the problem browser.** Weak-tag ranking, the three daily picks on Today, and the full problem browser (filter by rating, tag and solved status).
 
@@ -222,7 +223,7 @@ Four things could change the plan, so each gets a short test in milestone 1 befo
 | Codeforces problem statements can’t be fetched from Vercel (Cloudflare) | Fetch one problem page from a Vercel function | Statement opens in a side tab, or a statement cache filled from your own browser | Blocked: Cloudflare challenge, HTTP 403 (`cloudflare_challenge`, from bom1) |
 | LeetCode rejects submissions from Vercel’s servers | Submit one easy problem with your session cookie from a Vercel function | Handoff submit, same as Codeforces | Not run yet: session cookies not set (`not_configured`). The M1 probe only checks sign-in; it doesn’t submit |
 | Sample-run service limits too tight (Judge0 free tier) | Run 50 C++ compiles in a day | Self-host Judge0 on a free VM | Not run: ce.judge0.com returned HTTP 502 twice (`unexpected_response`), so not even one compile ran |
-| Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s | API reachable from bom1: `ok`, 5 submissions in 259 ms. Polling at 5 s not tested yet |
+| Codeforces API rate limit during live polling | Poll every 5 s for 10 minutes | Poll only after a submit, back off to 15 s | API reachable from bom1: `ok`, 5 submissions in 259 ms. Milestone 6 took the fallback: it polls only while a submission is pending, one call at a time (below) |
 
 Scheduled syncing (resolved in milestone 3): Vercel’s free cron runs only once a day, so all scheduled syncing lives in Supabase.
 - Supabase pg\_cron runs a job every 10 minutes.
@@ -232,3 +233,11 @@ Scheduled syncing (resolved in milestone 3): Vercel’s free cron runs only once
 Statements and sample runs (resolved in milestone 5):
 - **Statements** use the "cache filled from your own browser" fallback. A Violentmonkey userscript sends each Codeforces problem page you open to `POST /api/statements`, with a token of its own; "Open on Codeforces" stays as the link-out. Until a problem is captured, Custom input with an expected output stands in for its samples.
 - **Sample runs** moved from Judge0 to Vercel Sandbox. From a snapshot with g++ and Python 3 (and `<bits/stdc++.h>` precompiled), a click reaches its verdicts in about 5 s: about 1.4 s to start the sandbox, 1 s to write the files, 1.6 s to compile and 1 s to run every sample in one command (medians of five timed runs in `bom1`).
+
+Submit and verdicts (resolved in milestone 6):
+- **Submit** hands off. The workspace copies your code and opens Codeforces' submit page for the problem (`/contest/<id>/submit/<index>`) in a new tab. With the userscript, the form is filled in too: the problem, the language (C++ as GNU G++20 64-bit, Python as PyPy 3 64-bit) and the code. You click Submit on Codeforces, whose form has a Cloudflare check of its own.
+- **Verdicts** come from the official API. While a submission is pending, the page asks `POST /api/submissions/watch`, one check at a time; each reads your newest ten submissions from `user.status`.
+  - Each check says how long ago Submit was pressed. The server turns that into a start on its own clock, five seconds early, and the newest submission to the problem made since then is yours, so a slow, failed or empty first reply can't lose it or pick up an older one.
+  - Checks go every 3 s, every 10 s after two minutes and 6 s after a failure (each gives up after 25 s), carry on while you're on other pages of the app, and stop after ten minutes, with Check again.
+  - During a live round, a verdict on pretests reads "Pretests passed" and isn't called solved.
+- **Solved at once.** The watch saves a final verdict to `cp_submissions` as the sync saves it, problem first. The solved counts, the streak and the analytics are views over that table, so an Accepted shows everywhere without waiting for the sync. A submission still being judged is only ever inserted, never written over a saved verdict, so a sync that read it mid-judging can't undo the watch's save.

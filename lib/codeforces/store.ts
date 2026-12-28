@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseReason } from "@/lib/supabase/reason";
 import {
   CF_PLATFORM,
+  PENDING_VERDICT,
   type ContestRow,
   type ProblemRow,
   type RatingChangeRow,
@@ -48,6 +49,11 @@ export interface SyncStore {
   upsertProblems(rows: readonly ProblemRow[]): Promise<void>;
   /** Adds problems that aren't stored yet and leaves stored ones alone. */
   insertMissingProblems(rows: readonly ProblemRow[]): Promise<void>;
+  /**
+   * Adds submissions or overwrites them, except that one still being judged
+   * (TESTING) is only ever added: a stored row may hold the final verdict the
+   * workspace's watch saved since this copy was read.
+   */
   upsertSubmissions(rows: readonly SubmissionRow[]): Promise<void>;
   upsertRatingChanges(rows: readonly RatingChangeRow[]): Promise<void>;
   upsertContests(rows: readonly ContestRow[]): Promise<void>;
@@ -59,6 +65,14 @@ export interface SyncStore {
   deleteRatingChangesExcept(contestIds: readonly string[]): Promise<void>;
   /** Deletes the stored contests Codeforces no longer lists; given none, nothing. */
   deleteContestsExcept(contestIds: readonly string[]): Promise<void>;
+}
+
+/** What the workspace's verdict watch reads and writes: the handle, then a judged submission and its problem. */
+export interface WatchStore {
+  /** The Codeforces handle in cp_accounts, or null when there's no account. */
+  readHandle(): Promise<string | null>;
+  insertMissingProblems(rows: readonly ProblemRow[]): Promise<void>;
+  upsertSubmissions(rows: readonly SubmissionRow[]): Promise<void>;
 }
 
 /** A table and how errors name its rows. */
@@ -111,8 +125,11 @@ const syncStateRowsSchema = z.array(
   }),
 );
 
-/** The sync's database, through a client made with the secret key (service_role, past RLS). */
-export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
+/**
+ * The sync's database, and the verdict watch's, through a client made with
+ * the secret key (service_role, past RLS).
+ */
+export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore & WatchStore {
   async function upsertAll<T extends object>(
     target: UpsertTarget<T>,
     rows: readonly T[],
@@ -250,9 +267,18 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore {
       if (error) throw storeError("record the sync time", error, status);
     },
 
+    async readHandle() {
+      const [handle] = await readHandles();
+      return handle ?? null;
+    },
+
     upsertProblems: (rows) => upsertAll(PROBLEMS, rows),
     insertMissingProblems: (rows) => upsertAll(PROBLEMS, rows, true),
-    upsertSubmissions: (rows) => upsertAll(SUBMISSIONS, rows),
+    async upsertSubmissions(rows) {
+      const latest = lastBy(rows, SUBMISSIONS.key);
+      await upsertAll(SUBMISSIONS, latest.filter((row) => row.verdict !== PENDING_VERDICT));
+      await upsertAll(SUBMISSIONS, latest.filter((row) => row.verdict === PENDING_VERDICT), true);
+    },
     upsertRatingChanges: (rows) => upsertAll(RATING_CHANGES, rows),
     upsertContests: (rows) => upsertAll(CONTESTS, rows),
     deleteRatingChangesExcept: (contestIds) => deleteContestsMissing(RATING_CHANGES, contestIds),

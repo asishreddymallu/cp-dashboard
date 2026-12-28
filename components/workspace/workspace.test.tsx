@@ -13,6 +13,12 @@ vi.mock("next/dynamic", async () => {
   };
 });
 
+// A verdict refreshes the page; a static render has no router to do it with.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
 const actions: WorkspaceActions = {
   saveDraft: vi.fn(),
   saveTemplate: vi.fn(),
@@ -52,6 +58,27 @@ describe("Workspace", () => {
     const button = renderWorkspace().match(/<button[^>]*aria-keyshortcuts="Control\+Enter"[^>]*>/)?.[0] ?? "";
 
     expect(button).toContain('aria-disabled="true"');
+  });
+
+  test("makes Submit the accent button, with its shortcut, and Run samples the secondary one", () => {
+    const html = renderWorkspace();
+    const submit = html.match(/<button[^>]*aria-keyshortcuts="Control\+Shift\+S"[^>]*>/)?.[0] ?? "";
+    const run = html.match(/<button[^>]*aria-keyshortcuts="Control\+Enter"[^>]*>/)?.[0] ?? "";
+
+    expect(textOf(html)).toContain("Submit Ctrl Shift S");
+    expect(submit).toContain("bg-accent");
+    expect(run).not.toContain("bg-accent");
+    expect(run).toContain("border-border-strong");
+  });
+
+  test("keeps Submit unavailable until the editor has loaded", () => {
+    const button = renderWorkspace().match(/<button[^>]*aria-keyshortcuts="Control\+Shift\+S"[^>]*>/)?.[0] ?? "";
+
+    expect(button).toContain('aria-disabled="true"');
+  });
+
+  test("shows no verdict bar before the first Submit", () => {
+    expect(textOf(renderWorkspace())).not.toContain("Waiting for verdict");
   });
 
   test("opens in C++, or in the language of the newest draft", () => {

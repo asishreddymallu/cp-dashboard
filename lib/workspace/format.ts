@@ -79,13 +79,19 @@ const WHOLE: Readonly<Partial<Record<string, VerdictView>>> = {
   SKIPPED: { tone: "neutral", label: "Skipped" },
 };
 
-/** A Codeforces verdict as Codeforces words it, such as "Wrong answer on test 3". */
-export function submissionVerdict(verdict: string, passedTestCount: number | null): VerdictView {
+/**
+ * A Codeforces verdict as Codeforces words it, such as "Wrong answer on test
+ * 3". During a live round a verdict may be on pretests only: "Pretests
+ * passed", "Wrong answer on pretest 3".
+ */
+export function submissionVerdict(verdict: string, passedTestCount: number | null, pretests = false): VerdictView {
+  if (pretests && verdict === "OK") return { tone: "ok", label: "Pretests passed" };
   const whole = WHOLE[verdict];
   if (whole) return whole;
   const onTest = ON_TEST[verdict];
   if (!onTest) return { tone: "bad", label: sentenceCase(verdict) };
-  return { tone: "bad", label: passedTestCount === null ? onTest : `${onTest} on test ${passedTestCount + 1}` };
+  if (passedTestCount === null) return { tone: "bad", label: onTest };
+  return { tone: "bad", label: `${onTest} on ${pretests ? "pretest" : "test"} ${passedTestCount + 1}` };
 }
 
 /** SECURITY_VIOLATED as "Security violated". */

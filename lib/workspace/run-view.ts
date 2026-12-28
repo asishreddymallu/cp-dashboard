@@ -78,14 +78,22 @@ export function announce(target: RunTarget, view: RunView, count: number): strin
       return view.error;
     case "compile_error":
       return view.timedOut ? "Compilation took too long" : "Compilation error";
-    case "ran": {
+    case "ran":
       if (target === "custom") return runVerdict("Custom input", view.results[0]?.verdict ?? "not_run").label;
-      const passed = view.results.filter((result) => result.verdict === "passed").length;
-      return passed === view.results.length
-        ? `All ${passed} samples passed`
-        : `${passed} of ${view.results.length} samples passed`;
-    }
+      return samplesOutcome(view.results);
   }
+}
+
+/**
+ * How a run of the samples went, in one line: "All 3 samples passed" or "2 of
+ * 3 samples passed", and for a lone sample its own verdict, as its chip says.
+ */
+export function samplesOutcome(results: readonly TestResult[]): string {
+  const [only] = results;
+  if (only === undefined) return "The run came back without results";
+  if (results.length === 1) return runVerdict(testName("samples", 0), only.verdict).label;
+  const passed = results.filter((result) => result.verdict === "passed").length;
+  return passed === results.length ? `All ${passed} samples passed` : `${passed} of ${results.length} samples passed`;
 }
 
 /**

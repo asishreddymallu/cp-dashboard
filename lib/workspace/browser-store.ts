@@ -39,6 +39,30 @@ export function writeVimMode(store: KeyValueStore, on: boolean): void {
   safely(() => store.setItem(VIM_MODE_KEY, on ? "on" : "off"), undefined);
 }
 
+/** The verdict watch the tab had running for a problem (verdict-watch.ts checks it), or null. */
+export function readStoredWatch(store: KeyValueStore, problemId: string): unknown {
+  const text = safely(() => store.getItem(watchKey(problemId)), null, "watch");
+  if (text === null) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps a running watch for the tab, so a reload picks it up. */
+export function writeStoredWatch(store: KeyValueStore, problemId: string, watch: unknown): void {
+  safely(() => store.setItem(watchKey(problemId), JSON.stringify(watch)), undefined, "watch");
+}
+
+export function clearStoredWatch(store: KeyValueStore, problemId: string): void {
+  safely(() => store.removeItem(watchKey(problemId)), undefined, "watch");
+}
+
+function watchKey(problemId: string): string {
+  return `cp-watch:${problemId}`;
+}
+
 function isBrowserDraft(value: unknown): value is BrowserDraft {
   if (typeof value !== "object" || value === null) return false;
   const { code, savedAt } = value as Record<string, unknown>;
@@ -47,14 +71,14 @@ function isBrowserDraft(value: unknown): value is BrowserDraft {
 
 /**
  * Storage throws when it is full or turned off in the browser's settings.
- * The copy is only a backup of what the server saves, so the editor carries
- * on without it.
+ * What's kept here only backs up what the server has, so the workspace
+ * carries on without it.
  */
-function safely<T>(access: () => T, fallback: T): T {
+function safely<T>(access: () => T, fallback: T, what: "drafts" | "watch" = "drafts"): T {
   try {
     return access();
   } catch (error: unknown) {
-    console.warn("[drafts] the browser's storage refused:", error);
+    console.warn(`[${what}] the browser's storage refused:`, error);
     return fallback;
   }
 }

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import {
   clearBrowserDraft,
+  clearStoredWatch,
   readBrowserDraft,
+  readStoredWatch,
   readVimMode,
   writeBrowserDraft,
+  writeStoredWatch,
   writeVimMode,
   type KeyValueStore,
 } from "./browser-store";
@@ -100,5 +103,26 @@ describe("Vim mode", () => {
   test("is off when the browser refuses storage", () => {
     expect(readVimMode(refusing)).toBe(false);
     expect(() => writeVimMode(refusing, true)).not.toThrow();
+  });
+});
+
+describe("a pending verdict watch", () => {
+  test("is kept per problem, read back and cleared", () => {
+    const store = memoryStore();
+
+    writeStoredWatch(store, "1985F", { phase: "checking" });
+    expect(store.entries.get("cp-watch:1985F")).toBe('{"phase":"checking"}');
+    expect(readStoredWatch(store, "1985F")).toEqual({ phase: "checking" });
+
+    clearStoredWatch(store, "1985F");
+    expect(readStoredWatch(store, "1985F")).toBeNull();
+  });
+
+  test("reads as nothing when it isn't JSON, or the browser refuses storage", () => {
+    expect(readStoredWatch(memoryStore({ "cp-watch:1985F": "{not json" }), "1985F")).toBeNull();
+    expect(readStoredWatch(refusing, "1985F")).toBeNull();
+    expect(() => writeStoredWatch(refusing, "1985F", {})).not.toThrow();
+    expect(() => clearStoredWatch(refusing, "1985F")).not.toThrow();
+    expect(consoleWarn).toHaveBeenCalledWith("[watch] the browser's storage refused:", expect.any(Error));
   });
 });

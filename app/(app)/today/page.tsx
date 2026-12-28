@@ -36,7 +36,7 @@ export default function TodayPage() {
       </Suspense>
       <Card title="Not built yet">
         <p className="px-5 py-4 text-text-soft">
-          Contests, upsolve queue and daily picks arrive in milestones 6 to 8.
+          The upsolve queue arrives in milestone 6b, contests in 7 and daily picks in 8.
         </p>
       </Card>
     </>

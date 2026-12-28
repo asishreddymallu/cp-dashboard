@@ -19,6 +19,38 @@ import { tags } from "@lezer/highlight";
 import { vim } from "@replit/codemirror-vim";
 import { useEffect, useRef } from "react";
 import type { LanguageId } from "@/lib/run/languages";
+import { readShortcut, type Shortcut } from "@/lib/workspace/shortcuts";
+
+type ShortcutHandlers = Pick<CodeEditorProps, "onRun" | "onRunCustom" | "onSave" | "onSubmit">;
+
+/**
+ * The page's shortcuts, read the page's way (lib/workspace/shortcuts.ts) so
+ * the editor and the page agree: Caps Lock doesn't turn Submit into Save,
+ * and a key held down runs its shortcut once. The tab keys stay the page's.
+ */
+function runShortcut(event: KeyboardEvent, handlers: ShortcutHandlers): boolean {
+  const read = readShortcut(event);
+  const handler = read === null ? null : handlerFor(read.shortcut, handlers);
+  if (read === null || handler === null) return false;
+  event.preventDefault();
+  if (!read.repeat) handler();
+  return true;
+}
+
+function handlerFor(shortcut: Shortcut, handlers: ShortcutHandlers): (() => void) | null {
+  switch (shortcut) {
+    case "run-samples":
+      return handlers.onRun;
+    case "run-custom":
+      return handlers.onRunCustom;
+    case "save":
+      return handlers.onSave;
+    case "submit":
+      return handlers.onSubmit;
+    default:
+      return null;
+  }
+}
 
 /** DESIGN.md's syntax colours, from the tokens in globals.css. */
 const HIGHLIGHT = HighlightStyle.define([
@@ -71,6 +103,8 @@ export interface CodeEditorProps {
   onRunCustom: () => void;
   /** Ctrl+S. */
   onSave: () => void;
+  /** Ctrl+Shift+S. */
+  onSubmit: () => void;
 }
 
 /**
@@ -120,13 +154,7 @@ export function CodeEditor(props: CodeEditorProps) {
           syntaxHighlighting(HIGHLIGHT),
           THEME,
           LANGUAGE_SUPPORT[language](),
-          Prec.highest(
-            keymap.of([
-              { key: "Mod-Enter", run: () => (latest.current.onRun(), true) },
-              { key: "Shift-Mod-Enter", run: () => (latest.current.onRunCustom(), true) },
-              { key: "Mod-s", run: () => (latest.current.onSave(), true), preventDefault: true },
-            ]),
-          ),
+          Prec.highest(keymap.of([{ any: (_view, event) => runShortcut(event, latest.current) }])),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PROBLEM_ID, problemFromUrl, problemIdFrom, problemPageUrl } from "./problem-id";
+import { PROBLEM_ID, problemFromUrl, problemIdFrom, problemPageUrl, submissionUrl, submitPageUrl } from "./problem-id";
 
 describe("PROBLEM_ID", () => {
   test.each(["1985F", "4A1", "102035A", "1985F2"])("takes %s", (id) => {
@@ -70,5 +70,28 @@ describe("problemPageUrl", () => {
 
   test("refuses what isn't a problem id", () => {
     expect(() => problemPageUrl("acmsguru-100")).toThrow("Not a Codeforces problem id: acmsguru-100");
+  });
+});
+
+describe("submitPageUrl", () => {
+  test.each([
+    ["1985F", "https://codeforces.com/contest/1985/submit/F"],
+    ["1985F2", "https://codeforces.com/contest/1985/submit/F2"],
+    ["102035A", "https://codeforces.com/gym/102035/submit/A"],
+  ])("sends %s to its contest's submit page with the problem picked: %s", (problemId, url) => {
+    expect(submitPageUrl(problemId)).toBe(url);
+  });
+
+  test("refuses what isn't a problem id", () => {
+    expect(() => submitPageUrl("1985")).toThrow("Not a Codeforces problem id: 1985");
+  });
+});
+
+describe("submissionUrl", () => {
+  test.each([
+    ["1985F", 401152398, "https://codeforces.com/contest/1985/submission/401152398"],
+    ["102035A", 7, "https://codeforces.com/gym/102035/submission/7"],
+  ])("links %s's submission %i to %s", (problemId, submissionId, url) => {
+    expect(submissionUrl(problemId, submissionId)).toBe(url);
   });
 });

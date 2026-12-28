@@ -1,4 +1,4 @@
-import { problemUrl } from "./rows";
+import { problemUrl, submissionPageUrl, submitUrl } from "./rows";
 
 /** A Codeforces problem id: the contest, then the index, such as 1985F, 4A1 or 102035A. */
 export const PROBLEM_ID = /^[0-9]{1,6}[A-Z][A-Z0-9]{0,3}$/;
@@ -65,7 +65,22 @@ function idFromPath(pathname: string): string | null {
 
 /** The problem's page on Codeforces, for an id such as 1985F. */
 export function problemPageUrl(problemId: string): string {
-  const parts = ID_PARTS.exec(problemId);
-  if (!parts) throw new Error(`Not a Codeforces problem id: ${problemId}`);
-  return problemUrl({ contestId: Number(parts[1]), index: parts[2] });
+  return problemUrl(parts(problemId));
+}
+
+/** The page to submit the problem from, with the problem picked. */
+export function submitPageUrl(problemId: string): string {
+  const { contestId, index } = parts(problemId);
+  return submitUrl(contestId, index);
+}
+
+/** One of your submissions to the problem, on Codeforces. */
+export function submissionUrl(problemId: string, submissionId: number): string {
+  return submissionPageUrl(parts(problemId).contestId, submissionId);
+}
+
+function parts(problemId: string): { contestId: number; index: string } {
+  const match = ID_PARTS.exec(problemId);
+  if (!match) throw new Error(`Not a Codeforces problem id: ${problemId}`);
+  return { contestId: Number(match[1]), index: match[2] };
 }

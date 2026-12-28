@@ -1,15 +1,23 @@
 // ==UserScript==
 // @name         CP Dashboard: save Codeforces statements
 // @namespace    https://cp-dashboard-mu.vercel.app
-// @version      1.1.0
-// @description  When you open a Codeforces problem, saves its statement to your CP Dashboard, so the workspace can show it.
+// @version      1.2.1
+// @description  When you open a Codeforces problem, saves its statement to your CP Dashboard; when you submit from the dashboard, fills in Codeforces' submit form for you to check and send.
 // @match        https://codeforces.com/problemset/problem/*
 // @match        https://codeforces.com/contest/*/problem/*
 // @match        https://codeforces.com/gym/*/problem/*
+// @match        https://codeforces.com/contest/*/submit*
+// @match        https://codeforces.com/gym/*/submit*
+// @match        https://codeforces.com/problemset/submit*
+// @match        https://cp-dashboard-mu.vercel.app/*
+// @match        https://*.vercel.app/*
+// @match        http://localhost:3000/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_deleteValue
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @connect      cp-dashboard-mu.vercel.app
 // @connect      vercel.app
 // @connect      localhost
@@ -18,17 +26,57 @@
 // @updateURL    https://cp-dashboard-mu.vercel.app/capture.user.js
 // ==/UserScript==
 
-/* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_registerMenuCommand */
+/* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_deleteValue, GM_registerMenuCommand, unsafeWindow */
 
-// Runs in your own browser on pages you open: it reads the problem and sends
-// it to your dashboard with your capture token. Nothing else.
+// Runs in your own browser on pages you open. On a Codeforces problem it
+// reads the problem and sends it to your dashboard with your capture token.
+// On the dashboard it takes the code Submit hands over, and on Codeforces'
+// submit page it fills that code in for you to check; it never clicks Submit.
 (async () => {
   "use strict";
 
+  const VERSION = "1.2.1";
+  const LOG = "[CP Dashboard]";
   const DASHBOARD = "https://cp-dashboard-mu.vercel.app";
-  const ORIGIN = GM_getValue("origin", DASHBOARD);
-  const ENDPOINT = `${ORIGIN}/api/statements`;
+  /** The dashboard's pages besides the deployed one: a Vercel preview, or `npm run dev`. */
+  const PREVIEW_SITE = /^https:\/\/cp-dashboard-[a-z0-9-]+\.vercel\.app$/;
+  const LOCAL_SITE = "http://localhost:3000";
+  /** Read when it's used, never kept: the menu changes it while pages are open. */
+  const dashboardAddress = () => GM_getValue("origin", DASHBOARD);
   const KINDS = { "input-specification": "input", "output-specification": "output", interaction: "interaction", note: "note" };
+  /** The workspace's Submit hands over its code with this event (lib/workspace/handoff.ts). */
+  const HANDOFF_EVENT = "cp-dashboard:submit";
+  const HANDOFF_KEY = "handoff";
+  /** A handoff this old fills nothing in: that Submit was a while ago, and the workspace has stopped watching it. */
+  const HANDOFF_TTL_MS = 10 * 60_000;
+  const PROBLEM_ID = /^(\d{1,6})([A-Z][A-Z0-9]{0,3})$/;
+  /**
+   * Codeforces' language for each of the workspace's, best first (milestone 6,
+   * decision 5), in its older and newer names ("GNU G++20 13.2 (64 bit,
+   * winlibs)", "C++20 (GCC 13-64)"). Anchored, so a Clang build never matches.
+   */
+  const LANGUAGE_PICKS = {
+    cpp: [
+      /^GNU G\+\+20\b.*64/i,
+      /^C\+\+20 \(GCC\b.*64/i,
+      /^GNU G\+\+20\b/i,
+      /^C\+\+20 \(GCC\b/i,
+      /^GNU G\+\+2\d/i,
+      /^C\+\+2\d \(GCC\b/i,
+      /^GNU G\+\+/i,
+      /^C\+\+\d* \(GCC\b/i,
+    ],
+    python: [/PyPy 3.*64/i, /PyPy 3/i, /^Python 3/i],
+  };
+
+  // The script is matched on every vercel.app site, so this is where it decides the page is none of its business.
+  if (location.hostname !== "codeforces.com") {
+    if (location.origin === DASHBOARD || location.origin === LOCAL_SITE || PREVIEW_SITE.test(location.origin)) takeHandoffs();
+    return;
+  }
+
+  const ORIGIN = dashboardAddress();
+  const ENDPOINT = `${ORIGIN}/api/statements`;
 
   GM_registerMenuCommand("Set the CP Dashboard capture token", () => {
     const token = window.prompt("Paste your STATEMENT_CAPTURE_TOKEN");
@@ -37,7 +85,7 @@
   // For a dashboard that isn't the deployed one: a Vercel preview, or http://localhost:3000.
   // Any link on that site will do; empty goes back to the deployed dashboard.
   GM_registerMenuCommand("Send to another dashboard address", () => {
-    const answer = window.prompt("Dashboard address (empty for the deployed one)", GM_getValue("origin", DASHBOARD));
+    const answer = window.prompt("Dashboard address (empty for the deployed one)", dashboardAddress());
     if (answer === null) return;
     const origin = originOf(answer.trim()) ?? DASHBOARD;
     GM_setValue("origin", origin);
@@ -50,6 +98,8 @@
     const secret = window.prompt("Paste a Protection Bypass for Automation secret (empty removes it)", "");
     if (secret !== null) GM_setValue("bypass", secret.trim());
   });
+
+  if (/^\/(?:contest\/\d+|gym\/\d+|problemset)\/submit(?:\/|$)/.test(location.pathname)) return fillSubmitForm();
 
   const token = GM_getValue("token", "");
   if (!token) return badge("CP Dashboard: set the capture token in the Violentmonkey menu.", false);
@@ -116,6 +166,153 @@
     return badge(`CP Dashboard: HTTP ${reply.status}`, false);
   }
 
+  /**
+   * On a dashboard page: keeps the code Submit hands over, for the submit page
+   * to fill in. Cancelling the event tells the page it was taken. Anyone can
+   * name a site cp-dashboard-something, so only your own dashboard is taken
+   * from: the deployed one, and the address set in the menu, checked at the
+   * press (the page may have loaded before you set it).
+   */
+  function takeHandoffs() {
+    // For a preview or localhost not yet set as the address: one click, on the page itself.
+    GM_registerMenuCommand("Use this site as my dashboard address", () => {
+      GM_setValue("origin", location.origin);
+      badge(`CP Dashboard: Submit and statements now go to ${location.origin}`, true);
+    });
+    log(`${VERSION} is listening for Submit on ${location.origin}; your dashboard address is ${dashboardAddress()}.`);
+
+    document.addEventListener(HANDOFF_EVENT, (event) => {
+      const address = dashboardAddress();
+      if (location.origin !== DASHBOARD && location.origin !== address) {
+        warn(`ignored Submit from ${location.origin}: your dashboard address is ${address}.`);
+        badge(
+          `CP Dashboard: this site isn't your dashboard address (${address}), so Submit wasn't filled in. ` +
+            'Choose "Use this site as my dashboard address" in the Violentmonkey menu, then Submit again.',
+          false,
+        );
+        return;
+      }
+      const handoff = parseHandoff(event.detail);
+      if (!handoff) {
+        warn(`ignored Submit: it wasn't a problem id, a language and its code (detail is ${describe(event.detail)}).`);
+        return;
+      }
+      try {
+        GM_setValue(HANDOFF_KEY, { ...handoff, at: Date.now() });
+      } catch (error) {
+        console.error(LOG, "couldn't keep the code for Codeforces' submit page:", error);
+        return;
+      }
+      event.preventDefault();
+      log(`took the code for ${handoff.problemId}; Codeforces' submit page fills it in for the next 10 minutes.`);
+    });
+  }
+
+  /** What Submit handed over, if it's what Submit sends: a problem, a language and its code. */
+  function parseHandoff(detail) {
+    const value = typeof detail === "string" ? parseJson(detail) : null;
+    if (!value || typeof value !== "object") return null;
+    const { problemId, language, code } = value;
+    const valid =
+      typeof problemId === "string" &&
+      PROBLEM_ID.test(problemId) &&
+      Object.hasOwn(LANGUAGE_PICKS, language) &&
+      typeof code === "string" &&
+      code.trim() !== "" &&
+      code.length <= 65_536;
+    return valid ? { problemId, language, code } : null;
+  }
+
+  /**
+   * On Codeforces' submit page: fills in what the workspace's Submit handed
+   * over, if it's recent and for this page's problem, and says so. The click
+   * on Submit stays yours, after any check Codeforces asks for.
+   */
+  async function fillSubmitForm() {
+    // Quiet when there's nothing to fill in (most visits to this page): the console says why.
+    const handoff = GM_getValue(HANDOFF_KEY, null);
+    if (!handoff) {
+      return log(
+        "nothing to fill in: no Submit from the dashboard is waiting. " +
+          "If you pressed Submit just now, the dashboard page's console says what happened to it.",
+      );
+    }
+    if (typeof handoff.at !== "number" || !PROBLEM_ID.test(handoff.problemId ?? "")) {
+      return warn("nothing to fill in: the stored Submit isn't a problem and a time.");
+    }
+    const [, contestId, index] = PROBLEM_ID.exec(handoff.problemId);
+    const page = /^\/(?:contest|gym)\/(\d+)\/submit(?:\/([A-Za-z0-9]+))?/.exec(location.pathname);
+    const forThisPage = !page || (page[1] === contestId && (!page[2] || page[2].toUpperCase() === index));
+    const stale = Date.now() - handoff.at > HANDOFF_TTL_MS;
+    if (stale) GM_deleteValue(HANDOFF_KEY);
+    // Another contest's page, or another problem's: a fresh handoff waits for its own.
+    if (!forThisPage) return log(`left the waiting Submit for ${handoff.problemId} alone: this is another problem's page.`);
+    if (stale) {
+      return badge("CP Dashboard: that Submit was over 10 minutes ago, so nothing was filled in. Submit again from the workspace.", false);
+    }
+
+    const pageWindow = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    const languageSelect = await waitFor(() => document.querySelector('select[name="programTypeId"]'));
+    const form = languageSelect?.closest("form");
+    const source = form?.querySelector('textarea[name="source"]') ?? document.getElementById("sourceCodeTextarea");
+    if (!form || !source) {
+      return badge("CP Dashboard: this submit form didn't load as expected. Paste your code from the clipboard.", false);
+    }
+
+    const indexSelect = form.querySelector('select[name="submittedProblemIndex"]');
+    const codeInput = form.querySelector('input[name="submittedProblemCode"]');
+    if (indexSelect) {
+      const option = [...indexSelect.options].find((entry) => entry.value.toUpperCase() === index);
+      if (!option) return badge(`CP Dashboard: problem ${index} isn't in this submit form.`, false);
+      indexSelect.value = option.value;
+    } else if (codeInput) {
+      codeInput.value = handoff.problemId;
+    }
+
+    // No change events: one on these selects can reset Codeforces' editor.
+    const language = pickLanguage(languageSelect, handoff.language);
+    if (language) languageSelect.value = language.value;
+
+    // Codeforces keeps its Ace editor and the textarea the form sends in step: Ace first, then the textarea.
+    if (document.getElementById("editor")) await waitFor(() => pageWindow.ace);
+    try {
+      pageWindow.ace?.edit("editor")?.setValue(handoff.code, -1);
+    } catch {
+      // The editor is switched off, or not Ace: the textarea still holds what the form sends.
+    }
+    source.value = handoff.code;
+    GM_deleteValue(HANDOFF_KEY);
+    return badge(
+      language
+        ? `Filled in by CP Dashboard (${language.text}). Check it, then click Submit.`
+        : "Filled in by CP Dashboard. Pick the language, then click Submit.",
+      true,
+    );
+  }
+
+  /** The submit form's option for the workspace's language: the best Codeforces has. */
+  function pickLanguage(select, language) {
+    const options = [...select.options];
+    for (const pattern of LANGUAGE_PICKS[language] ?? []) {
+      const option = options.find((entry) => pattern.test((entry.textContent ?? "").trim()));
+      if (option) return { value: option.value, text: option.textContent.trim() };
+    }
+    return null;
+  }
+
+  /** What `find` finds, waiting up to 5 s for the page to set it up; null if it never does. */
+  function waitFor(find) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const look = () => {
+        const found = find();
+        if (found || Date.now() - started > 5_000) resolve(found ?? null);
+        else setTimeout(look, 100);
+      };
+      look();
+    });
+  }
+
   function section(part) {
     const copy = part.cloneNode(true);
     const heading = copy.querySelector(":scope > .section-title");
@@ -158,6 +355,22 @@
     } catch {
       return null;
     }
+  }
+
+  /** For the browser's console: Violentmonkey's page or the dashboard's, wherever this runs. */
+  function log(...parts) {
+    console.info(LOG, ...parts);
+    return undefined;
+  }
+
+  function warn(...parts) {
+    console.warn(LOG, ...parts);
+    return undefined;
+  }
+
+  /** What an event's detail was, without printing a whole program: its type and size. */
+  function describe(detail) {
+    return typeof detail === "string" ? `a string of ${detail.length} characters` : detail === null ? "null" : typeof detail;
   }
 
   function badge(message, ok) {
