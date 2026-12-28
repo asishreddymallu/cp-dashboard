@@ -1,8 +1,9 @@
+import { z } from "zod";
 import { CodeforcesApiError, type CfSubmission, type CodeforcesClient } from "./api";
-import { submissionUrl } from "./problem-id";
+import { PROBLEM_ID, submissionUrl } from "./problem-id";
 import { PENDING_VERDICT, problemId as problemIdOf, problemsOf, toSubmissionRow } from "./rows";
 import type { WatchStore } from "./store";
-import { watchRequestSchema, type WatchedSubmission, type WatchReply } from "./watch-protocol";
+import type { WatchedSubmission, WatchReply } from "./watch-protocol";
 
 /** Submissions read a check: the newest few cover a submit made since the last one. */
 export const WATCH_PAGE_SIZE = 10;
@@ -10,6 +11,16 @@ export const WATCH_PAGE_SIZE = 10;
 export const WATCH_BUDGET_MS = 10_000;
 /** Matching by time, a submission this long before the press still counts: clocks differ. */
 export const SINCE_SLACK_S = 30;
+
+/** A WatchRequest (watch-protocol.ts), as the page sends it. */
+const watchRequestSchema = z
+  .object({
+    problemId: z.string().regex(PROBLEM_ID),
+    baseline: z.number().int().nonnegative().nullable(),
+    since: z.number().int().positive().nullable(),
+  })
+  // A baseline comes from a check that also fixed the time of the press.
+  .refine((request) => request.baseline === null || request.since !== null);
 
 export interface WatchDeps {
   isOwner: () => Promise<boolean>;
