@@ -41,12 +41,13 @@ One Next.js app on Vercel does everything: the pages you use and the server rout
 + Codeforces API · reads, verdicts
 + LeetCode GraphQL · reads + direct submit
 + AtCoder Problems API · submissions, difficulty
-+ Judge0 · runs sample tests
++ Vercel Sandbox · runs sample tests
 + GitHub repo · accepted solutions
 + Firefox (you) → Pages
 + Firefox (you) ⇢ Platform submit page: handoff submit
++ Firefox (you) → API routes: the capture userscript sends each Codeforces problem you open
 + API routes → Supabase: read / write
-+ API routes → Codeforces API, LeetCode GraphQL, AtCoder Problems API, Judge0, GitHub repo
++ API routes → Codeforces API, LeetCode GraphQL, AtCoder Problems API, Vercel Sandbox, GitHub repo
 
 Verdicts for handoff submissions come back through the Codeforces and AtCoder Problems APIs, so the loop closes without the site ever holding a platform password.
 
@@ -57,7 +58,8 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Code editor | CodeMirror 6 | Light and fast in Firefox, themeable to the Codeforces look, has a Vim mode |
 | Database + login | Supabase Postgres + Supabase Auth (GitHub login, only your account allowed) | Real SQL for analytics, row-level security |
 | Scheduled sync | Supabase pg\_cron + pg\_net, calling the app’s sync route | Every 10 minutes; Vercel’s free cron is too infrequent, and the sync code stays in the one Next.js app |
-| Sample test runs | Judge0 CE (hosted free tier first) | Vercel can’t compile C++ itself |
+| Sample test runs | Vercel Sandbox: a microVM in `bom1` started from a snapshot with g++ and Python 3 | Vercel functions can’t compile C++. The public Judge0 was down in milestone 1 and its free API tier allows 50 runs a day; Sandbox’s Hobby allowance (5 CPU-hours and 5,000 sandboxes a month) covers daily practice, at about 5 s a run |
+| Problem statements | A Violentmonkey userscript in your browser, posting each Codeforces problem you open to the app | Codeforces answers this server with a Cloudflare challenge (milestone 1); your browser already has the page |
 | Solution storage | GitHub repo `cp-solutions` via the GitHub API | One file per accepted problem, committed automatically |
 | Charts | Recharts for the rating line and the solved-by-rating bars; HTML tables for the tag grid and the activity heatmap | Recharts is composable React SVG, so the rank bands, ticks and tooltips are ours, in the design tokens’ colours; it loads on /analytics only (about 136 KB gzipped). Tables give the grid and heatmap keyboard and screen-reader access and their own phone layouts |
 
@@ -71,8 +73,8 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
    - Three recommended problems: unsolved, in your weakest tags, 100 to 300 above your comfort rating.
    - Current rating, streak and problems solved this week.
 2. **Problem workspace**
-   - Statement on the left, editor on the right, sample tests underneath, like the Codeforces layout.
-   - Editor: C++ default, your template preloaded, Codeforces-style look, Vim keys optional, draft autosaved.
+   - Statement on the left, editor on the right, sample tests underneath, like the Codeforces layout. The statement comes from your own browser: a userscript sends each Codeforces problem page you open.
+   - Editor: C++ default (Python 3 too), your template preloaded, Codeforces-style look, Vim keys optional, draft autosaved.
    - Run on samples and on custom input before submitting.
    - Submit button: copies code, opens the submit page with the problem selected, then tracks the verdict.
 3. **Verdict tracking**
@@ -133,7 +135,7 @@ A wrong verdict keeps you in the workspace with the verdict, failing test number
 
 ## Data model
 
-Ten Supabase (Postgres) tables cover version 1: nine `cp_` tables, which leave room for the other platforms (every row carries a `platform` column: `cf`, `lc`, `ac`), and `app_owner`.
+Twelve Supabase (Postgres) tables cover version 1: eleven `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
 
 Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
@@ -145,7 +147,9 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 | `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, phase, start\_at, duration\_s, registered |
 | `cp_rating_changes` | Rating history, one row per rated contest | platform, contest\_id, contest\_name, rank, old\_rating, new\_rating, rated\_at |
 | `cp_upsolve_queue` | Problems tried in a contest and not solved | problem\_id, contest\_id, added\_at, solved\_at |
-| `cp_drafts` | Editor code per problem, autosaved | problem\_id, language, code, updated\_at |
+| `cp_statements` | Problem statements, as your browser captured them | platform, problem\_id, title, time\_limit\_ms, memory\_limit\_mb, sections, samples, source\_url, captured\_at |
+| `cp_drafts` | Editor code per problem and language, autosaved | platform, problem\_id, language, code, updated\_at |
+| `cp_templates` | The code a new draft starts from, per language | language, code, updated\_at |
 | `cp_solutions` | Accepted code pushed to GitHub | problem\_id, submission\_id, github\_path, commit\_sha |
 | `cp_sync_state` | Cursor and status per platform and part (submissions, rating, contests, problemset), so syncs fetch only new data | platform, resource, cursor, last\_run\_at, last\_success\_at, last\_error |
 | `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
@@ -155,6 +159,11 @@ Row-level security is on for every table:
 - Only the server writes, using the Supabase secret key.
 
 `cp_contests.registered` stays empty for Codeforces, because its API can’t tell whether you registered.
+
+Milestone 5 added `cp_statements`, `cp_drafts` and `cp_templates`:
+- None of them refers to `cp_problems`, so you can open a problem before a sync brings it in, such as one from a contest that just ended or from the gym.
+- Checks keep them small: a statement's sections and samples come to at most 512 KB, and its source is an `https` link. Code is at most 64 KB, Codeforces' own limit, and a language is a short lowercase id (`cpp`, `python`).
+- The workspace reads them with your session. Only the server writes them, with the secret key: drafts and templates through owner-only Server Actions, statements through the capture route, which checks its own token.
 
 Analytics (tag grid, histograms, weak-tag ranking) are SQL views over `cp_submissions` and `cp_problems`, not stored tables, so they’re always current. Every view is `security_invoker`: it reads with the caller’s rights, so the tables’ row-level security still applies, and signed-out visitors can read none of them.
 
@@ -219,3 +228,7 @@ Scheduled syncing (resolved in milestone 3): Vercel’s free cron runs only once
 - Supabase pg\_cron runs a job every 10 minutes.
 - pg\_net then calls the app’s `POST /api/sync/codeforces` with a bearer secret kept in Supabase Vault.
 - The route syncs submissions and rating every run, contests hourly and the problemset daily.
+
+Statements and sample runs (resolved in milestone 5):
+- **Statements** use the "cache filled from your own browser" fallback. A Violentmonkey userscript sends each Codeforces problem page you open to `POST /api/statements`, with a token of its own; "Open on Codeforces" stays as the link-out. Until a problem is captured, Custom input with an expected output stands in for its samples.
+- **Sample runs** moved from Judge0 to Vercel Sandbox. From a snapshot with g++ and Python 3 (and `<bits/stdc++.h>` precompiled), a click reaches its verdicts in about 5 s: about 1.4 s to start the sandbox, 1 s to write the files, 1.6 s to compile and 1 s to run every sample in one command (medians of five timed runs in `bom1`).

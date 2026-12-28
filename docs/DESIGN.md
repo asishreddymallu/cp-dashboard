@@ -65,6 +65,9 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - App shell: sidebar 200–232 px with a right border, main content max-width 1240 px. At phone width the sidebar stacks above the content.
 - Today page: header (title + 3 stat tiles), contest banner, then two rows split about 3:2 (upsolve queue | today's picks; upcoming | solve rate by tag).
 - Workspace: top bar (back, problem id + name + rating chip + tags/limits, language select, Run samples, Submit), statement pane about 40% (max 600 px), editor about 60% with a tests panel underneath (tabs: Samples, Custom input, Submissions) and a verdict bar at the bottom.
+  - It has no sidebar: the workspace gets the whole screen, and Back returns to Problems. The statement pane and the tests panel scroll on their own; the page doesn't.
+  - Until Submit arrives (milestone 6), Run samples is the page's accent button.
+  - At phone width: statement, then the editor (70% of the screen's height), then tests. The language select drops its label and Run samples its shortcut hint, so both fit on one row.
 
 ## Components
 
@@ -73,7 +76,7 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - **List row:** padding 14px 20px, divider `border-subtle`, hover `surface-hover`; id column 76 px mono muted, no wrapping.
 - **Primary button:** `accent` fill, `accent-ink` text, 600, height 40–44 px, radius 10, no border.
 - **Secondary button:** transparent or `surface`, 1 px `border-strong`, `text`, height 36–40 px.
-- **Verdict chip:** 1 px coloured border, coloured 600 text, a check or cross icon, optional mono timing in muted.
+- **Verdict chip:** 1 px coloured border, coloured 600 text, a check or cross icon, optional mono timing in muted. A neutral chip (`border-strong`, `text-soft`, words only) is for results with nothing to judge: "Sample 3 not run", "Custom input ran", "Testing".
 - **Pending-verdict bar:** `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, explanation in muted.
 - **Tag bar:** label and mono percentage on one line, 6 px bar underneath on `track`; colour by value (`bad` under 40%, `warn` 40–60%, `ok` above).
 
@@ -83,7 +86,13 @@ Follow the "Website craft rules" in `CLAUDE.md`. In short: everything under
 300 ms, ease-out, only transform and opacity; buttons scale to 0.97 when
 pressed; skeleton loaders instead of blank states; on Accepted, a check-draw
 animation and the solved count ticking up; respect `prefers-reduced-motion`.
-Keyboard: Ctrl+Enter runs samples, Ctrl+K opens the command palette.
+In the workspace, the tests panel's tabs slide in from the side you moved
+towards, sample verdicts settle in 30 ms apart, and all samples passing draws
+the check.
+
+Keyboard: Ctrl+Enter runs samples, Ctrl+Shift+Enter runs the custom input,
+Ctrl+S saves the draft, Alt+1/2/3 pick the tests tab, and Esc then Tab leaves
+the editor. Ctrl+K opens the command palette.
 
 ## Avoid
 
