@@ -12,7 +12,12 @@ const CP_TABLES = [
   "cp_contests",
   "cp_rating_changes",
   "cp_sync_state",
+  "cp_statements",
+  "cp_drafts",
+  "cp_templates",
 ] as const;
+/** A column each table has, for the UPDATE check: templates belong to no platform. */
+const columnOf = (table: (typeof CP_TABLES)[number]) => (table === "cp_templates" ? "language" : "platform");
 const CP_VIEWS = [
   "cp_solved_problems",
   "cp_accepted_days",
@@ -57,6 +62,16 @@ const SEED = `
 
   insert into public.cp_sync_state (platform, resource, cursor, last_run_at, last_success_at)
   values ('cf', 'submissions', '104', now(), now());
+
+  insert into public.cp_statements
+    (platform, problem_id, title, time_limit_ms, memory_limit_mb, sections, samples, source_url)
+  values ('cf', '4A', 'Watermelon', 1000, 64, '[{"kind":"legend","html":"<p>Split it.</p>"}]',
+          '[{"input":"8\\n","output":"YES\\n"}]', 'https://codeforces.com/problemset/problem/4/A');
+
+  insert into public.cp_drafts (platform, problem_id, language, code)
+  values ('cf', '4A', 'cpp', 'int main() {}');
+
+  insert into public.cp_templates (language, code) values ('cpp', '#include <bits/stdc++.h>');
 `;
 
 let db: PGlite;
@@ -153,7 +168,7 @@ describe("writing as each API role", () => {
   it.each(CP_TABLES)("the owner can't insert, update or delete %s", async (table) => {
     for (const statement of [
       `insert into public.${table} default values`,
-      `update public.${table} set platform = platform`,
+      `update public.${table} set ${columnOf(table)} = ${columnOf(table)}`,
       `delete from public.${table}`,
     ]) {
       await expect(asRole(db, "authenticated", OWNER, (tx) => tx.exec(statement))).rejects.toThrow(
