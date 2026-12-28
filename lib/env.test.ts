@@ -4,6 +4,7 @@ import {
   readJudge0Env,
   readLeetCodeEnv,
   readOwnerUserId,
+  readRunnerEnv,
   readSupabaseEnv,
   readSyncEnv,
 } from "./env";
@@ -88,6 +89,18 @@ describe("readJudge0Env", () => {
   test("returns null when the url is missing or invalid", () => {
     expect(readJudge0Env({})).toBeNull();
     expect(readJudge0Env({ JUDGE0_URL: "not a url" })).toBeNull();
+  });
+});
+
+describe("readRunnerEnv", () => {
+  test("returns the sample runner's snapshot id, trimmed", () => {
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: " snap_5e6d40b6 " })).toEqual({ snapshotId: "snap_5e6d40b6" });
+  });
+
+  test("returns null when the id is missing or isn't a snapshot id", () => {
+    expect(readRunnerEnv({})).toBeNull();
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: "" })).toBeNull();
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: "sbx_5e6d40b6" })).toBeNull();
   });
 });
 

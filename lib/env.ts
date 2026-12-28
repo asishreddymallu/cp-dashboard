@@ -116,6 +116,19 @@ export function readLeetCodeEnv(env: EnvSource = process.env): LeetCodeEnv | nul
   return { session, csrfToken };
 }
 
+export interface RunnerEnv {
+  /** The Vercel Sandbox snapshot with the toolchains, from scripts/sandbox-snapshot.mjs. */
+  snapshotId: string;
+}
+
+const snapshotIdSchema = z.string().regex(/^snap_[A-Za-z0-9]+$/);
+
+/** The sample runner's snapshot; null when RUNNER_SNAPSHOT_ID is missing or isn't a snapshot id. */
+export function readRunnerEnv(env: EnvSource = process.env): RunnerEnv | null {
+  const parsed = snapshotIdSchema.safeParse(env.RUNNER_SNAPSHOT_ID?.trim());
+  return parsed.success ? { snapshotId: parsed.data } : null;
+}
+
 /** Judge0 endpoint and optional key; null when the url is missing or invalid. */
 export function readJudge0Env(env: EnvSource = process.env): Judge0Env | null {
   const parsed = httpUrl.safeParse(env.JUDGE0_URL?.trim());
