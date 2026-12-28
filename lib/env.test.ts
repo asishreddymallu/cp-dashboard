@@ -108,7 +108,7 @@ describe("readCaptureToken", () => {
 
 describe("readRunnerEnv", () => {
   test("returns the sample runner's snapshot id, trimmed", () => {
-    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: " snap_5e6d40b6 " })).toEqual({ snapshotId: "snap_5e6d40b6" });
+    expect(readRunnerEnv({ RUNNER_SNAPSHOT_ID: " snap_Example123 " })).toEqual({ snapshotId: "snap_Example123" });
   });
 
   test("returns null when the id is missing or isn't a snapshot id", () => {
