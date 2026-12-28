@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CP Dashboard: save Codeforces statements
 // @namespace    https://cp-dashboard-mu.vercel.app
-// @version      1.0.0
+// @version      1.1.0
 // @description  When you open a Codeforces problem, saves its statement to your CP Dashboard, so the workspace can show it.
 // @match        https://codeforces.com/problemset/problem/*
 // @match        https://codeforces.com/contest/*/problem/*
@@ -11,6 +11,7 @@
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
 // @connect      cp-dashboard-mu.vercel.app
+// @connect      vercel.app
 // @connect      localhost
 // @run-at       document-idle
 // @downloadURL  https://cp-dashboard-mu.vercel.app/capture.user.js
@@ -25,18 +26,29 @@
   "use strict";
 
   const DASHBOARD = "https://cp-dashboard-mu.vercel.app";
-  const ENDPOINT = `${GM_getValue("origin", DASHBOARD)}/api/statements`;
+  const ORIGIN = GM_getValue("origin", DASHBOARD);
+  const ENDPOINT = `${ORIGIN}/api/statements`;
   const KINDS = { "input-specification": "input", "output-specification": "output", interaction: "interaction", note: "note" };
 
   GM_registerMenuCommand("Set the CP Dashboard capture token", () => {
     const token = window.prompt("Paste your STATEMENT_CAPTURE_TOKEN");
     if (token) GM_setValue("token", token.trim());
   });
-  // For trying a dashboard that isn't deployed yet, such as http://localhost:3000. Empty goes back.
+  // For a dashboard that isn't the deployed one: a Vercel preview, or http://localhost:3000.
+  // Any link on that site will do; empty goes back to the deployed dashboard.
   GM_registerMenuCommand("Send to another dashboard address", () => {
-    const origin = window.prompt("Dashboard address (empty for the deployed one)", GM_getValue("origin", DASHBOARD));
-    if (origin === null) return;
-    GM_setValue("origin", /^https?:\/\/[^/]+$/.test(origin.trim()) ? origin.trim() : DASHBOARD);
+    const answer = window.prompt("Dashboard address (empty for the deployed one)", GM_getValue("origin", DASHBOARD));
+    if (answer === null) return;
+    const origin = originOf(answer.trim()) ?? DASHBOARD;
+    GM_setValue("origin", origin);
+    badge(`CP Dashboard: statements go to ${origin}`, true);
+  });
+  // Vercel keeps preview deployments behind its login. A "Protection Bypass for Automation"
+  // secret lets these requests through; it is sent only to an address set above, never to
+  // the deployed dashboard. Empty removes it.
+  GM_registerMenuCommand("Set a Vercel bypass secret (previews only)", () => {
+    const secret = window.prompt("Paste a Protection Bypass for Automation secret (empty removes it)", "");
+    if (secret !== null) GM_setValue("bypass", secret.trim());
   });
 
   const token = GM_getValue("token", "");
@@ -61,10 +73,14 @@
     }));
   });
 
+  const headers = { "content-type": "application/json", authorization: `Bearer ${token}` };
+  const bypass = ORIGIN === DASHBOARD ? "" : GM_getValue("bypass", "");
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+
   GM_xmlhttpRequest({
     method: "POST",
     url: ENDPOINT,
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    headers,
     data: JSON.stringify({
       url: location.href,
       title: text(header?.querySelector(".title")),
@@ -73,11 +89,26 @@
       sections,
       samples,
     }),
-    onload: (reply) =>
-      badge(reply.status === 200 ? "Saved to CP Dashboard" : `CP Dashboard: ${errorOf(reply)}`, reply.status === 200),
+    onload: report,
     onerror: () => badge("CP Dashboard: couldn't reach the dashboard.", false),
   });
   return undefined;
+
+  /**
+   * Saved only when the dashboard itself says so. Vercel's login answers a
+   * protected preview with a redirect to its own page, which can end in a
+   * 200 that has nothing to do with the dashboard.
+   */
+  function report(reply) {
+    const body = parseJson(reply.responseText);
+    if (reply.status === 200 && body?.ok === true) return badge("Saved to CP Dashboard", true);
+    if (typeof body?.error === "string") return badge(`CP Dashboard: ${body.error}`, false);
+    const leftTheDashboard = typeof reply.finalUrl === "string" && !reply.finalUrl.startsWith(ORIGIN);
+    if (leftTheDashboard || reply.status === 401 || reply.status === 403) {
+      return badge("CP Dashboard: Vercel's login stopped this. Set a bypass secret in the Violentmonkey menu.", false);
+    }
+    return badge(`CP Dashboard: HTTP ${reply.status}`, false);
+  }
 
   function section(part) {
     const copy = part.cloneNode(true);
@@ -105,11 +136,21 @@
     return rows.length ? `${[...rows].map((row) => row.textContent).join("\n")}\n` : pre.innerText;
   }
 
-  function errorOf(reply) {
+  function parseJson(text) {
     try {
-      return JSON.parse(reply.responseText).error;
+      return JSON.parse(text);
     } catch {
-      return `HTTP ${reply.status}`;
+      return null;
+    }
+  }
+
+  /** The site part of a pasted link, or null when it isn't an http(s) link. */
+  function originOf(link) {
+    try {
+      const url = new URL(link);
+      return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
+    } catch {
+      return null;
     }
   }
 
