@@ -11,10 +11,16 @@ export const HOME_PATH = "/today";
 export const NOT_ALLOWED_PATH = `${LOGIN_PATH}?error=not_allowed`;
 
 /**
- * API routes that check their own credentials instead of a session: pg_cron
- * calls the sync with a bearer secret and no cookies. Exact paths only.
+ * Paths that skip the session check, exact paths only. pg_cron calls the sync
+ * with a bearer secret and no cookies; the statement userscript posts with its
+ * own bearer token; and the userscript itself holds no secrets, and Violentmonkey
+ * fetches it without cookies.
  */
-export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set(["/api/sync/codeforces"]);
+export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set([
+  "/api/sync/codeforces",
+  "/api/statements",
+  "/capture.user.js",
+]);
 
 export type AccessDecision =
   | { action: "allow"; signOut: boolean }
