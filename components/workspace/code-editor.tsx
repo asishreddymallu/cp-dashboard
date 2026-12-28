@@ -1,0 +1,141 @@
+"use client";
+
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { cpp } from "@codemirror/lang-cpp";
+import { python } from "@codemirror/lang-python";
+import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting, type LanguageSupport } from "@codemirror/language";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
+import {
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import { vim } from "@replit/codemirror-vim";
+import { useEffect, useRef } from "react";
+import type { LanguageId } from "@/lib/run/languages";
+
+/** DESIGN.md's syntax colours, from the tokens in globals.css. */
+const HIGHLIGHT = HighlightStyle.define([
+  {
+    tag: [tags.keyword, tags.controlKeyword, tags.modifier, tags.processingInstruction, tags.definitionKeyword],
+    color: "var(--color-syntax-keyword)",
+  },
+  { tag: [tags.typeName, tags.standard(tags.typeName), tags.className], color: "var(--color-syntax-type)" },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--color-syntax-number)" },
+  { tag: [tags.string, tags.character, tags.special(tags.string)], color: "var(--color-syntax-string)" },
+  { tag: [tags.comment, tags.lineComment, tags.blockComment], color: "var(--color-syntax-comment)" },
+]);
+
+/** The editor surface: bg-editor, the code font with slashed zeros and no ligatures, an amber caret. */
+const THEME = EditorView.theme(
+  {
+    "&": { height: "100%", backgroundColor: "var(--color-bg-editor)", color: "var(--color-text)", fontSize: "13.5px" },
+    ".cm-scroller": {
+      fontFamily: "var(--font-mono)",
+      lineHeight: "1.65",
+      fontFeatureSettings: '"zero" 1, "liga" 0, "calt" 0',
+      fontVariantLigatures: "none",
+    },
+    ".cm-content": { caretColor: "var(--color-accent)", padding: "16px 0" },
+    ".cm-gutters": { backgroundColor: "var(--color-bg-editor)", color: "var(--color-syntax-comment)", border: "none" },
+    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--color-surface)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-accent)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--color-surface-active)" },
+    "&.cm-focused": { outline: "none" },
+  },
+  { dark: true },
+);
+
+const LANGUAGE_SUPPORT: Record<LanguageId, () => LanguageSupport> = { cpp, python };
+
+export interface CodeEditorProps {
+  language: LanguageId;
+  /** The code it opens with. A new problem or language mounts a new editor (key it by both). */
+  initialCode: string;
+  vimMode: boolean;
+  /** Its name for screen readers, such as "solution.cpp". */
+  label: string;
+  onChange: (code: string) => void;
+  /** Ctrl+Enter. */
+  onRun: () => void;
+  /** Ctrl+Shift+Enter. */
+  onRunCustom: () => void;
+  /** Ctrl+S. */
+  onSave: () => void;
+}
+
+/**
+ * CodeMirror 6, set up like a contest editor: line numbers, brackets that
+ * close themselves, Tab indents (Esc then Tab leaves the editor), search, and
+ * Vim keys when asked for.
+ */
+export function CodeEditor(props: CodeEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const vimSlot = useRef(new Compartment());
+  // The first render's props build the editor; later ones reach it through these refs.
+  const opening = useRef(props);
+  const latest = useRef(props);
+
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  useEffect(() => {
+    const parent = host.current;
+    if (!parent) return undefined;
+    const { language, initialCode, vimMode, label } = opening.current;
+    const editor = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: initialCode,
+        extensions: [
+          // Vim's keys must come before the others to win.
+          vimSlot.current.of(vimMode ? vim() : []),
+          lineNumbers(),
+          highlightActiveLineGutter(),
+          history(),
+          drawSelection(),
+          indentOnInput(),
+          bracketMatching(),
+          closeBrackets(),
+          highlightActiveLine(),
+          highlightSelectionMatches(),
+          syntaxHighlighting(HIGHLIGHT),
+          THEME,
+          LANGUAGE_SUPPORT[language](),
+          Prec.highest(
+            keymap.of([
+              { key: "Mod-Enter", run: () => (latest.current.onRun(), true) },
+              { key: "Shift-Mod-Enter", run: () => (latest.current.onRunCustom(), true) },
+              { key: "Mod-s", run: () => (latest.current.onSave(), true), preventDefault: true },
+            ]),
+          ),
+          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab]),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) latest.current.onChange(update.state.doc.toString());
+          }),
+          EditorView.contentAttributes.of({ "aria-label": label }),
+        ],
+      }),
+    });
+    view.current = editor;
+    return () => {
+      editor.destroy();
+      view.current = null;
+    };
+  }, []);
+
+  const { vimMode } = props;
+  useEffect(() => {
+    view.current?.dispatch({ effects: vimSlot.current.reconfigure(vimMode ? vim() : []) });
+  }, [vimMode]);
+
+  return <div ref={host} className="h-full min-h-90 overflow-hidden" />;
+}
