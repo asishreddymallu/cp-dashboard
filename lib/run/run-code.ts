@@ -2,16 +2,19 @@ import { z } from "zod";
 import type { TestRun } from "./harness";
 import { verdictFor, type Verdict } from "./judge";
 import { LANGUAGE_IDS } from "./languages";
-import { MAX_TESTS, runLimitMs } from "./limits";
+import { MAX_CODE_BYTES, MAX_TEST_BYTES, MAX_TESTS, runLimitMs } from "./limits";
 import type { RunOutcome, RunRequest } from "./sandbox-runner";
 
-/** Codeforces' own limit on a submission's source, and cp_drafts'. */
-const MAX_CODE_BYTES = 65_536;
-/** A test's input or expected output: samples are small; a custom input can be bigger. */
-const MAX_TEST_BYTES = 262_144;
-
+/**
+ * Text within `limit` UTF-8 bytes. A lone UTF-16 surrogate (malformed text
+ * pasted from somewhere) becomes U+FFFD first: the harness writes files as
+ * UTF-8, which can't hold one.
+ */
 const withinBytes = (limit: number) =>
-  z.string().refine((text) => new TextEncoder().encode(text).length <= limit);
+  z
+    .string()
+    .transform((text) => text.toWellFormed())
+    .refine((text) => new TextEncoder().encode(text).length <= limit);
 
 const runCodeInputSchema = z.object({
   language: z.enum(LANGUAGE_IDS),

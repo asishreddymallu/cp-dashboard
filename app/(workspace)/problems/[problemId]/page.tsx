@@ -10,13 +10,7 @@ import { WorkspaceSkeleton, WorkspaceUnavailable } from "@/components/workspace/
 import { PROBLEM_ID, problemFromUrl, problemPageUrl } from "@/lib/codeforces/problem-id";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspace } from "@/lib/workspace/load";
-import { runCode, saveDraft, saveTemplate } from "./actions";
-
-/**
- * The page's Server Actions get this long. A run is at most about a minute
- * (lib/run/limits.ts: a 30 s compile, 20 s of tests, the sandbox's start).
- */
-export const maxDuration = 90;
+import { saveDraft, saveTemplate } from "./actions";
 
 interface WorkspacePageProps {
   params: Promise<{ problemId: string }>;
@@ -65,7 +59,7 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
       timeLimitMs={statement?.timeLimitMs ?? null}
       drafts={drafts}
       templates={templates}
-      actions={{ runCode, saveDraft, saveTemplate }}
+      actions={{ saveDraft, saveTemplate }}
     />
   );
 }

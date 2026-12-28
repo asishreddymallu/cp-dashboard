@@ -31,6 +31,39 @@ describe("cleanSectionHtml", () => {
     expect(cleanSectionHtml(own)).toBe('<img src="https://espresso.codeforces.com/abc.png" alt="figure" />');
     expect(cleanSectionHtml('<p><img src="https://tracker.example/pixel.png" /></p>')).toBe("<p></p>");
   });
+
+  test("points relative and protocol-relative addresses at the page they came from", () => {
+    const page = "https://codeforces.com/contest/1985/problem/F";
+
+    expect(cleanSectionHtml('<img src="/predownloaded/f.png" />', page)).toBe(
+      '<img src="https://codeforces.com/predownloaded/f.png" />',
+    );
+    expect(cleanSectionHtml('<img src="//espresso.codeforces.com/f.png" />', page)).toBe(
+      '<img src="https://espresso.codeforces.com/f.png" />',
+    );
+    expect(cleanSectionHtml('<a href="/blog/entry/1">editorial</a>', page)).toBe(
+      '<a href="https://codeforces.com/blog/entry/1" target="_blank" rel="noopener noreferrer">editorial</a>',
+    );
+  });
+
+  test("moves Codeforces' own http addresses to https, and leaves other sites' alone", () => {
+    expect(cleanSectionHtml('<img src="http://codeforces.com/f.png" />')).toBe('<img src="https://codeforces.com/f.png" />');
+    expect(cleanSectionHtml('<a href="http://example.org/x">x</a>')).toBe(
+      '<a href="http://example.org/x" target="_blank" rel="noopener noreferrer">x</a>',
+    );
+  });
+
+  test("still drops a link that isn't http, however it's written", () => {
+    expect(cleanSectionHtml('<a href="javascript:alert(1)">x</a>')).toBe(
+      '<a target="_blank" rel="noopener noreferrer">x</a>',
+    );
+  });
+
+  test("keeps Codeforces' strikeout, which the stylesheet draws", () => {
+    const html = '<span class="tex-font-style-strikeout">old</span>';
+
+    expect(cleanSectionHtml(html)).toBe(html);
+  });
 });
 
 describe("limits", () => {
@@ -76,5 +109,14 @@ describe("renderMath", () => {
 
   test("leaves text without TeX alone", () => {
     expect(renderMath("<p>no math here</p>")).toBe("<p>no math here</p>");
+  });
+
+  test("reads two inline formulas back to back as inline, not as a display opener", () => {
+    const html = renderMath("<p>$$$a$$$$$$b$$$, so</p><p>$$$$$$\\sum_{i=1}^n i$$$$$$</p>");
+
+    expect(html).not.toContain("katex-error");
+    expect(html).not.toContain("$$$");
+    expect(html.match(/katex-display/g)).toHaveLength(1);
+    expect(html).toContain(", so</p>");
   });
 });

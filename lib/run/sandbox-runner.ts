@@ -22,7 +22,8 @@ export interface RunnerSandbox {
     stdout(): Promise<string>;
     stderr(): Promise<string>;
   }>;
-  stop(): Promise<unknown>;
+  /** Ends the sandbox for good: no snapshot, nothing left in the project. */
+  delete(): Promise<unknown>;
 }
 
 export interface RunnerDeps {
@@ -39,8 +40,8 @@ const DIDNT_FINISH = "The run didn't finish. Try again.";
 /**
  * One "Run": a sandbox from the runner snapshot, one call that writes the
  * source, the harness and its settings, and one that compiles and runs every
- * input. The sandbox stops after the response, so nobody waits on that; its
- * own timeout is the backstop.
+ * input. The sandbox is deleted after the response, so nobody waits on that;
+ * its own timeout is the backstop.
  */
 export async function runInSandbox(request: RunRequest, deps: RunnerDeps): Promise<RunOutcome> {
   let sandbox: RunnerSandbox;
@@ -50,7 +51,7 @@ export async function runInSandbox(request: RunRequest, deps: RunnerDeps): Promi
     return { kind: "unavailable", reason: creationFailure(error) };
   }
   deps.defer(() =>
-    sandbox.stop().catch((error: unknown) => console.error("[run] couldn't stop the sandbox:", messageOf(error))),
+    sandbox.delete().catch((error: unknown) => console.error("[run] couldn't delete the sandbox:", messageOf(error))),
   );
 
   try {
@@ -101,11 +102,17 @@ function creationFailure(error: unknown): string {
   return "Couldn't start a sandbox. Try again.";
 }
 
-/** The HTTP status on the SDK's APIError, which carries the response. */
+/**
+ * The HTTP status on the SDK's APIError, which carries the response. Read by
+ * shape: the SDK fetches with the npm undici package, whose Response isn't
+ * the global class, so `instanceof Response` is false for it.
+ */
 function statusOf(error: unknown): number | null {
   if (typeof error !== "object" || error === null || !("response" in error)) return null;
   const { response } = error as { response: unknown };
-  return response instanceof Response ? response.status : null;
+  if (typeof response !== "object" || response === null || !("status" in response)) return null;
+  const { status } = response as { status: unknown };
+  return typeof status === "number" ? status : null;
 }
 
 function messageOf(error: unknown): string {

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -19,7 +20,19 @@ import type { Sample } from "@/lib/statements/capture";
 import { pickLanguage, type ServerDraft } from "@/lib/workspace/autosave";
 import { readVimMode, writeVimMode } from "@/lib/workspace/browser-store";
 import type { SaveResult } from "@/lib/workspace/drafts";
-import { customTest, firstToShow, orWhenUnreachable, sampleTests, toRunView, type TestInput } from "@/lib/workspace/run-view";
+import { requestRun } from "@/lib/workspace/run-request";
+import {
+  announce,
+  customTest,
+  firstToShow,
+  orWhenUnreachable,
+  oversized,
+  sampleTests,
+  toRunView,
+  type RunTarget,
+  type RunView,
+  type TestInput,
+} from "@/lib/workspace/run-view";
 import { shortcutFor, type Shortcut } from "@/lib/workspace/shortcuts";
 import type { EditorControls } from "./editor-pane";
 import {
@@ -60,6 +73,16 @@ const UNREACHABLE_RUN: RunCodeResult = {
 };
 const UNREACHABLE_DRAFT: SaveResult = { ok: false, error: "Couldn't reach the server. Your code is kept in this browser." };
 const UNREACHABLE_TEMPLATE: SaveResult = { ok: false, error: "Couldn't reach the server. Try again." };
+/** A deploy gives Server Actions new ids, so an open page's saves stop working until it reloads. */
+const STALE_DRAFT: SaveResult = {
+  ok: false,
+  error: "The dashboard was updated: reload the page to keep saving. Your code is kept in this browser.",
+};
+const STALE_TEMPLATE: SaveResult = { ok: false, error: "The dashboard was updated: reload the page, then try again." };
+
+function whenStale(result: SaveResult): (error: unknown) => SaveResult | null {
+  return (error) => (unstable_isUnrecognizedActionError(error) ? result : null);
+}
 
 /** Old and new labels overlap rather than swap (craft rules), as on Sync now. */
 const FADE = "motion-safe:transition-[opacity,filter]";
@@ -72,11 +95,8 @@ const TAB_SHORTCUTS: Readonly<Partial<Record<Shortcut, TestsTab>>> = {
   "tab-submissions": "submissions",
 };
 
-type RunTarget = "samples" | "custom";
-
-/** The Server Actions the workspace calls, passed down from its page. */
+/** The Server Actions the workspace calls, passed down from its page. Runs go to the run route instead. */
 export interface WorkspaceActions {
-  runCode: (input: unknown) => Promise<RunCodeResult>;
   saveDraft: (input: unknown) => Promise<SaveResult>;
   saveTemplate: (input: unknown) => Promise<SaveResult>;
 }
@@ -116,9 +136,14 @@ export function Workspace({
 }: WorkspaceProps) {
   const send = useMemo(
     () => ({
-      runCode: orWhenUnreachable(actions.runCode, UNREACHABLE_RUN, "a run"),
-      saveDraft: orWhenUnreachable(actions.saveDraft, UNREACHABLE_DRAFT, "saving the draft"),
-      saveTemplate: orWhenUnreachable(actions.saveTemplate, UNREACHABLE_TEMPLATE, "saving the template"),
+      runCode: orWhenUnreachable(requestRun, UNREACHABLE_RUN, "a run"),
+      saveDraft: orWhenUnreachable(actions.saveDraft, UNREACHABLE_DRAFT, "saving the draft", whenStale(STALE_DRAFT)),
+      saveTemplate: orWhenUnreachable(
+        actions.saveTemplate,
+        UNREACHABLE_TEMPLATE,
+        "saving the template",
+        whenStale(STALE_TEMPLATE),
+      ),
     }),
     [actions],
   );
@@ -139,6 +164,11 @@ export function Workspace({
   const [running, setRunning] = useState<RunTarget | null>(null);
   // State lags a render behind: this stops a second run that starts in the same moment.
   const runningNow = useRef(false);
+  /** What the tests panel's live region says: a run starting, then how it went. */
+  const [announcement, setAnnouncement] = useState("");
+  const testsPanel = useRef<HTMLDivElement>(null);
+  /** Set when a tab switch takes away the control that had focus, so focus moves to the new tab. */
+  const refocusTab = useRef(false);
 
   const registerEditor = useCallback((id: LanguageId, controls: EditorControls | null) => {
     editors.current = { ...editors.current, [id]: controls ?? undefined };
@@ -156,8 +186,16 @@ export function Workspace({
   }, []);
 
   function chooseTab(next: TestsTab) {
+    // The panel's content remounts on a switch: if focus was in it, it would fall to the page.
+    if (next !== tabs.tab && testsPanel.current?.contains(document.activeElement)) refocusTab.current = true;
     setTabs((current) => (current.tab === next ? current : { tab: next, direction: tabDirection(current.tab, next) }));
   }
+
+  useEffect(() => {
+    if (!refocusTab.current) return;
+    refocusTab.current = false;
+    testsPanel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [tabs.tab]);
 
   function chooseLanguage(value: string) {
     if (!isLanguageId(value)) return;
@@ -173,15 +211,24 @@ export function Workspace({
     // No samples: the tab says how to add one. No editor yet: it's still loading.
     if (tests.length === 0 || !editor) return;
 
-    const show = target === "samples" ? setSamplesRun : setCustomRun;
-    const expected = tests.map((test) => test.expected);
+    const show = (view: RunView) => {
+      (target === "samples" ? setSamplesRun : setCustomRun)({ view, expected: tests.map((test) => test.expected) });
+      setAnnouncement(announce(target, view, tests.length));
+    };
+    const code = editor.code();
+    // Over a cap, the server would only turn it down: say which, here and now.
+    const tooBig = oversized(code, tests, target);
+    if (tooBig !== null) {
+      show({ kind: "failed", error: tooBig });
+      return;
+    }
     runningNow.current = true;
     setRunning(target);
-    show({ view: { kind: "running" }, expected });
+    show({ kind: "running" });
     void editor.flush();
     try {
-      const view = toRunView(await send.runCode({ language, code: editor.code(), tests, timeLimitMs }));
-      show({ view, expected });
+      const view = toRunView(await send.runCode({ language, code, tests, timeLimitMs }));
+      show(view);
       if (target === "samples" && view.kind === "ran") setSelectedSample(firstToShow(view.results));
     } finally {
       runningNow.current = false;
@@ -293,8 +340,8 @@ export function Workspace({
               </div>
             ))}
           </div>
-          <div className="relative border-t border-border lg:max-h-[45%] lg:overflow-y-auto">
-            <TestsPanel tab={tabs.tab} direction={tabs.direction} onTab={chooseTab}>
+          <div ref={testsPanel} className="relative border-t border-border lg:max-h-[45%] lg:overflow-y-auto">
+            <TestsPanel tab={tabs.tab} direction={tabs.direction} onTab={chooseTab} announcement={announcement}>
               {tabs.tab === "samples" ? (
                 <SamplesContent
                   samples={samples}

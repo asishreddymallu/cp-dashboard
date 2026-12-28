@@ -14,7 +14,6 @@ vi.mock("next/dynamic", async () => {
 });
 
 const actions: WorkspaceActions = {
-  runCode: vi.fn(),
   saveDraft: vi.fn(),
   saveTemplate: vi.fn(),
 };

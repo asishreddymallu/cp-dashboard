@@ -1,8 +1,11 @@
 import katex from "katex";
 
-/** Codeforces writes display math between $$$$$$ and inline math between $$$. */
-const DISPLAY_MATH = /\$\$\$\$\$\$([\s\S]+?)\$\$\$\$\$\$/g;
-const INLINE_MATH = /\$\$\$([\s\S]+?)\$\$\$/g;
+/**
+ * Codeforces writes display math between $$$$$$ and inline math between $$$.
+ * One pass, left to right, as MathJax reads them: two inline formulas written
+ * back to back make a run of six dollars that isn't a display opener.
+ */
+const MATH = /\$\$\$\$\$\$([\s\S]+?)\$\$\$\$\$\$|\$\$\$([\s\S]+?)\$\$\$/g;
 const ENTITY = /&(lt|gt|amp|quot|#39|nbsp);/g;
 const CHARACTERS: Readonly<Record<string, string>> = {
   lt: "<",
@@ -25,7 +28,7 @@ function draw(tex: string, displayMode: boolean): string {
 
 /** A cleaned statement section with its TeX drawn by KaTeX, on the server. */
 export function renderMath(html: string): string {
-  return html
-    .replace(DISPLAY_MATH, (_, tex: string) => draw(tex, true))
-    .replace(INLINE_MATH, (_, tex: string) => draw(tex, false));
+  return html.replace(MATH, (_, display: string | undefined, inline: string | undefined) =>
+    display === undefined ? draw(inline ?? "", false) : draw(display, true),
+  );
 }

@@ -2,12 +2,19 @@ import { z } from "zod";
 import { PROBLEM_ID } from "@/lib/codeforces/problem-id";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { LANGUAGE_IDS } from "@/lib/run/languages";
+import { MAX_CODE_BYTES } from "@/lib/run/limits";
 
-/** Codeforces' own limit on a submission's source, and the tables'. */
-const MAX_CODE_BYTES = 65_536;
+/** How far the browser's clock may be from the server's before its stamp is ignored. */
+const CLOCK_TRUST_MS = 24 * 60 * 60 * 1000;
 
 const code = z.string().refine((text) => new TextEncoder().encode(text).length <= MAX_CODE_BYTES);
-const draftSchema = z.object({ problemId: z.string().regex(PROBLEM_ID), language: z.enum(LANGUAGE_IDS), code });
+const draftSchema = z.object({
+  problemId: z.string().regex(PROBLEM_ID),
+  language: z.enum(LANGUAGE_IDS),
+  code,
+  /** When the browser took this code, by its own clock (epoch ms). */
+  editedAt: z.number().int().positive().optional(),
+});
 const templateSchema = z.object({ language: z.enum(LANGUAGE_IDS), code });
 
 export type SaveResult = { ok: true; savedAt: string } | { ok: false; error: string };
@@ -23,14 +30,21 @@ export interface SaveDeps {
 
 const SIGNED_OUT = "You're signed out. Sign in again to save.";
 
-/** The editor's code for a problem and language, saved as the owner types. */
+/**
+ * The editor's code for a problem and language, saved as the owner types.
+ * It's stamped with the browser's own time for that code, so the browser can
+ * tell its unsaved copy from this draft on one clock (see pickDraft); the
+ * server's time stands in when the browser's clock is far off.
+ */
 export async function saveDraft(input: unknown, deps: SaveDeps): Promise<SaveResult> {
   if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
   const draft = draftSchema.safeParse(input);
   if (!draft.success) return { ok: false, error: "That draft can't be saved." };
 
-  const savedAt = deps.now().toISOString();
-  const { problemId, language, code: text } = draft.data;
+  const now = deps.now();
+  const { problemId, language, code: text, editedAt } = draft.data;
+  const trusted = editedAt !== undefined && Math.abs(editedAt - now.getTime()) <= CLOCK_TRUST_MS;
+  const savedAt = (trusted ? new Date(editedAt) : now).toISOString();
   const row = { platform: CF_PLATFORM, problem_id: problemId, language, code: text, updated_at: savedAt };
   return write(deps, "cp_drafts", row, "platform,problem_id,language", savedAt, "Couldn't save the draft.");
 }

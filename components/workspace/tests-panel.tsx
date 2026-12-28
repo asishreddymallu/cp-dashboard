@@ -74,12 +74,17 @@ interface TestsPanelProps {
   /** The side the shown tab came from; null before the first switch. */
   direction: TabDirection | null;
   onTab: (tab: TestsTab) => void;
+  /**
+   * What screen readers hear: a run starting, then how it went. One live
+   * region that stays put, since the panel's own text is swapped out whole.
+   */
+  announcement?: string;
   /** The shown tab's content. */
   children: ReactNode;
 }
 
 /** The tabs under the editor: Samples, Custom input and Submissions, also on Alt 1, 2 and 3. */
-export function TestsPanel({ tab, direction, onTab, children }: TestsPanelProps) {
+export function TestsPanel({ tab, direction, onTab, announcement = "", children }: TestsPanelProps) {
   const id = useId();
 
   function moveWithKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -131,6 +136,9 @@ export function TestsPanel({ tab, direction, onTab, children }: TestsPanelProps)
       >
         {children}
       </div>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
     </div>
   );
 }
@@ -261,14 +269,14 @@ function RunOutcome({ run, subject, runningText, selected, onSelect }: RunOutcom
   switch (view.kind) {
     case "running":
       return (
-        <p role="status" className="flex items-center gap-2 text-accent">
+        <p className="flex items-center gap-2 text-accent">
           <SpinnerIcon className="shrink-0" />
           {runningText}
         </p>
       );
     case "failed":
       return (
-        <p role="alert" className="flex items-start gap-2 text-bad">
+        <p className="flex items-start gap-2 text-bad">
           <CrossIcon className="mt-0.75 shrink-0" />
           {view.error}
         </p>
@@ -352,14 +360,14 @@ function Summary({ results }: { results: readonly TestResult[] }) {
   const passed = results.filter((result) => result.verdict === "passed").length;
   if (passed === results.length) {
     return (
-      <p role="status" className="flex items-center gap-1.5 font-semibold text-ok motion-safe:animate-chip-in">
+      <p className="flex items-center gap-1.5 font-semibold text-ok motion-safe:animate-chip-in">
         <CheckIcon reveal className="shrink-0" />
         All {results.length} samples passed
       </p>
     );
   }
   return (
-    <p role="status" className="flex items-center gap-1.5 text-bad">
+    <p className="flex items-center gap-1.5 text-bad">
       <CrossIcon className="shrink-0" />
       {passed} of {results.length} samples passed
     </p>
@@ -400,6 +408,12 @@ function TestDetails({ result, expected }: { result: TestResult; expected: strin
       {verdict === "wrong_answer" ? (
         <p className="text-meta text-text-muted">
           Outputs are compared word by word. If the problem accepts more than one answer, yours may still be right.
+        </p>
+      ) : null}
+      {verdict === "ran" && expected !== null ? (
+        <p className="text-meta text-text-muted">
+          Your output is longer than {KEPT_OUTPUT_BYTES / KB} KB, so it couldn&apos;t be compared in full. What was
+          kept matches so far.
         </p>
       ) : null}
     </div>

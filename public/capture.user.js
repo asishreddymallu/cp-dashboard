@@ -55,10 +55,16 @@
   if (!token) return badge("CP Dashboard: set the capture token in the Violentmonkey menu.", false);
 
   // The page as Codeforces sent it, before MathJax drew the math, so its TeX is still $$$…$$$.
-  const response = await fetch(location.href, { credentials: "include" });
-  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  let page;
+  try {
+    const response = await fetch(location.href, { credentials: "include" });
+    if (!response.ok) return badge(`CP Dashboard: couldn't re-read this page (HTTP ${response.status}).`, false);
+    page = new DOMParser().parseFromString(await response.text(), "text/html");
+  } catch {
+    return badge("CP Dashboard: couldn't re-read this page. Reload it to try again.", false);
+  }
   const statement = page.querySelector(".problem-statement");
-  if (!statement) return undefined;
+  if (!statement) return badge("CP Dashboard: no statement on this page to save.", false);
 
   const header = statement.querySelector(".header");
   const sections = [...statement.children]

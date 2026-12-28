@@ -8,6 +8,7 @@ import { problemIdFrom } from "@/lib/codeforces/problem-id";
 /** The craft rules' shake for a field that can't be read: 0, -10, 10, -6, 6, -3, 0 px over 360 ms. */
 const SHAKE: Keyframe[] = [0, -10, 10, -6, 6, -3, 0].map((x) => ({ translate: `${x}px 0` }));
 const SHAKE_MS = 360;
+const NOT_A_PROBLEM = "That isn't a Codeforces problem. Try an id like 1985F, or paste the problem's link.";
 
 /** The Problems page's way into the workspace: an id or a link, read loosely. */
 export function OpenProblem() {
@@ -83,19 +84,19 @@ export function OpenProblemForm({ value, invalid, inputRef, onChange, onSubmit }
           Open
         </button>
       </div>
-      <p
-        id={noteId}
-        aria-live="polite"
-        className={invalid ? "flex items-center gap-1.5 text-meta text-bad" : "text-meta text-text-muted"}
-      >
+      <p id={noteId} className={invalid ? "flex items-center gap-1.5 text-meta text-bad" : "text-meta text-text-muted"}>
         {invalid ? (
           <>
             <CrossIcon className="shrink-0" />
-            That isn&apos;t a Codeforces problem. Try an id like 1985F, or paste the problem&apos;s link.
+            {NOT_A_PROBLEM}
           </>
         ) : (
           "An id like 1985F, or the problem's link from Codeforces."
         )}
+      </p>
+      {/* Speaks only the reason Open failed, not the hint coming back as you type. */}
+      <p role="status" className="sr-only">
+        {invalid ? NOT_A_PROBLEM : ""}
       </p>
     </form>
   );

@@ -33,6 +33,31 @@ describe("saveDraft", () => {
     );
   });
 
+  test("stamps the draft with the browser's own time for the code, the clock its copy uses", async () => {
+    const { upsert, deps: d } = deps();
+    const editedAt = NOW.getTime() - 90_000;
+
+    await expect(saveDraft({ problemId: "1985F", language: "cpp", code: "x", editedAt }, d)).resolves.toEqual({
+      ok: true,
+      savedAt: "2026-12-28T04:58:30.000Z",
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      "cp_drafts",
+      expect.objectContaining({ updated_at: "2026-12-28T04:58:30.000Z" }),
+      "platform,problem_id,language",
+    );
+  });
+
+  test("uses the server's time when the browser's clock is more than a day off", async () => {
+    const { deps: d } = deps();
+    const editedAt = NOW.getTime() + 2 * 24 * 60 * 60 * 1000;
+
+    await expect(saveDraft({ problemId: "1985F", language: "cpp", code: "x", editedAt }, d)).resolves.toEqual({
+      ok: true,
+      savedAt: "2026-12-28T05:00:00.000Z",
+    });
+  });
+
   test("saves an empty draft too: clearing the editor is a change", async () => {
     const { deps: d } = deps();
 

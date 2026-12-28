@@ -174,6 +174,13 @@ describe("pickDraft", () => {
     });
   });
 
+  test("gives a tie to the browser's copy: it was typed as that draft's save began", () => {
+    expect(pickDraft({ server, local: { code: "local", savedAt: Date.parse(server.updatedAt) }, template: null })).toEqual({
+      code: "local",
+      from: "browser",
+    });
+  });
+
   test("starts from the template, or an empty editor, when there's no draft yet", () => {
     expect(pickDraft({ server: null, local: null, template: "tmpl" })).toEqual({ code: "tmpl", from: "template" });
     expect(pickDraft({ server: null, local: null, template: null })).toEqual({ code: "", from: "empty" });

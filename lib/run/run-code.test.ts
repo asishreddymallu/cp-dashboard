@@ -48,6 +48,14 @@ describe("runCode", () => {
     expect(result).toMatchObject({ ok: true, outcome: "ran", results: [{ verdict: "ran" }] });
   });
 
+  test("mends a lone surrogate, which UTF-8 files can't hold, before running", async () => {
+    const { run } = deps({ kind: "ran", compileMs: null, runs: [OK] });
+
+    await runCode({ ...VALID, tests: [{ input: "a\ud800b", expected: null }] }, { isOwner: async () => true, run });
+
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ inputs: ["a\ufffdb"] }));
+  });
+
   test("passes on the compiler's message", async () => {
     const { run } = deps({ kind: "compile_error", output: "error: x", timedOut: false });
 

@@ -1,12 +1,9 @@
 "use server";
 
-import { after } from "next/server";
 import { getOwnerSession } from "@/lib/auth/session";
-import { readRunnerEnv, readSyncEnv } from "@/lib/env";
-import { runCode as runCodeWith, type RunCodeResult } from "@/lib/run/run-code";
-import { runInSandbox } from "@/lib/run/sandbox-runner";
-import { snapshotSandbox } from "@/lib/run/vercel-sandbox";
+import { readSyncEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { writeFailure } from "@/lib/supabase/reason";
 import {
   saveDraft as saveDraftWith,
   saveTemplate as saveTemplateWith,
@@ -22,8 +19,8 @@ const saveDeps: SaveDeps = {
   upsert: async (table, row, onConflict) => {
     try {
       const { supabaseUrl, secretKey } = readSyncEnv();
-      const { error } = await createAdminClient({ supabaseUrl, secretKey }).from(table).upsert(row, { onConflict });
-      return { error: error?.message ?? null };
+      const reply = await createAdminClient({ supabaseUrl, secretKey }).from(table).upsert(row, { onConflict });
+      return { error: writeFailure(reply) };
     } catch (error: unknown) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
@@ -41,17 +38,5 @@ export async function saveTemplate(input: unknown): Promise<SaveResult> {
   return saveTemplateWith(input, saveDeps);
 }
 
-/**
- * The workspace's Run: the owner's code against the given inputs, in a fresh
- * sandbox. The sandbox stops after the reply has gone (after()), so the
- * click only waits for the results.
- */
-export async function runCode(input: unknown): Promise<RunCodeResult> {
-  const runner = readRunnerEnv();
-  return runCodeWith(input, {
-    isOwner,
-    run: runner
-      ? (request) => runInSandbox(request, { createSandbox: snapshotSandbox(runner.snapshotId), defer: after })
-      : null,
-  });
-}
+// Runs go through app/api/run/route.ts: as a Server Action, a minute-long run
+// would hold up every save, since Next runs a page's actions one at a time.

@@ -9,7 +9,7 @@ const STATEMENT_LINES = ["w-full", "w-11/12", "w-full", "w-3/4", "w-5/6", "w-2/3
 export function EditorSkeleton() {
   return (
     <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4">
+      <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-4">
         <span className={`h-7 w-28 ${BAR}`} />
         <span className={`h-3.5 w-32 ${BAR}`} />
       </div>

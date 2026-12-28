@@ -21,9 +21,16 @@ describe("OpenProblemForm", () => {
     const noteId = input.match(/aria-describedby="([^"]+)"/)?.[1];
 
     expect(html).toContain(`<label for="${inputId}"`);
-    expect(html).toContain(`<p id="${noteId}" aria-live="polite"`);
+    expect(html).toContain(`<p id="${noteId}"`);
     expect(textOf(html)).toContain("An id like 1985F, or the problem's link from Codeforces.");
     expect(input).toContain('aria-invalid="false"');
+  });
+
+  test("keeps the hint out of the live region, so typing after a miss isn't talked over", () => {
+    expect(renderForm(false)).toContain('<p role="status" class="sr-only"></p>');
+    expect(renderForm(true)).toContain(
+      '<p role="status" class="sr-only">That isn&#x27;t a Codeforces problem. Try an id like 1985F, or paste the problem&#x27;s link.</p>',
+    );
   });
 
   test("offers Open as the page's one accent button", () => {

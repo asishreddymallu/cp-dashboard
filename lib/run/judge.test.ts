@@ -2,15 +2,15 @@ import { describe, expect, test } from "vitest";
 import type { TestRun } from "./harness";
 import { sameOutput, verdictFor } from "./judge";
 import { LANGUAGE_IDS, LANGUAGES, isLanguageId } from "./languages";
-import { KEPT_OUTPUT_BYTES, runLimitMs } from "./limits";
+import { runLimitMs } from "./limits";
 
 function run(overrides: Partial<TestRun> = {}): TestRun {
   return { status: "ok", stdout: "", stdoutTruncated: false, stderr: "", exitCode: 0, signal: null, ms: 3, ...overrides };
 }
 
 describe("LANGUAGES", () => {
-  test("compiles C++ with the flags the snapshot's precompiled header was built for", () => {
-    expect(LANGUAGES.cpp.compile).toEqual(["g++", "-std=c++20", "-O2", "-o", "solution", "solution.cpp"]);
+  test("compiles C++ with the snapshot's precompiled-header flags, and ONLINE_JUDGE as on Codeforces", () => {
+    expect(LANGUAGES.cpp.compile).toEqual(["g++", "-std=c++20", "-O2", "-DONLINE_JUDGE", "-o", "solution", "solution.cpp"]);
     expect(LANGUAGES.cpp.run).toEqual(["./solution"]);
   });
 
@@ -75,8 +75,17 @@ describe("verdictFor", () => {
     expect(verdictFor(run({ status, stdout: "3 7" }), "3 7")).toBe(verdict);
   });
 
-  test("can't pass output it had to cut short, unless the expected output is just as long", () => {
-    expect(verdictFor(run({ stdout: "1", stdoutTruncated: true }), "1")).toBe("wrong_answer");
-    expect(verdictFor(run({ stdout: "1", stdoutTruncated: true }), "x".repeat(KEPT_OUTPUT_BYTES + 1))).toBe("ran");
+  test("calls output cut short wrong when the tokens it kept already differ", () => {
+    expect(verdictFor(run({ stdout: "1 9 3", stdoutTruncated: true }), "1 2 3 4")).toBe("wrong_answer");
+  });
+
+  test("calls output cut short wrong when it already has more tokens than expected", () => {
+    expect(verdictFor(run({ stdout: "1 2 3 ", stdoutTruncated: true }), "1 2")).toBe("wrong_answer");
+  });
+
+  test("can't call output cut short either way while what it kept still matches", () => {
+    // Padding can push right output past the kept start; the last token may be cut too.
+    expect(verdictFor(run({ stdout: "1      2      ", stdoutTruncated: true }), "1 2")).toBe("ran");
+    expect(verdictFor(run({ stdout: "1 2 3", stdoutTruncated: true }), "1 2 345")).toBe("ran");
   });
 });

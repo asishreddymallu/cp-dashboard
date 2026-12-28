@@ -1,8 +1,66 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import type { TestRun } from "@/lib/run/harness";
-import { customTest, firstToShow, orWhenUnreachable, sampleTests, toRunView } from "./run-view";
+import {
+  announce,
+  customTest,
+  firstToShow,
+  orWhenUnreachable,
+  oversized,
+  sampleTests,
+  toRunView,
+} from "./run-view";
 
 const RUN: TestRun = { status: "ok", stdout: "3\n", stdoutTruncated: false, stderr: "", exitCode: 0, signal: null, ms: 12 };
+
+describe("oversized", () => {
+  const big = "x".repeat(262_145);
+
+  test("lets a run within the runner's caps through", () => {
+    expect(oversized("int main() {}", [{ input: "1\n", expected: "2\n" }], "samples")).toBeNull();
+  });
+
+  test("names what's over its cap, before anything is sent", () => {
+    expect(oversized("x".repeat(65_537), [], "samples")).toBe("Your code is over 64 KB, Codeforces' limit.");
+    expect(oversized("", [{ input: big, expected: null }], "custom")).toBe(
+      "The custom input is over 256 KB, the most a run takes.",
+    );
+    expect(oversized("", [{ input: "1", expected: "2" }, { input: "1", expected: big }], "samples")).toBe(
+      "Sample 2's expected output is over 256 KB, the most a run takes.",
+    );
+  });
+});
+
+describe("announce", () => {
+  test("says a run started", () => {
+    expect(announce("samples", { kind: "running" }, 3)).toBe("Running 3 samples");
+    expect(announce("samples", { kind: "running" }, 1)).toBe("Running 1 sample");
+    expect(announce("custom", { kind: "running" }, 1)).toBe("Running your input");
+  });
+
+  test("says how a run of the samples went", () => {
+    const passed = { verdict: "passed" as const, run: RUN };
+    const wrong = { verdict: "wrong_answer" as const, run: RUN };
+
+    expect(announce("samples", { kind: "ran", results: [passed, passed] }, 2)).toBe("All 2 samples passed");
+    expect(announce("samples", { kind: "ran", results: [passed, wrong] }, 2)).toBe("1 of 2 samples passed");
+  });
+
+  test("gives the custom input's verdict in words", () => {
+    expect(announce("custom", { kind: "ran", results: [{ verdict: "wrong_answer", run: RUN }] }, 1)).toBe(
+      "Custom input wrong answer",
+    );
+  });
+
+  test("says why a run didn't happen or didn't compile", () => {
+    expect(announce("samples", { kind: "failed", error: "Couldn't start a sandbox. Try again." }, 2)).toBe(
+      "Couldn't start a sandbox. Try again.",
+    );
+    expect(announce("custom", { kind: "compile_error", output: "", timedOut: false }, 1)).toBe("Compilation error");
+    expect(announce("custom", { kind: "compile_error", output: "", timedOut: true }, 1)).toBe(
+      "Compilation took too long",
+    );
+  });
+});
 
 describe("toRunView", () => {
   test("shows each test's result after a run", () => {
@@ -84,5 +142,13 @@ describe("orWhenUnreachable", () => {
 
     await expect(send()).resolves.toBe(-1);
     expect(consoleError).toHaveBeenCalledWith("[workspace] doubling didn't reach the server:", failure);
+  });
+
+  test("answers with what the caller makes of an error it knows better", async () => {
+    const stale = new Error("Server Action not found");
+    const explain = (error: unknown) => (error === stale ? -2 : null);
+    const send = orWhenUnreachable(async () => Promise.reject<number>(stale), -1, "doubling", explain);
+
+    await expect(send()).resolves.toBe(-2);
   });
 });

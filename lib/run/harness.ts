@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LANGUAGES, type LanguageId } from "./languages";
-import { COMPILE_LIMIT_MS, KEPT_OUTPUT_BYTES, RUN_BUDGET_MS, WRITE_LIMIT_BYTES } from "./limits";
+import { COMPILE_LIMIT_MS, KEPT_OUTPUT_BYTES, RUN_BUDGET_MS, STACK_LIMIT_BYTES, WRITE_LIMIT_BYTES } from "./limits";
 
 /*
  * The runner's harness: a Python script that runs in the sandbox beside the
@@ -23,6 +23,7 @@ export interface HarnessConfig {
   budgetMs: number;
   keptBytes: number;
   writeLimitBytes: number;
+  stackLimitBytes: number;
 }
 
 export function harnessConfig(language: LanguageId, inputs: string[], runLimitMs: number): HarnessConfig {
@@ -36,11 +37,13 @@ export function harnessConfig(language: LanguageId, inputs: string[], runLimitMs
     budgetMs: RUN_BUDGET_MS,
     keptBytes: KEPT_OUTPUT_BYTES,
     writeLimitBytes: WRITE_LIMIT_BYTES,
+    stackLimitBytes: STACK_LIMIT_BYTES,
   };
 }
 
 /** No backslashes or template placeholders in here: it's kept as written. */
 export const HARNESS_PY = `import json
+import os
 import resource
 import subprocess
 import time
@@ -70,20 +73,31 @@ def compile_source(command, limit_ms):
     return {"ok": ok, "output": text, "timedOut": timed_out, "ms": elapsed_ms(started)}
 
 
-def limit_writes(limit_bytes):
+def child_limits(config):
     def apply():
-        resource.setrlimit(resource.RLIMIT_FSIZE, (limit_bytes, limit_bytes))
+        writes = config["writeLimitBytes"]
+        resource.setrlimit(resource.RLIMIT_FSIZE, (writes, writes))
+        stack = config["stackLimitBytes"]
+        _, hard = resource.getrlimit(resource.RLIMIT_STACK)
+        if hard != resource.RLIM_INFINITY:
+            stack = min(stack, hard)
+        resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
     return apply
 
 
+def wrote_too_much(limit):
+    # Python ignores SIGXFSZ, so its writes fail instead: the files' sizes tell.
+    return any(os.path.getsize(path) >= limit for path in ("output.txt", "errors.txt"))
+
+
 def run_test(command, test_input, config):
-    with open("input.txt", "w", encoding="utf-8") as handle:
+    with open("input.txt", "w", encoding="utf-8", errors="replace") as handle:
         handle.write(test_input)
     started = time.perf_counter()
     with open("input.txt", "rb") as stdin, open("output.txt", "wb") as stdout, open("errors.txt", "wb") as stderr:
         process = subprocess.Popen(
             command, stdin=stdin, stdout=stdout, stderr=stderr,
-            preexec_fn=limit_writes(config["writeLimitBytes"]),
+            preexec_fn=child_limits(config),
         )
         try:
             code, timed_out = process.wait(timeout=config["runLimitMs"] / 1000), False
@@ -102,6 +116,7 @@ def run_test(command, test_input, config):
         "stdout": stdout_text,
         "stdoutTruncated": truncated,
         "stderr": stderr_text,
+        "outputLimit": wrote_too_much(config["writeLimitBytes"]),
     }
 
 
@@ -136,6 +151,8 @@ const rawRunSchema = z.union([
     stdout: z.string(),
     stdoutTruncated: z.boolean(),
     stderr: z.string(),
+    /** It filled its output to the write limit: how a Python program's overflow shows. */
+    outputLimit: z.boolean().optional(),
   }),
 ]);
 
@@ -177,9 +194,9 @@ export function toTestRun(raw: RawRun): TestRun {
   };
 }
 
-function statusOf({ timedOut, exitCode, signal }: Exclude<RawRun, { skipped: true }>): TestStatus {
+function statusOf({ timedOut, exitCode, signal, outputLimit }: Exclude<RawRun, { skipped: true }>): TestStatus {
   if (timedOut) return "time_limit";
-  if (signal === SIGXFSZ) return "output_limit";
+  if (outputLimit === true || signal === SIGXFSZ) return "output_limit";
   if (signal !== null || exitCode !== 0) return "runtime_error";
   return "ok";
 }

@@ -6,6 +6,8 @@ import { cleanSectionHtml, parseMemoryLimitMb, parseTimeLimitMs } from "./clean"
 
 /** A Codeforces statement is a few KB; this leaves room for long samples and nothing more. */
 export const MAX_CAPTURE_BYTES = 600_000;
+/** What cp_statements keeps of sections and samples together (its size CHECK, in the migration). */
+export const MAX_STORED_BYTES = 524_288;
 export const SECTION_KINDS = ["legend", "input", "output", "interaction", "note", "other"] as const;
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
@@ -35,7 +37,8 @@ export interface StatementRow {
 
 export interface CaptureRequest {
   authorization: string | null;
-  body: string;
+  /** Reads the body, or gives null once it passes MAX_CAPTURE_BYTES; called only after the token checks out. */
+  readBody: () => Promise<string | null>;
 }
 
 export interface CaptureResponse {
@@ -72,11 +75,10 @@ const fail = (status: CaptureResponse["status"], error: string): CaptureResponse
 export async function captureStatement(request: CaptureRequest, deps: CaptureDeps): Promise<CaptureResponse> {
   if (!deps.token) return fail(503, "Statement capture isn't set up: STATEMENT_CAPTURE_TOKEN is missing.");
   if (!tokenMatches(request.authorization, deps.token)) return fail(401, "Wrong or missing capture token.");
-  if (new TextEncoder().encode(request.body).length > MAX_CAPTURE_BYTES) {
-    return fail(413, "That page is too big to be a statement.");
-  }
+  const body = await request.readBody();
+  if (body === null) return fail(413, "That page is too big to be a statement.");
 
-  const page = captureSchema.safeParse(parseJson(request.body));
+  const page = captureSchema.safeParse(parseJson(body));
   if (!page.success) return fail(400, "That isn't a capture the dashboard can read.");
   const problem = problemFromUrl(page.data.url);
   if (!problem) return fail(400, "Only Codeforces problem pages can be saved.");
@@ -88,7 +90,7 @@ export async function captureStatement(request: CaptureRequest, deps: CaptureDep
     time_limit_ms: parseTimeLimitMs(page.data.timeLimit),
     memory_limit_mb: parseMemoryLimitMb(page.data.memoryLimit),
     sections: page.data.sections.flatMap(({ kind, title, html }) => {
-      const cleaned = cleanSectionHtml(html);
+      const cleaned = cleanSectionHtml(html, problem.url);
       if (isEmpty(cleaned)) return [];
       return [title ? { kind, title, html: cleaned } : { kind, html: cleaned }];
     }),
@@ -96,6 +98,10 @@ export async function captureStatement(request: CaptureRequest, deps: CaptureDep
     source_url: problem.url,
     captured_at: deps.now().toISOString(),
   };
+  // Cleaning can add to the HTML, so measure what the table's CHECK will.
+  if (jsonbTextBytes(row.sections) + jsonbTextBytes(row.samples) > MAX_STORED_BYTES) {
+    return fail(413, "That statement is too big to keep.");
+  }
   const { error } = await deps.save(row);
   if (error) {
     console.error(`[statements] saving ${problem.problemId} failed:`, error);
@@ -118,6 +124,47 @@ function parseJson(text: string): unknown {
   } catch {
     return null;
   }
+}
+
+/**
+ * A request's body as text, or null once it passes `limit` bytes. It stops
+ * reading there, so a body sent without Content-Length (chunked) can't make
+ * the function hold more.
+ */
+export async function readCapped(request: Request, limit: number): Promise<string | null> {
+  if (Number(request.headers.get("content-length") ?? "0") > limit) return null;
+  if (request.body === null) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/**
+ * The bytes `value` takes as Postgres prints jsonb, which is what the
+ * cp_statements size CHECK measures: JSON with a space after each ":" and ",".
+ */
+export function jsonbTextBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length + addedSpaces(value);
+}
+
+function addedSpaces(value: unknown): number {
+  if (Array.isArray(value)) {
+    return Math.max(value.length - 1, 0) + value.reduce((sum: number, item: unknown) => sum + addedSpaces(item), 0);
+  }
+  if (typeof value !== "object" || value === null) return 0;
+  const values = Object.values(value).filter((item) => item !== undefined);
+  return values.length + Math.max(values.length - 1, 0) + values.reduce((sum: number, item) => sum + addedSpaces(item), 0);
 }
 
 function isEmpty(html: string): boolean {

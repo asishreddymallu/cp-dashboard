@@ -12,7 +12,7 @@ function fakeSandbox(reply: Reply) {
   const calls = {
     writes: [] as { path: string; content: Buffer }[][],
     commands: [] as { cmd: string; args: string[]; timeoutMs: number }[],
-    stops: 0,
+    deletes: 0,
   };
   const sandbox: RunnerSandbox = {
     writeFiles: async (files) => {
@@ -23,8 +23,8 @@ function fakeSandbox(reply: Reply) {
       if (reply instanceof Error) throw reply;
       return { exitCode: reply.exitCode ?? 0, stdout: async () => reply.stdout ?? "", stderr: async () => reply.stderr ?? "" };
     },
-    stop: async () => {
-      calls.stops += 1;
+    delete: async () => {
+      calls.deletes += 1;
     },
   };
   return { sandbox, calls };
@@ -88,17 +88,17 @@ describe("runInSandbox", () => {
     await expect(outcome).resolves.toEqual({ kind: "compile_error", output: "error: x", timedOut: false });
   });
 
-  test("stops the sandbox only after the response has gone", async () => {
+  test("deletes the sandbox only after the response has gone", async () => {
     const { outcome, calls, deferred } = run(harnessReply({ compile: null, runs: [RAN] }));
     await outcome;
 
-    expect(calls.stops).toBe(0);
+    expect(calls.deletes).toBe(0);
     expect(deferred).toHaveLength(1);
     await deferred[0]?.();
-    expect(calls.stops).toBe(1);
+    expect(calls.deletes).toBe(1);
   });
 
-  test("still stops the sandbox when a call fails, and says the run didn't finish", async () => {
+  test("still deletes the sandbox when a call fails, and says the run didn't finish", async () => {
     const { outcome, deferred } = run(new Error("socket hang up"));
 
     await expect(outcome).resolves.toEqual({ kind: "unavailable", reason: "The run didn't finish. Try again." });
@@ -117,6 +117,16 @@ describe("runInSandbox", () => {
       reason: "Runs are paused: this month's free sandbox allowance is used up.",
     });
     expect(deferred).toHaveLength(0);
+  });
+
+  test("recognises the allowance error whatever class its response is", async () => {
+    // The SDK fetches with npm undici, whose Response isn't the global class.
+    const quota = Object.assign(new Error("Payment required"), { response: { status: 402, ok: false } });
+    const { outcome } = run({}, async () => {
+      throw quota;
+    });
+
+    await expect(outcome).resolves.toMatchObject({ reason: "Runs are paused: this month's free sandbox allowance is used up." });
   });
 
   test("says when a sandbox couldn't start for any other reason", async () => {

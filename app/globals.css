@@ -117,6 +117,9 @@
   --animate-tab-from-right: tab-from-right 180ms ease-out both;
   --animate-tab-from-left: tab-from-left 180ms ease-out both;
 
+  /* The run spinner's arc: eased like everything that moves, never linear (craft rules). */
+  --animate-spin: spin 1s ease-in-out infinite;
+
   @keyframes tab-from-right {
     from {
       opacity: 0;
@@ -212,10 +215,15 @@
     margin-top: 0.25rem;
   }
 
+  /* As the mockups' links: text-coloured, amber on hover. Amber at rest stays the main action's. */
   .statement a {
-    color: var(--color-accent);
+    color: var(--color-text);
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  .statement a:hover {
+    color: var(--color-accent);
   }
 
   .statement img {
@@ -252,8 +260,11 @@
   }
 
   /* Codeforces' own formatting classes, kept by the cleaner. */
+  /* Code in prose: the code font's slashed zero, ligatures off, as in the editor. */
   .statement .tex-font-style-tt {
     font-family: var(--font-mono);
+    font-feature-settings: var(--font-mono--font-feature-settings);
+    font-variant-ligatures: none;
   }
 
   .statement .tex-font-style-bf {

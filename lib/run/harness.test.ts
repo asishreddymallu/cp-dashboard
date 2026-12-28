@@ -110,6 +110,32 @@ describe.skipIf(!hasToolchain)("the harness, run here with this machine's python
     expect(clipped.runs[0]).toMatchObject({ stdout: "xxxxxxxxxx", stdoutTruncated: true, exitCode: 0 });
   });
 
+  test("stops a Python run that writes too much, though Python ignores the signal", async () => {
+    const result = await harness("python", "while True:\n    print('x' * 100)\n", [""], { writeLimitBytes: 1024 });
+
+    expect(toTestRun(result.runs[0] ?? { skipped: true }).status).toBe("output_limit");
+  });
+
+  test("gives a run a deep stack, as Codeforces does", async () => {
+    // About 60 MB of frames: past the usual 8 MB default, well within 256 MB.
+    const deep = `#include <cstdio>
+int depth(int n) { volatile char pad[256]; pad[0] = (char)n; return n == 0 ? pad[0] : depth(n - 1) + pad[0]; }
+int main() { std::printf("%d\\n", depth(200000) != 0); }
+`;
+
+    const result = await harness("cpp", deep, [""]);
+
+    expect(toTestRun(result.runs[0] ?? { skipped: true })).toMatchObject({ status: "ok", stdout: "1\n" });
+  });
+
+  test("compiles C++ with ONLINE_JUDGE defined, as Codeforces does", async () => {
+    const judge = '#include <cstdio>\nint main() {\n#ifdef ONLINE_JUDGE\n  std::puts("judge");\n#endif\n}\n';
+
+    const result = await harness("cpp", judge, [""]);
+
+    expect(result.runs[0]).toMatchObject({ stdout: "judge\n" });
+  });
+
   test("runs Python without compiling", async () => {
     const result = await harness("python", "a, b = map(int, input().split())\nprint(a + b)\n", ["5 6\n"]);
 

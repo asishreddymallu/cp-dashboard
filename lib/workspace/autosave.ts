@@ -115,7 +115,12 @@ export interface BrowserDraft {
 
 export type DraftSource = "browser" | "draft" | "template" | "empty";
 
-/** What the editor opens with: the newest of the browser's copy and the saved draft, else the template. */
+/**
+ * What the editor opens with: the newer of the browser's copy and the saved
+ * draft, else the template. Both carry the browser's clock (saveDraft stamps
+ * a draft with the time the browser took its code), and a tie goes to the
+ * copy: it can only hold code typed after that draft's save began.
+ */
 export function pickDraft({
   server,
   local,
@@ -125,7 +130,7 @@ export function pickDraft({
   local: BrowserDraft | null;
   template: string | null;
 }): { code: string; from: DraftSource } {
-  if (local && (!server || local.savedAt > Date.parse(server.updatedAt))) return { code: local.code, from: "browser" };
+  if (local && (!server || local.savedAt >= Date.parse(server.updatedAt))) return { code: local.code, from: "browser" };
   if (server) return { code: server.code, from: "draft" };
   if (template !== null) return { code: template, from: "template" };
   return { code: "", from: "empty" };

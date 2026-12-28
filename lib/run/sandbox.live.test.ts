@@ -84,4 +84,32 @@ describe.skipIf(runner === null)("the runner against Vercel Sandbox", () => {
     expect(result).toMatchObject({ ok: true, outcome: "ran", results: [{ verdict: "passed" }] });
     console.log(`python click to results: ${ms} ms`);
   });
+
+  test("stops a Python run that writes too much", async () => {
+    const [result] = await timed(() =>
+      runCode(
+        { language: "python", code: "while True:\n    print('x' * 1000)\n", tests: [{ input: "", expected: null }], timeLimitMs: null },
+        deps,
+      ),
+    );
+
+    expect(result).toMatchObject({ ok: true, outcome: "ran", results: [{ verdict: "output_limit" }] });
+  });
+
+  test("gives C++ Codeforces' deep stack, with ONLINE_JUDGE defined", async () => {
+    const deep = `#include <bits/stdc++.h>
+int depth(int n) { volatile char pad[256]; pad[0] = (char)n; return n == 0 ? pad[0] : depth(n - 1) + pad[0]; }
+int main() {
+#ifdef ONLINE_JUDGE
+  std::printf("%d\\n", depth(200000) != 0);
+#endif
+}
+`;
+    const [result, ms] = await timed(() =>
+      runCode({ language: "cpp", code: deep, tests: [{ input: "", expected: "1" }], timeLimitMs: 2000 }, deps),
+    );
+
+    expect(result).toMatchObject({ ok: true, outcome: "ran", results: [{ verdict: "passed" }] });
+    console.log(`deep-stack C++ click to results: ${ms} ms`);
+  });
 }, 180_000);

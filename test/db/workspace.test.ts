@@ -1,5 +1,6 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { jsonbTextBytes } from "@/lib/statements/capture";
 import { asRole, createTestDatabase } from "./pglite";
 
 /*
@@ -109,6 +110,19 @@ describe("cp_statements", () => {
     const huge = JSON.stringify([{ kind: "legend", html: "x".repeat(STATEMENT_LIMIT_BYTES) }]);
 
     await expect(asServer((tx) => insertStatement(tx, { sections: huge }))).rejects.toThrow(/check constraint/);
+  });
+
+  it("measures stored JSON exactly as the capture route does before it saves", async () => {
+    const value = [
+      { kind: "legend", html: '<p>"Quoted" \\ back, é, 𝑥, tab\there,\nnew line</p>' },
+      { kind: "note", title: "Note", html: "<p>x</p>" },
+      { input: "1 2\n", output: "3\n" },
+    ];
+    const { rows } = await db.query<{ bytes: number }>("select octet_length($1::jsonb::text) as bytes", [
+      JSON.stringify(value),
+    ]);
+
+    expect(rows[0]?.bytes).toBe(jsonbTextBytes(value));
   });
 });
 

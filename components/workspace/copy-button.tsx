@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckIcon } from "@/components/ui/icons";
+import { CheckIcon, CrossIcon } from "@/components/ui/icons";
 
 /** How long "Copied" shows before the button reads "Copy" again. */
 const CONFIRM_MS = 1500;
@@ -46,6 +46,7 @@ export function CopyButton({ text, what }: CopyButtonProps) {
       </button>
       <span role="status" className="sr-only">
         {state === "copied" ? `Copied ${what}` : ""}
+        {state === "failed" ? `Couldn't copy ${what}` : ""}
       </span>
     </>
   );
@@ -61,7 +62,14 @@ export function CopyLabel({ state, what }: { state: CopyState; what: string }) {
       </span>
     );
   }
-  if (state === "failed") return <span className="text-bad">Couldn&apos;t copy</span>;
+  if (state === "failed") {
+    return (
+      <span className="inline-flex items-center gap-1 text-bad">
+        <CrossIcon className="shrink-0" />
+        Couldn&apos;t copy
+      </span>
+    );
+  }
   return (
     <>
       Copy<span className="sr-only"> {what}</span>

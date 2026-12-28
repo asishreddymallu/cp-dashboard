@@ -92,7 +92,9 @@ the check.
 
 Keyboard: Ctrl+Enter runs samples, Ctrl+Shift+Enter runs the custom input,
 Ctrl+S saves the draft, Alt+1/2/3 pick the tests tab, and Esc then Tab leaves
-the editor. Ctrl+K opens the command palette.
+the editor (Esc twice with Vim keys, since the first leaves insert mode). A
+shortcut that switches the tests tab moves focus to that tab rather than
+dropping it. Ctrl+K opens the command palette.
 
 ## Avoid
 

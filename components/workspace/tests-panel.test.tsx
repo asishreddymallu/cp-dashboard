@@ -64,6 +64,13 @@ describe("TestsPanel", () => {
     expect(panel({ direction: "left" })).toContain("motion-safe:animate-tab-from-left");
     expect(panel()).not.toContain("animate-tab-from");
   });
+
+  test("tells screen readers how a run went from one live region outside the swapped content", () => {
+    const html = panel({ announcement: "1 of 2 samples passed" });
+
+    expect(html).toContain('<p role="status" class="sr-only">1 of 2 samples passed</p>');
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+  });
 });
 
 describe("tabDirection", () => {
@@ -86,7 +93,6 @@ describe("SamplesContent", () => {
     const html = samplesTab({ view: { kind: "running" }, expected: [] });
 
     expect(textOf(html)).toBe("Running 2 samples…");
-    expect(html).toContain('role="status"');
     expect(html).toContain('data-icon="spinner"');
   });
 
@@ -168,8 +174,16 @@ describe("SamplesContent", () => {
   test("says why a run couldn't happen", () => {
     const html = samplesTab({ view: { kind: "failed", error: "The run didn't finish. Try again." }, expected: [] });
 
-    expect(html).toContain('role="alert"');
+    expect(html).toContain('data-icon="cross"');
     expect(textOf(html)).toBe("The run didn't finish. Try again.");
+  });
+
+  test("says when output too long to compare in full still matches as far as it was kept", () => {
+    const long: TestResult = { verdict: "ran", run: { ...RUN, stdoutTruncated: true } };
+
+    expect(textOf(samplesTab(ran([long, { verdict: "passed", run: RUN }]), 0))).toContain(
+      "Your output is longer than 64 KB, so it couldn't be compared in full.",
+    );
   });
 
   test("says that only the first ten samples run", () => {

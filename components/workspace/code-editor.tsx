@@ -47,7 +47,8 @@ const THEME = EditorView.theme(
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--color-surface)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-accent)" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--color-surface-active)" },
-    "&.cm-focused": { outline: "none" },
+    // The focus ring (craft rules), drawn inside the editor so the pane's edges don't clip it.
+    "&.cm-focused": { outline: "1px solid var(--color-accent)", outlineOffset: "-1px" },
   },
   { dark: true },
 );
@@ -84,6 +85,13 @@ export function CodeEditor(props: CodeEditorProps) {
   // The first render's props build the editor; later ones reach it through these refs.
   const opening = useRef(props);
   const latest = useRef(props);
+  /*
+   * The editor's state when its effect last cleaned up. Next keeps a page you
+   * leave mounted but hidden (cacheComponents), and React re-runs effects
+   * when it shows again: the editor comes back from this, with your code and
+   * undo history, not from the code it first opened with.
+   */
+  const kept = useRef<EditorState | null>(null);
 
   useEffect(() => {
     latest.current = props;
@@ -95,7 +103,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const { language, initialCode, vimMode, label, describedBy } = opening.current;
     const editor = new EditorView({
       parent,
-      state: EditorState.create({
+      state: kept.current ?? EditorState.create({
         doc: initialCode,
         extensions: [
           // Vim's keys must come before the others to win.
@@ -131,6 +139,7 @@ export function CodeEditor(props: CodeEditorProps) {
     });
     view.current = editor;
     return () => {
+      kept.current = editor.state;
       editor.destroy();
       view.current = null;
     };

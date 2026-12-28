@@ -16,14 +16,16 @@ export interface Language {
 /**
  * The C++ flags are the ones the runner snapshot precompiled <bits/stdc++.h>
  * for (scripts/sandbox-snapshot.mjs): with any others, every compile would
- * parse the whole header again.
+ * parse the whole header again. ONLINE_JUDGE is defined as on Codeforces, so
+ * a template's `#ifndef ONLINE_JUDGE` debugging stays out; the header never
+ * mentions it, so the precompiled copy still applies.
  */
 export const LANGUAGES: Readonly<Record<LanguageId, Language>> = {
   cpp: {
     id: "cpp",
     label: "C++20 (GCC)",
     fileName: "solution.cpp",
-    compile: ["g++", "-std=c++20", "-O2", "-o", "solution", "solution.cpp"],
+    compile: ["g++", "-std=c++20", "-O2", "-DONLINE_JUDGE", "-o", "solution", "solution.cpp"],
     run: ["./solution"],
   },
   python: {

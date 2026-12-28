@@ -32,5 +32,6 @@ describe("CopyLabel", () => {
 
     expect(textOf(html)).toBe("Couldn't copy");
     expect(html).toContain("text-bad");
+    expect(html).toContain('data-icon="cross"');
   });
 });

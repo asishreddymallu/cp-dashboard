@@ -20,8 +20,9 @@ const AUTOSAVE_DELAY_MS = 1000;
 /** How often "Draft saved 12 s ago" catches up with the clock. */
 const TICK_MS = 1000;
 
+/** DESIGN.md's secondary button: 36 px, a border-strong outline, text-coloured words. */
 const SMALL_BUTTON =
-  "inline-flex h-8 items-center rounded-control border border-border-strong px-3 whitespace-nowrap text-text-muted hover:bg-surface-hover hover:text-text aria-disabled:cursor-wait";
+  "inline-flex h-9 items-center rounded-control border border-border-strong px-3 whitespace-nowrap text-text hover:bg-surface-hover aria-disabled:cursor-wait";
 
 /** What the workspace needs from an open editor. */
 export interface EditorControls {
@@ -82,7 +83,8 @@ export function EditorPane({
   const [autosave] = useState(() =>
     createAutosave({
       save: async (code) => {
-        const result = await saveDraft({ problemId, language, code });
+        // Stamped with this browser's clock, the one its copy of the draft uses (see pickDraft).
+        const result = await saveDraft({ problemId, language, code, editedAt: Date.now() });
         if (result.ok) clearBrowserDraft(localStorage, storageKey, code);
         return result;
       },
@@ -93,13 +95,18 @@ export function EditorPane({
     }),
   );
   const code = useRef(opening.code);
+  // This effect runs again each time a hidden page shows (cacheComponents): resave once only.
+  const resaved = useRef(false);
   const [templateNote, setTemplateNote] = useState<TemplateNote>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   useEffect(() => {
     onControls(language, { code: () => code.current, flush: autosave.flush });
     // Edits that never reached the server (a closed tab, a lost connection): save them now.
-    if (opening.from === "browser") autosave.change(opening.code);
+    if (opening.from === "browser" && !resaved.current) {
+      resaved.current = true;
+      autosave.change(opening.code);
+    }
 
     const flushWhenHidden = () => {
       if (document.visibilityState === "hidden") void autosave.flush();
@@ -135,7 +142,7 @@ export function EditorPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2 text-meta">
+      <div className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2 text-meta">
         <span className="rounded-chip bg-surface-active px-3 py-1.5 font-mono">{LANGUAGES[language].fileName}</span>
         <SaveStatus state={saveState} />
         <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -172,7 +179,8 @@ export function EditorPane({
         />
       </div>
       <p id={hintId} className="sr-only">
-        Control Enter runs the samples. To leave the editor, press Escape, then Tab.
+        {/* With Vim keys, the first Escape only leaves insert mode. */}
+        Control Enter runs the samples. To leave the editor, press Escape{vimMode ? " twice" : ""}, then Tab.
       </p>
     </div>
   );
