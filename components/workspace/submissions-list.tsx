@@ -1,14 +1,24 @@
 import { VerdictChip } from "@/components/ui/verdict-chip";
+import { submissionUrl } from "@/lib/codeforces/problem-id";
 import { formatIstDateTime } from "@/lib/date";
 import { submissionVerdict } from "@/lib/workspace/format";
 import type { WorkspaceSubmission } from "@/lib/workspace/load";
 
-/** Your Codeforces submissions to the problem, newest first, as the sync stored them. */
-export function SubmissionsList({ submissions }: { submissions: readonly WorkspaceSubmission[] }) {
+interface SubmissionsListProps {
+  problemId: string;
+  submissions: readonly WorkspaceSubmission[];
+}
+
+/**
+ * Your Codeforces submissions to the problem, newest first: the synced ones,
+ * and those the verdict watch saved. Each time links to its submission.
+ */
+export function SubmissionsList({ problemId, submissions }: SubmissionsListProps) {
   if (submissions.length === 0) {
     return (
       <p className="text-text-muted">
-        No submissions to this problem yet. After you submit on Codeforces, the next sync brings them here.
+        No submissions to this problem yet. Submit from here and the verdict shows below the tests; ones made on
+        Codeforces itself arrive with the next sync.
       </p>
     );
   }
@@ -17,6 +27,7 @@ export function SubmissionsList({ submissions }: { submissions: readonly Workspa
     <ul aria-label="Your submissions" className="flex flex-col">
       {submissions.map((submission) => {
         const { tone, label } = submissionVerdict(submission.verdict, submission.passedTestCount);
+        const when = formatIstDateTime(Date.parse(submission.submittedAt));
         return (
           <li
             key={submission.id}
@@ -27,9 +38,16 @@ export function SubmissionsList({ submissions }: { submissions: readonly Workspa
             {submission.memoryKb === null ? null : (
               <span className="font-mono text-meta text-text-muted">{submission.memoryKb} KB</span>
             )}
-            <time dateTime={submission.submittedAt} className="text-meta text-text-muted sm:ml-auto">
-              {formatIstDateTime(Date.parse(submission.submittedAt))}
-            </time>
+            <a
+              href={submissionUrl(problemId, submission.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-meta whitespace-nowrap text-text-muted hover:text-accent sm:ml-auto"
+            >
+              <time dateTime={submission.submittedAt}>{when}</time>
+              <span aria-hidden="true"> ↗</span>
+              <span className="sr-only">, submission {submission.id} on Codeforces (opens in a new tab)</span>
+            </a>
           </li>
         );
       })}

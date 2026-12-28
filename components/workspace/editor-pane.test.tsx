@@ -31,6 +31,7 @@ function renderPane(props: Partial<EditorPaneProps> = {}): string {
       onControls={vi.fn()}
       onRun={vi.fn()}
       onRunCustom={vi.fn()}
+      onSubmit={vi.fn()}
       {...props}
     />,
   );

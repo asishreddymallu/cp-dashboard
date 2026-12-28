@@ -71,6 +71,8 @@ export interface CodeEditorProps {
   onRunCustom: () => void;
   /** Ctrl+S. */
   onSave: () => void;
+  /** Ctrl+Shift+S. */
+  onSubmit: () => void;
 }
 
 /**
@@ -125,6 +127,7 @@ export function CodeEditor(props: CodeEditorProps) {
               { key: "Mod-Enter", run: () => (latest.current.onRun(), true) },
               { key: "Shift-Mod-Enter", run: () => (latest.current.onRunCustom(), true) },
               { key: "Mod-s", run: () => (latest.current.onSave(), true), preventDefault: true },
+              { key: "Shift-Mod-s", run: () => (latest.current.onSubmit(), true), preventDefault: true },
             ]),
           ),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab]),

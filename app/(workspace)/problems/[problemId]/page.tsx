@@ -54,7 +54,7 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
       problemId={problemId}
       heading={<ProblemHeading problemId={problemId} problem={problem} statement={statement} />}
       statement={<StatementPane statement={statement} codeforcesUrl={codeforcesUrl} />}
-      submissions={<SubmissionsList submissions={submissions} />}
+      submissions={<SubmissionsList problemId={problemId} submissions={submissions} />}
       samples={statement?.samples ?? []}
       timeLimitMs={statement?.timeLimitMs ?? null}
       drafts={drafts}

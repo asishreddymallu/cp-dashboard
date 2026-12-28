@@ -133,6 +133,16 @@
       translate: -12px 0;
     }
   }
+
+  /* The workspace's verdict bar rises a little into place under the tests on Submit. */
+  --animate-bar-in: bar-in 180ms ease-out both;
+
+  @keyframes bar-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
 }
 
 /* next/font defines --font-plex-sans and --font-jetbrains-mono on <html>. */

@@ -37,6 +37,7 @@ export function WorkspaceSkeleton() {
         </span>
         <span className={`h-9 w-44 ${BAR}`} />
         <span className={`h-10 w-40 ${BAR}`} />
+        <span className={`h-10 w-20 sm:w-40 ${BAR}`} />
       </div>
       <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
         <div

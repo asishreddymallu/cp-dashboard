@@ -22,6 +22,8 @@ describe("shortcutFor", () => {
     [{ ctrlKey: true, shiftKey: true, key: "Enter" }, "run-custom"],
     [{ ctrlKey: true, key: "s" }, "save"],
     [{ ctrlKey: true, key: "S" }, "save"],
+    [{ ctrlKey: true, shiftKey: true, key: "S" }, "submit"],
+    [{ metaKey: true, shiftKey: true, key: "s" }, "submit"],
     [{ altKey: true, code: "Digit1", key: "1" }, "tab-samples"],
     [{ altKey: true, code: "Digit2", key: "2" }, "tab-custom"],
     [{ altKey: true, code: "Digit3", key: "3" }, "tab-submissions"],
@@ -34,7 +36,8 @@ describe("shortcutFor", () => {
     { ctrlKey: true, key: "Enter", defaultPrevented: true },
     { ctrlKey: true, key: "Enter", repeat: true },
     { ctrlKey: true, altKey: true, key: "Enter" },
-    { ctrlKey: true, shiftKey: true, key: "S" },
+    { ctrlKey: true, altKey: true, shiftKey: true, key: "S" },
+    { shiftKey: true, key: "S" },
     { altKey: true, ctrlKey: true, code: "Digit1" },
     { altKey: true, code: "Digit4" },
   ])("leaves %j alone", (keys) => {
