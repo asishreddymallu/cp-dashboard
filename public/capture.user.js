@@ -1,15 +1,23 @@
 // ==UserScript==
 // @name         CP Dashboard: save Codeforces statements
 // @namespace    https://cp-dashboard-mu.vercel.app
-// @version      1.1.0
-// @description  When you open a Codeforces problem, saves its statement to your CP Dashboard, so the workspace can show it.
+// @version      1.2.0
+// @description  When you open a Codeforces problem, saves its statement to your CP Dashboard; when you submit from the dashboard, fills in Codeforces' submit form for you to check and send.
 // @match        https://codeforces.com/problemset/problem/*
 // @match        https://codeforces.com/contest/*/problem/*
 // @match        https://codeforces.com/gym/*/problem/*
+// @match        https://codeforces.com/contest/*/submit*
+// @match        https://codeforces.com/gym/*/submit*
+// @match        https://codeforces.com/problemset/submit*
+// @match        https://cp-dashboard-mu.vercel.app/*
+// @include      /^https:\/\/cp-dashboard-[a-z0-9-]+\.vercel\.app\//
+// @match        http://localhost:3000/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_deleteValue
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @connect      cp-dashboard-mu.vercel.app
 // @connect      vercel.app
 // @connect      localhost
@@ -18,10 +26,12 @@
 // @updateURL    https://cp-dashboard-mu.vercel.app/capture.user.js
 // ==/UserScript==
 
-/* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_registerMenuCommand */
+/* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_deleteValue, GM_registerMenuCommand, unsafeWindow */
 
-// Runs in your own browser on pages you open: it reads the problem and sends
-// it to your dashboard with your capture token. Nothing else.
+// Runs in your own browser on pages you open. On a Codeforces problem it
+// reads the problem and sends it to your dashboard with your capture token.
+// On the dashboard it takes the code Submit hands over, and on Codeforces'
+// submit page it fills that code in for you to check; it never clicks Submit.
 (async () => {
   "use strict";
 
@@ -29,6 +39,23 @@
   const ORIGIN = GM_getValue("origin", DASHBOARD);
   const ENDPOINT = `${ORIGIN}/api/statements`;
   const KINDS = { "input-specification": "input", "output-specification": "output", interaction: "interaction", note: "note" };
+  /** The workspace's Submit hands over its code with this event (lib/workspace/handoff.ts). */
+  const HANDOFF_EVENT = "cp-dashboard:submit";
+  const HANDOFF_KEY = "handoff";
+  /** A handoff this old is left alone: that Submit was a while ago. */
+  const HANDOFF_TTL_MS = 2 * 60_000;
+  const PROBLEM_ID = /^(\d{1,6})([A-Z][A-Z0-9]{0,3})$/;
+  /** Codeforces' language for each of the workspace's, best first (milestone 6, decision 5). */
+  const LANGUAGE_PICKS = {
+    cpp: [/G\+\+20.*64/i, /G\+\+20/i, /G\+\+2\d/i, /G\+\+/i],
+    python: [/PyPy 3.*64/i, /PyPy 3/i, /Python 3/i],
+  };
+
+  // On the dashboard, only the address it sends statements to: anyone can name a site cp-dashboard-something.
+  if (location.hostname !== "codeforces.com") {
+    if (location.origin === ORIGIN) takeHandoffs();
+    return;
+  }
 
   GM_registerMenuCommand("Set the CP Dashboard capture token", () => {
     const token = window.prompt("Paste your STATEMENT_CAPTURE_TOKEN");
@@ -50,6 +77,8 @@
     const secret = window.prompt("Paste a Protection Bypass for Automation secret (empty removes it)", "");
     if (secret !== null) GM_setValue("bypass", secret.trim());
   });
+
+  if (/^\/(?:contest\/\d+|gym\/\d+|problemset)\/submit(?:\/|$)/.test(location.pathname)) return fillSubmitForm();
 
   const token = GM_getValue("token", "");
   if (!token) return badge("CP Dashboard: set the capture token in the Violentmonkey menu.", false);
@@ -114,6 +143,113 @@
       return badge("CP Dashboard: Vercel's login stopped this. Set a bypass secret in the Violentmonkey menu.", false);
     }
     return badge(`CP Dashboard: HTTP ${reply.status}`, false);
+  }
+
+  /**
+   * On the workspace page: keeps the code Submit hands over, for the submit
+   * page to fill in. Cancelling the event tells the page it was taken.
+   */
+  function takeHandoffs() {
+    document.addEventListener(HANDOFF_EVENT, (event) => {
+      const handoff = parseHandoff(event.detail);
+      if (!handoff) return;
+      GM_setValue(HANDOFF_KEY, { ...handoff, at: Date.now() });
+      event.preventDefault();
+    });
+  }
+
+  /** What Submit handed over, if it's what Submit sends: a problem, a language and its code. */
+  function parseHandoff(detail) {
+    const value = typeof detail === "string" ? parseJson(detail) : null;
+    if (!value || typeof value !== "object") return null;
+    const { problemId, language, code } = value;
+    const valid =
+      typeof problemId === "string" &&
+      PROBLEM_ID.test(problemId) &&
+      Object.hasOwn(LANGUAGE_PICKS, language) &&
+      typeof code === "string" &&
+      code.trim() !== "" &&
+      code.length <= 65_536;
+    return valid ? { problemId, language, code } : null;
+  }
+
+  /**
+   * On Codeforces' submit page: fills in what the workspace's Submit handed
+   * over, if it's recent and for this page's problem, and says so. The click
+   * on Submit stays yours, after any check Codeforces asks for.
+   */
+  async function fillSubmitForm() {
+    const handoff = GM_getValue(HANDOFF_KEY, null);
+    if (!handoff || typeof handoff.at !== "number" || !PROBLEM_ID.test(handoff.problemId ?? "")) return undefined;
+    if (Date.now() - handoff.at > HANDOFF_TTL_MS) {
+      GM_deleteValue(HANDOFF_KEY);
+      return undefined;
+    }
+    const [, contestId, index] = PROBLEM_ID.exec(handoff.problemId);
+    const page = /^\/(?:contest|gym)\/(\d+)\/submit(?:\/([A-Za-z0-9]+))?/.exec(location.pathname);
+    // Another contest's page, or another problem's: the handoff waits for its own.
+    if (page && (page[1] !== contestId || (page[2] && page[2].toUpperCase() !== index))) return undefined;
+
+    const pageWindow = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    const languageSelect = await waitFor(() => document.querySelector('select[name="programTypeId"]'));
+    const form = languageSelect?.closest("form");
+    const source = form?.querySelector('textarea[name="source"]') ?? document.getElementById("sourceCodeTextarea");
+    if (!form || !source) {
+      return badge("CP Dashboard: this submit form didn't load as expected. Paste your code from the clipboard.", false);
+    }
+
+    const indexSelect = form.querySelector('select[name="submittedProblemIndex"]');
+    const codeInput = form.querySelector('input[name="submittedProblemCode"]');
+    if (indexSelect) {
+      const option = [...indexSelect.options].find((entry) => entry.value.toUpperCase() === index);
+      if (!option) return badge(`CP Dashboard: problem ${index} isn't in this submit form.`, false);
+      indexSelect.value = option.value;
+    } else if (codeInput) {
+      codeInput.value = handoff.problemId;
+    }
+
+    // No change events: one on these selects can reset Codeforces' editor.
+    const language = pickLanguage(languageSelect, handoff.language);
+    if (language) languageSelect.value = language.value;
+
+    // Codeforces keeps its Ace editor and the textarea the form sends in step: Ace first, then the textarea.
+    if (document.getElementById("editor")) await waitFor(() => pageWindow.ace);
+    try {
+      pageWindow.ace?.edit("editor")?.setValue(handoff.code, -1);
+    } catch {
+      // The editor is switched off, or not Ace: the textarea still holds what the form sends.
+    }
+    source.value = handoff.code;
+    GM_deleteValue(HANDOFF_KEY);
+    return badge(
+      language
+        ? `Filled in by CP Dashboard (${language.text}). Check it, then click Submit.`
+        : "Filled in by CP Dashboard. Pick the language, then click Submit.",
+      true,
+    );
+  }
+
+  /** The submit form's option for the workspace's language: the best Codeforces has. */
+  function pickLanguage(select, language) {
+    const options = [...select.options];
+    for (const pattern of LANGUAGE_PICKS[language] ?? []) {
+      const option = options.find((entry) => pattern.test(entry.textContent ?? ""));
+      if (option) return { value: option.value, text: option.textContent.trim() };
+    }
+    return null;
+  }
+
+  /** What `find` finds, waiting up to 5 s for the page to set it up; null if it never does. */
+  function waitFor(find) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const look = () => {
+        const found = find();
+        if (found || Date.now() - started > 5_000) resolve(found ?? null);
+        else setTimeout(look, 100);
+      };
+      look();
+    });
   }
 
   function section(part) {
