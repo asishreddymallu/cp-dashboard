@@ -29,18 +29,20 @@ interface RatingChipProps {
    * rank colour, at the size of whatever holds it, such as a stat tile.
    */
   variant?: "chip" | "plain";
+  /** Classes added after the chip's own, such as a font for a number in prose. */
+  className?: string;
 }
 
 /** A rating in its Codeforces rank colour. The rank's name shows on hover. */
-export function RatingChip({ rating, variant = "chip" }: RatingChipProps) {
+export function RatingChip({ rating, variant = "chip", className }: RatingChipProps) {
   const { title, band } = rankForRating(rating);
-  const className =
+  const own =
     variant === "plain"
       ? BAND_TEXT[band]
       : `inline-block rounded-chip border px-2 py-0.75 font-mono text-xs ${BAND_BORDER[band]} ${BAND_TEXT[band]}`;
 
   return (
-    <span title={title} className={className}>
+    <span title={title} className={className ? `${own} ${className}` : own}>
       {rating}
     </span>
   );

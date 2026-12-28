@@ -40,6 +40,18 @@
   --color-bad-border: #8a4433;
   --color-warn: #c9a257;
 
+  /*
+   * Activity heatmap: no Accepted, then 1, 2–3, 4–5 and 6+ in a day. The ok
+   * green mixed into the track in near-even steps. On bg, which shows between
+   * the squares, the first step clears 3:1 (WCAG 1.4.11: 3.19:1), and each
+   * step is at least 8.3 OKLab ΔE lighter than the one before.
+   */
+  --color-heat-0: var(--color-track);
+  --color-heat-1: color-mix(in oklab, var(--color-ok) 48%, var(--color-track));
+  --color-heat-2: color-mix(in oklab, var(--color-ok) 65%, var(--color-track));
+  --color-heat-3: color-mix(in oklab, var(--color-ok) 83%, var(--color-track));
+  --color-heat-4: var(--color-ok);
+
   /* Codeforces rating bands: text colour, and chip border */
   --color-rank-newbie: #a8a6a0;
   --color-rank-newbie-border: #34363b;

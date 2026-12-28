@@ -1,5 +1,61 @@
 import { describe, expect, test } from "vitest";
-import { formatDayLabel } from "./date";
+import { formatDay, formatDayLabel, formatMonthYear, istDay, istWeekStart } from "./date";
+
+// Friday 25 December 2026, 16:00 in India (10:30 UTC).
+const NOW = Date.parse("2026-12-25T10:30:00.000Z");
+
+describe("istDay", () => {
+  test("gives the date in India, 5 h 30 min ahead of UTC", () => {
+    expect(istDay(Date.parse("2026-12-24T18:29:59.999Z"))).toBe("2026-12-24");
+    expect(istDay(Date.parse("2026-12-24T18:30:00.000Z"))).toBe("2026-12-25");
+  });
+});
+
+describe("istWeekStart", () => {
+  test("is Monday 00:00 in India, as an instant", () => {
+    expect(istWeekStart(NOW).toISOString()).toBe("2026-12-20T18:30:00.000Z");
+  });
+
+  test("is that midnight all through Monday", () => {
+    expect(istWeekStart(Date.parse("2026-12-21T04:00:00.000Z")).toISOString()).toBe(
+      "2026-12-20T18:30:00.000Z",
+    );
+  });
+
+  test("keeps last week until Sunday ends in India", () => {
+    // 23:59 on Sunday 27 December in India.
+    expect(istWeekStart(Date.parse("2026-12-27T18:29:00.000Z")).toISOString()).toBe(
+      "2026-12-20T18:30:00.000Z",
+    );
+  });
+
+  test("starts the new week at Monday midnight in India, while UTC is still on Sunday", () => {
+    expect(istWeekStart(Date.parse("2026-12-27T18:30:00.000Z")).toISOString()).toBe(
+      "2026-12-27T18:30:00.000Z",
+    );
+  });
+});
+
+describe("formatDay", () => {
+  test.each([
+    ["2026-05-12", "Tue 12 May 2026"],
+    ["2026-12-27", "Sun 27 Dec 2026"],
+    ["2028-02-29", "Tue 29 Feb 2028"],
+  ])("writes %s as %s", (day, text) => {
+    expect(formatDay(day)).toBe(text);
+  });
+});
+
+describe("formatMonthYear", () => {
+  test("names the month and year in India", () => {
+    expect(formatMonthYear(Date.parse("2024-06-11T17:00:00Z"))).toBe("Jun 2024");
+  });
+
+  test("turns the month at midnight in India, while UTC is still on the 30th", () => {
+    expect(formatMonthYear(Date.parse("2024-06-30T18:29:59Z"))).toBe("Jun 2024");
+    expect(formatMonthYear(Date.parse("2024-06-30T18:30:00Z"))).toBe("Jul 2024");
+  });
+});
 
 describe("formatDayLabel", () => {
   test("names the weekday, day and month, like the Today mockup", () => {

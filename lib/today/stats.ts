@@ -1,13 +1,4 @@
-/** India Standard Time is UTC+5:30 all year: there is no daylight saving. */
-const IST_OFFSET_MS = (5 * 60 + 30) * 60_000;
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-/** The date in India at `at` (epoch ms), as "YYYY-MM-DD": the form cp_accepted_days uses. */
-export function istDay(at: number): string {
-  return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
-}
+import { DAY_MS, HOUR_MS, IST_OFFSET_MS, istDay, MINUTE_MS, MONTHS } from "@/lib/date";
 
 function dayBefore(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
@@ -30,25 +21,9 @@ export function currentStreak(acceptedDays: readonly string[], now: number): num
   return streak;
 }
 
-/** Monday 00:00 in India of the week holding `now`: where "Solved this week" starts. */
-export function istWeekStart(now: number): Date {
-  const midnight = Date.parse(`${istDay(now)}T00:00:00Z`);
-  const daysSinceMonday = (new Date(midnight).getUTCDay() + 6) % 7;
-  return new Date(midnight - daysSinceMonday * DAY_MS - IST_OFFSET_MS);
-}
-
-/** "+38", "−86" with a true minus sign, or "±0". */
-export function formatRatingChange(change: number): string {
-  if (change > 0) return `+${change}`;
-  if (change < 0) return `\u2212${-change}`;
-  return "±0";
-}
-
 export function formatStreak(days: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /** Epoch ms of the last sync, or null before the first or when unreadable. */
 function parseSyncedAt(lastSyncedAt: string | null): number | null {

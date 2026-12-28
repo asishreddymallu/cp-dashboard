@@ -1,7 +1,8 @@
+import { RatingChange } from "@/components/ui/rating-change";
 import { RatingChip } from "@/components/ui/rating-chip";
 import { StatTile } from "@/components/ui/stat-tile";
 import type { TodayStats } from "@/lib/today/load";
-import { formatRatingChange, formatStreak } from "@/lib/today/stats";
+import { formatStreak } from "@/lib/today/stats";
 
 const LABELS = {
   rating: "Codeforces rating",
@@ -11,12 +12,6 @@ const LABELS = {
 
 /** A figure that hasn't synced yet, or couldn't be read. */
 const NOT_YET = "—";
-
-const CHANGE_CLASSES = {
-  up: "text-meta text-ok",
-  down: "text-meta text-bad",
-  none: "text-meta text-text-muted",
-} as const;
 
 interface TodayStatTilesProps {
   /** Null when the stats couldn't be read: every tile shows a dash. */
@@ -41,14 +36,10 @@ function RatingFigure({ stats }: TodayStatTilesProps) {
   if (!stats.rating) return <span className="text-text-muted">Unrated</span>;
 
   const { value, change } = stats.rating;
-  const tone = change > 0 ? "up" : change < 0 ? "down" : "none";
   return (
     <>
       <RatingChip rating={value} variant="plain" />{" "}
-      <span className={CHANGE_CLASSES[tone]}>
-        <span className="sr-only">, last contest </span>
-        {formatRatingChange(change)}
-      </span>
+      <RatingChange change={change} label=", last contest " className="text-meta" />
     </>
   );
 }

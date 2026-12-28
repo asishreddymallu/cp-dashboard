@@ -26,6 +26,16 @@ export function textOf(html: string): string {
     .replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity] ?? entity);
 }
 
+/** The text a sighted reader gets: textOf without the words only screen readers get. */
+export function visibleTextOf(html: string): string {
+  return textOf(html.replace(/<span class="sr-only">[^<]*<\/span>/g, ""));
+}
+
+/** The text a screen reader gets: textOf without what's hidden from it. */
+export function spokenTextOf(html: string): string {
+  return textOf(html.replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, ""));
+}
+
 /** Class names on the outermost element. */
 export function rootClasses(html: string): string[] {
   return html.match(/^<[^>]*\sclass="([^"]*)"/)?.[1].split(/\s+/) ?? [];
