@@ -152,10 +152,12 @@ Vercel's function logs have the details on lines starting `[sync]`. A second job
 - **Statements** come from your own browser, because Codeforces sends this server a Cloudflare challenge (see "Health checks"). A userscript posts each Codeforces problem page you open to `POST /api/statements`.
 - **Runs.** Run samples (Ctrl Enter) and Run custom input (Ctrl Shift Enter) run your code in a Vercel Sandbox microVM in `bom1`, about 5 s from click to verdicts. C++ compiles with `g++ -std=c++20 -O2 -DONLINE_JUDGE -Wno-unused-result`: as on Codeforces, plus a flag that hides the warning Ubuntu's glibc gives every unchecked `scanf`. Python runs with `python3`. The page sends each run to `POST /api/run`, which needs your session and takes JSON from the dashboard's own pages only. It isn't a Server Action, because Next runs a page's actions one at a time and a minute-long run would hold up your draft saves.
 - **Drafts** save per problem and language 1 s after you stop typing, on Ctrl S and when you leave the page. The browser keeps a copy until the server has it, and both are stamped with the browser's clock, so the newer one opens next time. "Save as my template" sets the code new problems start from.
+- **Submit** (Ctrl Shift S) copies your code and opens Codeforces' submit page for the problem in a new tab (`/contest/<id>/submit/<index>`, or `/gym/…`). With the userscript, the form is already filled in; either way, you click Submit on Codeforces.
+- **Verdicts.** The bar under the tests then follows the submission. While it's pending, the page asks `POST /api/submissions/watch`: every 3 s, every 10 s after two minutes, and it stops after ten minutes with Check again. Each check reads your newest ten submissions from `user.status`, and a final verdict is saved at once, as the sync saves it, so an Accepted counts as solved without waiting for the sync. The route needs your session, as `/api/run` does.
 
 ### Env vars
 
-Two more server-only variables. Drafts, templates and statements are written with `SUPABASE_SECRET_KEY`, as the sync is.
+Two more server-only variables. Drafts, templates, statements and the verdicts the watch saves are written with `SUPABASE_SECRET_KEY`, as the sync is.
 
 | Name | Value |
 | --- | --- |
@@ -192,13 +194,15 @@ The script reads the page as Codeforces sent it, so the maths is still TeX, and 
 | `500` | The save failed |
 | `503` | `STATEMENT_CAPTURE_TOKEN` isn't set |
 
+**The submit form.** From version 1.2.0 the script also fills in Codeforces' submit form. On the dashboard (only the address it sends statements to), it takes the code Submit hands over. On Codeforces' submit page, a handoff under two minutes old for that page's problem fills in the problem, the language (C++ as GNU G++20 64-bit, Python as PyPy 3 64-bit) and the code, and a badge says so. It never clicks Submit. Violentmonkey updates the script from `/capture.user.js` on its own; to update at once, open that address again.
+
 **Previews and localhost.** The menu's **Send to another dashboard address** takes any link on that site; empty goes back to the deployed one. Previews sit behind Vercel's login, which can stop the script's request; the badge then says "Vercel's login stopped this". In that case:
 
 1. Create a secret in Vercel → Project → Settings → Deployment Protection → Protection Bypass for Automation.
 2. Paste it into **Set a Vercel bypass secret (previews only)**. The script sends it only to an address you set, never to the deployed dashboard.
 3. Delete the secret in Vercel after the check: it opens every preview of the project.
 
-Function logs: `[run]` for runs, `[statements]` for captures, `[drafts]` and `[workspace]` for saves and reads.
+Function logs: `[run]` for runs, `[statements]` for captures, `[watch]` for verdict checks, `[drafts]` and `[workspace]` for saves and reads.
 
 ## Health checks
 

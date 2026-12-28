@@ -66,8 +66,8 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - Today page: header (title + 3 stat tiles), contest banner, then two rows split about 3:2 (upsolve queue | today's picks; upcoming | solve rate by tag).
 - Workspace: top bar (back, problem id + name + rating chip + tags/limits, language select, Run samples, Submit), statement pane about 40% (max 600 px), editor about 60% with a tests panel underneath (tabs: Samples, Custom input, Submissions) and a verdict bar at the bottom.
   - It has no sidebar: the workspace gets the whole screen, and Back returns to Problems. The statement pane and the tests panel scroll on their own; the page doesn't.
-  - Until Submit arrives (milestone 6), Run samples is the page's accent button.
-  - At phone width: statement, then the editor (70% of the screen's height), then tests. The language select drops its label and Run samples its shortcut hint, so both fit on one row.
+  - Submit is the page's accent button and Run samples the secondary one (milestone 6).
+  - At phone width: statement, then the editor (70% of the screen's height), then tests. The language select drops its label, Run samples and Submit drop their shortcut hints, and the gaps and padding tighten a little, so all three fit on one row.
 
 ## Components
 
@@ -77,7 +77,10 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - **Primary button:** `accent` fill, `accent-ink` text, 600, height 40–44 px, radius 10, no border.
 - **Secondary button:** transparent or `surface`, 1 px `border-strong`, `text`, height 36–40 px.
 - **Verdict chip:** 1 px coloured border, coloured 600 text, a check or cross icon, optional mono timing in muted. A neutral chip (`border-strong`, `text-soft`, words only) is for results with nothing to judge: "Sample 3 not run", "Custom input ran", "Testing".
-- **Pending-verdict bar:** `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, explanation in muted.
+- **Verdict bar** (milestone 6), under the tests panel and outside its scroll:
+  - Pending: `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, the explanation in muted, and the watched handle at the end. Then "In queue" and "Testing on test N", with a link to the submission.
+  - The verdict: a verdict chip (the check draws itself on Accepted), mono time · memory, "Marked solved." when saved, and the link.
+  - A neutral "Stopped checking" chip comes with a secondary Check again button. One polite live region speaks each step once, not every test.
 - **Tag bar:** label and mono percentage on one line, 6 px bar underneath on `track`; colour by value (`bad` under 40%, `warn` 40–60%, `ok` above).
 
 ## Motion and interaction
@@ -88,13 +91,15 @@ pressed; skeleton loaders instead of blank states; on Accepted, a check-draw
 animation and the solved count ticking up; respect `prefers-reduced-motion`.
 In the workspace, the tests panel's tabs slide in from the side you moved
 towards, sample verdicts settle in 30 ms apart, and all samples passing draws
-the check.
+the check. The verdict bar rises 4 px into place in 180 ms.
 
 Keyboard: Ctrl+Enter runs samples, Ctrl+Shift+Enter runs the custom input,
-Ctrl+S saves the draft, Alt+1/2/3 pick the tests tab, and Esc then Tab leaves
-the editor (Esc twice with Vim keys, since the first leaves insert mode). A
-shortcut that switches the tests tab moves focus to that tab rather than
-dropping it. Ctrl+K opens the command palette.
+Ctrl+S saves the draft, Ctrl+Shift+S submits, Alt+1/2/3 pick the tests tab,
+and Esc then Tab leaves the editor (Esc twice with Vim keys, since the first
+leaves insert mode). Ctrl+Shift+S is Firefox's screenshot key: the workspace
+takes it while it has focus, and Take Screenshot stays in the page's context
+menu. A shortcut that switches the tests tab moves focus to that tab rather
+than dropping it. Ctrl+K opens the command palette.
 
 ## Avoid
 
