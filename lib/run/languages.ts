@@ -18,14 +18,16 @@ export interface Language {
  * for (scripts/sandbox-snapshot.mjs): with any others, every compile would
  * parse the whole header again. ONLINE_JUDGE is defined as on Codeforces, so
  * a template's `#ifndef ONLINE_JUDGE` debugging stays out; the header never
- * mentions it, so the precompiled copy still applies.
+ * mentions it, so the precompiled copy still applies. -Wno-unused-result hides
+ * the warning Ubuntu's fortified glibc gives every unchecked scanf or fread,
+ * which contest code is full of; a warning flag doesn't touch the copy either.
  */
 export const LANGUAGES: Readonly<Record<LanguageId, Language>> = {
   cpp: {
     id: "cpp",
     label: "C++20 (GCC)",
     fileName: "solution.cpp",
-    compile: ["g++", "-std=c++20", "-O2", "-DONLINE_JUDGE", "-o", "solution", "solution.cpp"],
+    compile: ["g++", "-std=c++20", "-O2", "-DONLINE_JUDGE", "-Wno-unused-result", "-o", "solution", "solution.cpp"],
     run: ["./solution"],
   },
   python: {

@@ -73,6 +73,21 @@ describe.skipIf(runner === null)("the runner against Vercel Sandbox", () => {
     expect(result).toMatchObject({ ok: true, outcome: "compile_error" });
   });
 
+  test("leaves glibc's unused-result warnings out of the compiler's message", async () => {
+    // Ubuntu's g++ fortifies -O2 builds, so every unchecked scanf would add a warning above the real error.
+    const unchecked = `#include <cstdio>
+int read_int() { int n; scanf("%d", &n); return n; }
+int main() { return missing; }
+`;
+    const result = await runCode(
+      { language: "cpp", code: unchecked, tests: [{ input: "", expected: null }], timeLimitMs: null },
+      deps,
+    );
+
+    expect(result).toMatchObject({ ok: true, outcome: "compile_error", compileOutput: expect.stringContaining("missing") });
+    expect(result).not.toMatchObject({ compileOutput: expect.stringContaining("unused-result") });
+  });
+
   test("runs Python", async () => {
     const [result, ms] = await timed(() =>
       runCode(

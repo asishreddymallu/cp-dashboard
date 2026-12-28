@@ -9,8 +9,9 @@ function run(overrides: Partial<TestRun> = {}): TestRun {
 }
 
 describe("LANGUAGES", () => {
-  test("compiles C++ with the snapshot's precompiled-header flags, and ONLINE_JUDGE as on Codeforces", () => {
-    expect(LANGUAGES.cpp.compile).toEqual(["g++", "-std=c++20", "-O2", "-DONLINE_JUDGE", "-o", "solution", "solution.cpp"]);
+  test("compiles C++ with the snapshot's flags, ONLINE_JUDGE as on Codeforces, and no unused-result warnings", () => {
+    const flags = ["-std=c++20", "-O2", "-DONLINE_JUDGE", "-Wno-unused-result"];
+    expect(LANGUAGES.cpp.compile).toEqual(["g++", ...flags, "-o", "solution", "solution.cpp"]);
     expect(LANGUAGES.cpp.run).toEqual(["./solution"]);
   });
 
