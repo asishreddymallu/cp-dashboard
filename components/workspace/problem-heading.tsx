@@ -1,0 +1,40 @@
+import { RatingChip } from "@/components/ui/rating-chip";
+import { formatMemoryLimit, formatTimeLimit, nameFromTitle } from "@/lib/workspace/format";
+import type { WorkspaceProblem, WorkspaceStatement } from "@/lib/workspace/load";
+
+interface ProblemHeadingProps {
+  problemId: string;
+  /** Null until a sync brings the problem in. */
+  problem: WorkspaceProblem | null;
+  /** Null until the capture script sends the problem's page. */
+  statement: WorkspaceStatement | null;
+}
+
+/**
+ * The top bar's title: the id, name and rating chip, with the tags and limits
+ * underneath. The name comes from the sync, else from the captured statement.
+ */
+export function ProblemHeading({ problemId, problem, statement }: ProblemHeadingProps) {
+  const name = problem?.name ?? (statement ? nameFromTitle(statement.title) : null);
+  const rating = problem?.rating ?? null;
+  const timeLimitMs = statement?.timeLimitMs ?? null;
+  const memoryLimitMb = statement?.memoryLimitMb ?? null;
+  const facts = [
+    ...(problem?.tags ?? []),
+    ...(timeLimitMs === null ? [] : [formatTimeLimit(timeLimitMs)]),
+    ...(memoryLimitMb === null ? [] : [formatMemoryLimit(memoryLimitMb)]),
+  ];
+
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+          <span className="font-mono text-text-muted">{problemId}</span>
+          {name ? <span className="text-base font-semibold">{name}</span> : null}
+        </h1>
+        {rating === null ? null : <RatingChip rating={rating} />}
+      </div>
+      {facts.length > 0 ? <p className="text-xs text-text-muted">{facts.join(" · ")}</p> : null}
+    </div>
+  );
+}

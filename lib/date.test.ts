@@ -1,8 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { formatDay, formatDayLabel, formatMonthYear, istDay, istWeekStart } from "./date";
+import { formatDay, formatDayLabel, formatIstDateTime, formatMonthYear, istDay, istWeekStart } from "./date";
 
 // Friday 25 December 2026, 16:00 in India (10:30 UTC).
 const NOW = Date.parse("2026-12-25T10:30:00.000Z");
+
+describe("formatIstDateTime", () => {
+  test.each([
+    ["2026-12-25T10:26:00Z", "25 Dec 2026, 15:56"],
+    ["2026-03-04T00:05:00Z", "4 Mar 2026, 05:35"],
+    ["2026-12-31T18:30:00Z", "1 Jan 2027, 00:00"],
+  ])("shows %s in India time as %j", (iso, text) => {
+    expect(formatIstDateTime(Date.parse(iso))).toBe(text);
+  });
+});
 
 describe("istDay", () => {
   test("gives the date in India, 5 h 30 min ahead of UTC", () => {

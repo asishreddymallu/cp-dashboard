@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { problemFromUrl } from "@/lib/codeforces/problem-id";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
-import { cleanSectionHtml, parseMemoryLimitMb, parseTimeLimitMs, problemFromUrl } from "./clean";
+import { cleanSectionHtml, parseMemoryLimitMb, parseTimeLimitMs } from "./clean";
 
 /** A Codeforces statement is a few KB; this leaves room for long samples and nothing more. */
 export const MAX_CAPTURE_BYTES = 600_000;

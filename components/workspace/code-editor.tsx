@@ -61,6 +61,8 @@ export interface CodeEditorProps {
   vimMode: boolean;
   /** Its name for screen readers, such as "solution.cpp". */
   label: string;
+  /** The id of the text that tells screen readers how to leave it (Esc, then Tab). */
+  describedBy?: string;
   onChange: (code: string) => void;
   /** Ctrl+Enter. */
   onRun: () => void;
@@ -90,7 +92,7 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     const parent = host.current;
     if (!parent) return undefined;
-    const { language, initialCode, vimMode, label } = opening.current;
+    const { language, initialCode, vimMode, label, describedBy } = opening.current;
     const editor = new EditorView({
       parent,
       state: EditorState.create({
@@ -121,7 +123,9 @@ export function CodeEditor(props: CodeEditorProps) {
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
           }),
-          EditorView.contentAttributes.of({ "aria-label": label }),
+          EditorView.contentAttributes.of(
+            describedBy ? { "aria-label": label, "aria-describedby": describedBy } : { "aria-label": label },
+          ),
         ],
       }),
     });

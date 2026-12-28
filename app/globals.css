@@ -109,6 +109,27 @@
       transform: translateX(-14px);
     }
   }
+
+  /*
+   * The workspace's tests panel: a tab's content slides in from the side of
+   * the tab it came from (craft rules), in 180 ms, through motion-safe:.
+   */
+  --animate-tab-from-right: tab-from-right 180ms ease-out both;
+  --animate-tab-from-left: tab-from-left 180ms ease-out both;
+
+  @keyframes tab-from-right {
+    from {
+      opacity: 0;
+      translate: 12px 0;
+    }
+  }
+
+  @keyframes tab-from-left {
+    from {
+      opacity: 0;
+      translate: -12px 0;
+    }
+  }
 }
 
 /* next/font defines --font-plex-sans and --font-jetbrains-mono on <html>. */
@@ -155,5 +176,106 @@
     button:active:not(:disabled, [aria-disabled="true"]) {
       scale: 0.97;
     }
+  }
+}
+
+/*
+ * A section of a Codeforces statement as the capture script cleaned it
+ * (lib/statements/clean.ts), with its TeX drawn by KaTeX. Preflight strips
+ * lists and margins, so they come back here. Wide formulas, tables and code
+ * scroll inside their own box, never the page.
+ */
+@layer components {
+  .statement {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+  }
+
+  .statement > * + * {
+    margin-top: 0.75rem;
+  }
+
+  .statement ul,
+  .statement ol {
+    padding-left: 1.25rem;
+  }
+
+  .statement ul {
+    list-style: disc;
+  }
+
+  .statement ol {
+    list-style: decimal;
+  }
+
+  .statement li + li {
+    margin-top: 0.25rem;
+  }
+
+  .statement a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .statement img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .statement center {
+    display: block;
+    text-align: center;
+  }
+
+  .statement pre {
+    overflow-x: auto;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+  }
+
+  .statement table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+  }
+
+  .statement th,
+  .statement td {
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+  }
+
+  /* Codeforces' own formatting classes, kept by the cleaner. */
+  .statement .tex-font-style-tt {
+    font-family: var(--font-mono);
+  }
+
+  .statement .tex-font-style-bf {
+    font-weight: 600;
+  }
+
+  .statement .tex-font-style-it,
+  .statement .tex-font-style-sl {
+    font-style: italic;
+  }
+
+  .statement .tex-font-style-underline {
+    text-decoration: underline;
+  }
+
+  .statement .tex-font-style-strikeout {
+    text-decoration: line-through;
+  }
+
+  .statement .katex-display {
+    margin: 0.5rem 0;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 }

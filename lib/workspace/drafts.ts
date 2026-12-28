@@ -1,11 +1,10 @@
 import { z } from "zod";
+import { PROBLEM_ID } from "@/lib/codeforces/problem-id";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { LANGUAGE_IDS } from "@/lib/run/languages";
 
 /** Codeforces' own limit on a submission's source, and the tables'. */
 const MAX_CODE_BYTES = 65_536;
-/** A Codeforces problem id: the contest, then the index, such as 1985F, 4A1 or 102035A. */
-export const PROBLEM_ID = /^[0-9]{1,6}[A-Z][A-Z0-9]{0,3}$/;
 
 const code = z.string().refine((text) => new TextEncoder().encode(text).length <= MAX_CODE_BYTES);
 const draftSchema = z.object({ problemId: z.string().regex(PROBLEM_ID), language: z.enum(LANGUAGE_IDS), code });

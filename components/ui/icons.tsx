@@ -89,3 +89,52 @@ export function CrossIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** A chevron pointing back. Decorative: the link it sits in has the words. */
+export function BackIcon({ className }: IconProps) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      data-icon="back"
+      className={className}
+    >
+      <path
+        d="M10 3L5 8l5 5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The amber arc of something in progress, on its dimmer track. It turns only
+ * when the user allows motion; the words beside it say what is happening.
+ */
+export function SpinnerIcon({ className }: IconProps) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 18 18"
+      aria-hidden="true"
+      data-icon="spinner"
+      className={`motion-safe:animate-spin ${className ?? ""}`}
+    >
+      <circle cx="9" cy="9" r="7.5" fill="none" stroke="var(--color-accent-border)" strokeWidth="2" />
+      <path
+        d="M9 1.5a7.5 7.5 0 0 1 7.5 7.5"
+        fill="none"
+        stroke="var(--color-accent)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

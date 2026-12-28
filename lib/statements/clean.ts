@@ -67,28 +67,3 @@ export function parseMemoryLimitMb(text: string | null): number | null {
   const match = /(\d+)\s*megabytes?/i.exec(text ?? "");
   return match ? Number(match[1]) : null;
 }
-
-const PROBLEM_PATHS = [
-  /^\/problemset\/problem\/(\d+)\/([A-Za-z0-9]+)\/?$/,
-  /^\/contest\/(\d+)\/problem\/([A-Za-z0-9]+)\/?$/,
-  /^\/gym\/(\d+)\/problem\/([A-Za-z0-9]+)\/?$/,
-];
-
-/**
- * The problem a Codeforces page shows, with its id as cp_problems writes it
- * (contest and index, such as 1985F) and its address without the query.
- */
-export function problemFromUrl(address: string): { problemId: string; url: string } | null {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.hostname !== "codeforces.com") return null;
-  for (const pattern of PROBLEM_PATHS) {
-    const match = pattern.exec(url.pathname);
-    if (match) return { problemId: `${match[1]}${match[2]?.toUpperCase()}`, url: `${url.origin}${url.pathname}` };
-  }
-  return null;
-}

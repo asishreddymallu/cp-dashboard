@@ -1,5 +1,5 @@
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
-import type { LanguageId } from "@/lib/run/languages";
+import { LANGUAGE_IDS, type LanguageId } from "@/lib/run/languages";
 import type { SaveResult } from "./drafts";
 
 export type SaveState =
@@ -88,11 +88,12 @@ export function formatSaveState(state: SaveState, now: number): string {
     case "failed":
       return state.error;
     case "saved":
-      return `Draft saved ${ago(Math.max(0, now - state.at))}`;
+      return `Draft saved ${timeAgo(Math.max(0, now - state.at))}`;
   }
 }
 
-function ago(ms: number): string {
+/** How long ago something happened, from the milliseconds since: "just now", "12 s ago", "3 h ago". */
+export function timeAgo(ms: number): string {
   if (ms < JUST_NOW_MS) return "just now";
   if (ms < MINUTE_MS) return `${Math.floor(ms / SECOND_MS)} s ago`;
   if (ms < HOUR_MS) return `${Math.floor(ms / MINUTE_MS)} min ago`;
@@ -128,6 +129,20 @@ export function pickDraft({
   if (server) return { code: server.code, from: "draft" };
   if (template !== null) return { code: template, from: "template" };
   return { code: "", from: "empty" };
+}
+
+/** C++ first (docs/SPEC.md). */
+const FIRST_LANGUAGE: LanguageId = "cpp";
+
+/** The language the workspace opens in: the one you last saved a draft in, else C++. */
+export function pickLanguage(drafts: Partial<Record<LanguageId, ServerDraft>>): LanguageId {
+  const newest = LANGUAGE_IDS.reduce<{ language: LanguageId; at: number } | null>((latest, language) => {
+    const draft = drafts[language];
+    if (!draft) return latest;
+    const at = Date.parse(draft.updatedAt);
+    return latest === null || at > latest.at ? { language, at } : latest;
+  }, null);
+  return newest?.language ?? FIRST_LANGUAGE;
 }
 
 /** Where the browser keeps its copy of a draft. */

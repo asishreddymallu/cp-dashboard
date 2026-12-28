@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { createAutosave, draftStorageKey, formatSaveState, pickDraft, type SaveState } from "./autosave";
+import {
+  createAutosave,
+  draftStorageKey,
+  formatSaveState,
+  pickDraft,
+  pickLanguage,
+  timeAgo,
+  type SaveState,
+} from "./autosave";
 import type { SaveResult } from "./drafts";
 
 /** A clock the test moves by hand, with the timers autosave sets on it. */
@@ -121,6 +129,30 @@ describe("formatSaveState", () => {
     [{ kind: "failed", error: "Couldn't save the draft." }, 0, "Couldn't save the draft."],
   ] as const)("shows %o at %s as %j", (state, now, text) => {
     expect(formatSaveState(state, now)).toBe(text);
+  });
+});
+
+describe("pickLanguage", () => {
+  test("opens in the language of the newest draft", () => {
+    const drafts = {
+      cpp: { code: "int main() {}", updatedAt: "2026-12-27T05:00:00Z" },
+      python: { code: "print(1)", updatedAt: "2026-12-28T05:00:00Z" },
+    };
+
+    expect(pickLanguage(drafts)).toBe("python");
+  });
+
+  test("opens in C++ before the first draft", () => {
+    expect(pickLanguage({})).toBe("cpp");
+  });
+});
+
+describe("timeAgo", () => {
+  test.each([
+    [26 * 3_600_000, "1 day ago"],
+    [3 * 86_400_000, "3 days ago"],
+  ])("words %i ms as %j", (ms, text) => {
+    expect(timeAgo(ms)).toBe(text);
   });
 });
 

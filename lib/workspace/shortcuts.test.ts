@@ -1,0 +1,43 @@
+import { describe, expect, test } from "vitest";
+import { shortcutFor, type KeyPress } from "./shortcuts";
+
+function press(keys: Partial<KeyPress>): KeyPress {
+  return {
+    key: "",
+    code: "",
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+    defaultPrevented: false,
+    repeat: false,
+    ...keys,
+  };
+}
+
+describe("shortcutFor", () => {
+  test.each([
+    [{ ctrlKey: true, key: "Enter" }, "run-samples"],
+    [{ metaKey: true, key: "Enter" }, "run-samples"],
+    [{ ctrlKey: true, shiftKey: true, key: "Enter" }, "run-custom"],
+    [{ ctrlKey: true, key: "s" }, "save"],
+    [{ ctrlKey: true, key: "S" }, "save"],
+    [{ altKey: true, code: "Digit1", key: "1" }, "tab-samples"],
+    [{ altKey: true, code: "Digit2", key: "2" }, "tab-custom"],
+    [{ altKey: true, code: "Digit3", key: "3" }, "tab-submissions"],
+  ])("reads %j as %s", (keys, shortcut) => {
+    expect(shortcutFor(press(keys))).toBe(shortcut);
+  });
+
+  test.each([
+    { key: "Enter" },
+    { ctrlKey: true, key: "Enter", defaultPrevented: true },
+    { ctrlKey: true, key: "Enter", repeat: true },
+    { ctrlKey: true, altKey: true, key: "Enter" },
+    { ctrlKey: true, shiftKey: true, key: "S" },
+    { altKey: true, ctrlKey: true, code: "Digit1" },
+    { altKey: true, code: "Digit4" },
+  ])("leaves %j alone", (keys) => {
+    expect(shortcutFor(press(keys))).toBeNull();
+  });
+});

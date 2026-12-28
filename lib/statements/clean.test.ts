@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cleanSectionHtml, parseMemoryLimitMb, parseTimeLimitMs, problemFromUrl } from "./clean";
+import { cleanSectionHtml, parseMemoryLimitMb, parseTimeLimitMs } from "./clean";
 import { renderMath } from "./math";
 
 describe("cleanSectionHtml", () => {
@@ -51,26 +51,6 @@ describe("limits", () => {
     ["lots", null],
   ])("reads %j as %s MB", (text, mb) => {
     expect(parseMemoryLimitMb(text)).toBe(mb);
-  });
-});
-
-describe("problemFromUrl", () => {
-  test.each([
-    ["https://codeforces.com/problemset/problem/1985/F", "1985F"],
-    ["https://codeforces.com/contest/1985/problem/F?locale=en#statement", "1985F"],
-    ["https://codeforces.com/gym/102035/problem/A", "102035A"],
-    ["https://codeforces.com/problemset/problem/4/A1", "4A1"],
-  ])("finds the problem in %s", (url, problemId) => {
-    expect(problemFromUrl(url)).toEqual({ problemId, url: url.split(/[?#]/)[0] });
-  });
-
-  test.each([
-    "https://evil.example/problemset/problem/1985/F",
-    "http://codeforces.com/problemset/problem/1985/F",
-    "https://codeforces.com/blog/entry/1",
-    "not a url",
-  ])("turns down %s", (url) => {
-    expect(problemFromUrl(url)).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import { CheckIcon, CrossIcon } from "./icons";
 
-export type Verdict = "ok" | "bad";
+/** ok and bad show a check or a cross; neutral ("Sample 3 not run", "Testing") is words alone. */
+export type Verdict = "ok" | "bad" | "neutral";
 
 interface VerdictChipProps {
   verdict: Verdict;
@@ -18,6 +19,7 @@ interface VerdictChipProps {
 const VERDICT_CLASSES: Record<Verdict, string> = {
   ok: "border-ok-border text-ok",
   bad: "border-bad-border text-bad",
+  neutral: "border-border-strong text-text-soft",
 };
 
 /** A verdict as icon plus words in its colour, never colour alone. */
@@ -33,11 +35,8 @@ export function VerdictChip({ verdict, label, timeMs, celebrate = false }: Verdi
 
   return (
     <span className={className}>
-      {verdict === "ok" ? (
-        <CheckIcon reveal={celebrating} className="shrink-0" />
-      ) : (
-        <CrossIcon className="shrink-0" />
-      )}
+      {verdict === "ok" ? <CheckIcon reveal={celebrating} className="shrink-0" /> : null}
+      {verdict === "bad" ? <CrossIcon className="shrink-0" /> : null}
       {label}
       {timeMs === undefined ? null : (
         <>
