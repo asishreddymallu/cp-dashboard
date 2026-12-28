@@ -85,7 +85,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
 5. **Live contest mode**
    - During a contest you’re registered for, Home becomes the contest: problem list, timer, your verdicts per problem.
    - After the contest ends, unsolved problems go straight into the upsolve queue.
-6. **Problem browser**
+6. **Problem browser** (milestone 8)
    - Filter the Codeforces problemset by rating, tag and solved status; open any problem in the workspace.
 
 ## Later versions
@@ -197,10 +197,10 @@ Eight milestones, each shippable to Vercel on its own. Each one starts with `/ec
 2. **Design pass.** Mock the Today page and the workspace, pick palette and type, write `DESIGN.md` and add the playbook rules to `CLAUDE.md`.
 3. **Codeforces sync.** Pull your submissions, rating history and the problemset into Supabase; scheduled refresh.
 4. **Analytics v1.** Rating graph, tag-by-rating grid, histogram, heatmap.
-5. **Problem workspace.** Statement, editor, sample runner, drafts.
+5. **Problem workspace.** Statement, editor, sample runner, drafts. The way in: an "Open a problem" box and your drafts list on Problems.
 6. **Submit + verdict loop.** Handoff submit, verdict polling, GitHub commit on Accepted, upsolve queue.
 7. **Contests.** Calendar for all three platforms, register handoff, live contest mode.
-8. **Recommendations.** Weak-tag ranking and the three daily picks on Today.
+8. **Recommendations and the problem browser.** Weak-tag ranking, the three daily picks on Today, and the full problem browser (filter by rating, tag and solved status).
 
 Version 2 (LeetCode and AtCoder) starts after milestone 8.
 
