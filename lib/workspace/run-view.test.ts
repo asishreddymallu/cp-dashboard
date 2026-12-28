@@ -6,6 +6,7 @@ import {
   firstToShow,
   orWhenUnreachable,
   oversized,
+  samplesOutcome,
   sampleTests,
   toRunView,
 } from "./run-view";
@@ -45,6 +46,13 @@ describe("announce", () => {
     expect(announce("samples", { kind: "ran", results: [passed, wrong] }, 2)).toBe("1 of 2 samples passed");
   });
 
+  test("gives one sample's verdict as its chip does, never 'All 1 samples'", () => {
+    expect(announce("samples", { kind: "ran", results: [{ verdict: "passed", run: RUN }] }, 1)).toBe("Sample 1 passed");
+    expect(announce("samples", { kind: "ran", results: [{ verdict: "wrong_answer", run: RUN }] }, 1)).toBe(
+      "Sample 1 wrong answer",
+    );
+  });
+
   test("gives the custom input's verdict in words", () => {
     expect(announce("custom", { kind: "ran", results: [{ verdict: "wrong_answer", run: RUN }] }, 1)).toBe(
       "Custom input wrong answer",
@@ -59,6 +67,21 @@ describe("announce", () => {
     expect(announce("custom", { kind: "compile_error", output: "", timedOut: true }, 1)).toBe(
       "Compilation took too long",
     );
+  });
+});
+
+describe("samplesOutcome", () => {
+  const passed = { verdict: "passed" as const, run: RUN };
+  const wrong = { verdict: "wrong_answer" as const, run: RUN };
+
+  test("counts the samples that passed, in the plural only when there are several", () => {
+    expect(samplesOutcome([passed, passed, passed])).toBe("All 3 samples passed");
+    expect(samplesOutcome([passed, wrong])).toBe("1 of 2 samples passed");
+    expect(samplesOutcome([wrong])).toBe("Sample 1 wrong answer");
+  });
+
+  test("says when a run came back with nothing", () => {
+    expect(samplesOutcome([])).toBe("The run came back without results");
   });
 });
 
