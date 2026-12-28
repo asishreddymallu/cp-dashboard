@@ -24,15 +24,18 @@ describe("handOffToUserscript", () => {
 describe("copyToClipboard", () => {
   test("says whether the browser copied the code", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const writeText = vi.fn(async () => {});
+    try {
+      const writeText = vi.fn(async () => {});
 
-    await expect(copyToClipboard("code", { writeText })).resolves.toBe(true);
-    expect(writeText).toHaveBeenCalledWith("code");
-    await expect(copyToClipboard("code", { writeText: async () => Promise.reject(new Error("denied")) })).resolves.toBe(
-      false,
-    );
-    await expect(copyToClipboard("code", undefined)).resolves.toBe(false);
-    expect(errors).toHaveBeenCalledTimes(1);
-    errors.mockRestore();
+      await expect(copyToClipboard("code", { writeText })).resolves.toBe(true);
+      expect(writeText).toHaveBeenCalledWith("code");
+      await expect(
+        copyToClipboard("code", { writeText: async () => Promise.reject(new Error("denied")) }),
+      ).resolves.toBe(false);
+      await expect(copyToClipboard("code", undefined)).resolves.toBe(false);
+      expect(errors).toHaveBeenCalledTimes(1);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

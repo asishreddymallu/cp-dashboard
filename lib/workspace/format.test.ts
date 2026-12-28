@@ -82,4 +82,9 @@ describe("submissionVerdict", () => {
   ])("words %s as Codeforces does", (verdict, passedTestCount, view) => {
     expect(submissionVerdict(verdict, passedTestCount)).toEqual(view);
   });
+
+  test("words a live round's pretest verdicts as Codeforces does", () => {
+    expect(submissionVerdict("OK", 8, true)).toEqual({ tone: "ok", label: "Pretests passed" });
+    expect(submissionVerdict("WRONG_ANSWER", 2, true)).toEqual({ tone: "bad", label: "Wrong answer on pretest 3" });
+  });
 });

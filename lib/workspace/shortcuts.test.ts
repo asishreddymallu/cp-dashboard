@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { shortcutFor, type KeyPress } from "./shortcuts";
+import { readShortcut, shortcutFor, type KeyPress } from "./shortcuts";
 
 function press(keys: Partial<KeyPress>): KeyPress {
   return {
@@ -42,5 +42,22 @@ describe("shortcutFor", () => {
     { altKey: true, code: "Digit4" },
   ])("leaves %j alone", (keys) => {
     expect(shortcutFor(press(keys))).toBeNull();
+  });
+});
+
+describe("readShortcut", () => {
+  test("reads Submit with Caps Lock on, from Shift rather than the letter's case", () => {
+    expect(readShortcut(press({ ctrlKey: true, shiftKey: true, key: "s" }))).toEqual({ shortcut: "submit", repeat: false });
+  });
+
+  test("names a held-down repeat, so it can be swallowed rather than run again", () => {
+    expect(readShortcut(press({ ctrlKey: true, shiftKey: true, key: "S", repeat: true }))).toEqual({
+      shortcut: "submit",
+      repeat: true,
+    });
+  });
+
+  test("leaves a press something else has handled", () => {
+    expect(readShortcut(press({ ctrlKey: true, key: "Enter", defaultPrevented: true }))).toBeNull();
   });
 });

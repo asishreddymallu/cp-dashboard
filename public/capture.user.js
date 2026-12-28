@@ -42,13 +42,26 @@
   /** The workspace's Submit hands over its code with this event (lib/workspace/handoff.ts). */
   const HANDOFF_EVENT = "cp-dashboard:submit";
   const HANDOFF_KEY = "handoff";
-  /** A handoff this old is left alone: that Submit was a while ago. */
-  const HANDOFF_TTL_MS = 2 * 60_000;
+  /** A handoff this old fills nothing in: that Submit was a while ago, and the workspace has stopped watching it. */
+  const HANDOFF_TTL_MS = 10 * 60_000;
   const PROBLEM_ID = /^(\d{1,6})([A-Z][A-Z0-9]{0,3})$/;
-  /** Codeforces' language for each of the workspace's, best first (milestone 6, decision 5). */
+  /**
+   * Codeforces' language for each of the workspace's, best first (milestone 6,
+   * decision 5), in its older and newer names ("GNU G++20 13.2 (64 bit,
+   * winlibs)", "C++20 (GCC 13-64)"). Anchored, so a Clang build never matches.
+   */
   const LANGUAGE_PICKS = {
-    cpp: [/G\+\+20.*64/i, /G\+\+20/i, /G\+\+2\d/i, /G\+\+/i],
-    python: [/PyPy 3.*64/i, /PyPy 3/i, /Python 3/i],
+    cpp: [
+      /^GNU G\+\+20\b.*64/i,
+      /^C\+\+20 \(GCC\b.*64/i,
+      /^GNU G\+\+20\b/i,
+      /^C\+\+20 \(GCC\b/i,
+      /^GNU G\+\+2\d/i,
+      /^C\+\+2\d \(GCC\b/i,
+      /^GNU G\+\+/i,
+      /^C\+\+\d* \(GCC\b/i,
+    ],
+    python: [/PyPy 3.*64/i, /PyPy 3/i, /^Python 3/i],
   };
 
   // On the dashboard, only the address it sends statements to: anyone can name a site cp-dashboard-something.
@@ -181,14 +194,16 @@
   async function fillSubmitForm() {
     const handoff = GM_getValue(HANDOFF_KEY, null);
     if (!handoff || typeof handoff.at !== "number" || !PROBLEM_ID.test(handoff.problemId ?? "")) return undefined;
-    if (Date.now() - handoff.at > HANDOFF_TTL_MS) {
-      GM_deleteValue(HANDOFF_KEY);
-      return undefined;
-    }
     const [, contestId, index] = PROBLEM_ID.exec(handoff.problemId);
     const page = /^\/(?:contest|gym)\/(\d+)\/submit(?:\/([A-Za-z0-9]+))?/.exec(location.pathname);
-    // Another contest's page, or another problem's: the handoff waits for its own.
-    if (page && (page[1] !== contestId || (page[2] && page[2].toUpperCase() !== index))) return undefined;
+    const forThisPage = !page || (page[1] === contestId && (!page[2] || page[2].toUpperCase() === index));
+    const stale = Date.now() - handoff.at > HANDOFF_TTL_MS;
+    if (stale) GM_deleteValue(HANDOFF_KEY);
+    // Another contest's page, or another problem's: a fresh handoff waits for its own.
+    if (!forThisPage) return undefined;
+    if (stale) {
+      return badge("CP Dashboard: that Submit was over 10 minutes ago, so nothing was filled in. Submit again from the workspace.", false);
+    }
 
     const pageWindow = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     const languageSelect = await waitFor(() => document.querySelector('select[name="programTypeId"]'));
@@ -233,7 +248,7 @@
   function pickLanguage(select, language) {
     const options = [...select.options];
     for (const pattern of LANGUAGE_PICKS[language] ?? []) {
-      const option = options.find((entry) => pattern.test(entry.textContent ?? ""));
+      const option = options.find((entry) => pattern.test((entry.textContent ?? "").trim()));
       if (option) return { value: option.value, text: option.textContent.trim() };
     }
     return null;

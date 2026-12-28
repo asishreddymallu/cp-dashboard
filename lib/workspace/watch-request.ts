@@ -15,13 +15,18 @@ const CODEFORCES = "https://codeforces.com/";
 /**
  * One check of the verdict watch, sent to the watch route. Its reply is
  * checked here by hand rather than with zod, which stays out of the page's
- * bundle. Rejects only when the request itself fails.
+ * bundle. Rejects only when the request itself fails, or `signal` ends it.
  */
-export async function requestWatch(input: WatchRequest, fetchFn: typeof fetch = fetch): Promise<WatchReply> {
+export async function requestWatch(
+  input: WatchRequest,
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<WatchReply> {
   const response = await fetchFn(WATCH_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
+    ...(signal ? { signal } : {}),
   });
   // The proxy answers 401 without a session, and 403 for a session that isn't the owner's.
   if (response.status === 401 || response.status === 403) return SIGNED_OUT;
@@ -38,7 +43,6 @@ function isWatchReply(value: unknown): value is WatchReply {
   return (
     value.ok === true &&
     typeof value.handle === "string" &&
-    isWholeOrNull(value.baseline) &&
     isWhole(value.since) &&
     typeof value.saved === "boolean" &&
     (value.submission === null || isWatchedSubmission(value.submission))
@@ -47,7 +51,7 @@ function isWatchReply(value: unknown): value is WatchReply {
 
 function isWatchedSubmission(value: unknown): value is WatchedSubmission {
   if (!isRecord(value)) return false;
-  const { id, verdict, passedTestCount, timeMs, memoryKb, url } = value;
+  const { id, verdict, passedTestCount, timeMs, memoryKb, url, pretests } = value;
   return (
     isWhole(id) &&
     (verdict === null || typeof verdict === "string") &&
@@ -55,7 +59,8 @@ function isWatchedSubmission(value: unknown): value is WatchedSubmission {
     isWhole(timeMs) &&
     isWhole(memoryKb) &&
     typeof url === "string" &&
-    url.startsWith(CODEFORCES)
+    url.startsWith(CODEFORCES) &&
+    typeof pretests === "boolean"
   );
 }
 

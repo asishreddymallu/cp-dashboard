@@ -8,13 +8,13 @@ import { PENDING_VERDICT } from "./rows";
  * replies (lib/workspace/watch-request.ts).
  */
 
-/** One check. On the first, at the press of Submit, both marks are null. */
+/** One check of the watch Submit started. */
 export interface WatchRequest {
   problemId: string;
-  /** The newest submission id on the account at the press: later ones to the problem are yours. */
-  baseline: number | null;
-  /** The press, in epoch seconds by the server's clock: matches by time when the first check failed. */
+  /** Where matching starts, in epoch seconds by the server's clock; null until a check has fixed it. */
   since: number | null;
+  /** How long ago Submit was pressed, by the browser's clock: the server fixes `since` from it. */
+  elapsedMs: number;
 }
 
 export interface WatchedSubmission {
@@ -26,6 +26,8 @@ export interface WatchedSubmission {
   memoryKb: number;
   /** The submission's page on Codeforces. */
   url: string;
+  /** Judged on pretests only: a live round's verdict, before the full tests run. */
+  pretests: boolean;
 }
 
 export type WatchReply =
@@ -33,7 +35,6 @@ export type WatchReply =
       ok: true;
       /** The Codeforces handle being watched. */
       handle: string;
-      baseline: number | null;
       since: number;
       /** The newest submission to the problem since the press; null until there is one. */
       submission: WatchedSubmission | null;
@@ -45,7 +46,7 @@ export type WatchReply =
       error: string;
       /** Whether a later check may work: Codeforces was busy, or the connection dropped. */
       retryable: boolean;
-      /** The press, when the server got that far, so the next checks can match by time. */
+      /** Where matching starts, when the server got that far. */
       since: number | null;
     };
 

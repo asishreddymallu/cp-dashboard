@@ -140,7 +140,18 @@
   @keyframes bar-in {
     from {
       opacity: 0;
+      scale: 0.97;
       translate: 0 4px;
+    }
+  }
+
+  /* New words in the verdict bar blur in over the old ones going (craft rules: crossfade + slight blur). */
+  --animate-text-in: text-in 180ms ease-out both;
+
+  @keyframes text-in {
+    from {
+      opacity: 0;
+      filter: blur(2px);
     }
   }
 }

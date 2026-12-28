@@ -81,6 +81,7 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
   - Pending: `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, the explanation in muted, and the watched handle at the end. Then "In queue" and "Testing on test N", with a link to the submission.
   - The verdict: a verdict chip (the check draws itself on Accepted), mono time · memory, "Marked solved." when saved, and the link.
   - A neutral "Stopped checking" chip comes with a secondary Check again button. One polite live region speaks each step once, not every test.
+  - States overlap rather than swap: the accent background fades, the spinner fades out as the verdict chip fades in, and new words blur in. When the browser blocks the submit tab, the bar's "Open the submit page" link takes focus.
 - **Tag bar:** label and mono percentage on one line, 6 px bar underneath on `track`; colour by value (`bad` under 40%, `warn` 40–60%, `ok` above).
 
 ## Motion and interaction
@@ -91,7 +92,8 @@ pressed; skeleton loaders instead of blank states; on Accepted, a check-draw
 animation and the solved count ticking up; respect `prefers-reduced-motion`.
 In the workspace, the tests panel's tabs slide in from the side you moved
 towards, sample verdicts settle in 30 ms apart, and all samples passing draws
-the check. The verdict bar rises 4 px into place in 180 ms.
+the check. The verdict bar rises into place from scale 0.97 and 4 px below in
+180 ms, and its states cross-fade in 150 to 180 ms.
 
 Keyboard: Ctrl+Enter runs samples, Ctrl+Shift+Enter runs the custom input,
 Ctrl+S saves the draft, Ctrl+Shift+S submits, Alt+1/2/3 pick the tests tab,

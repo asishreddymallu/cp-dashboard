@@ -2,15 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 import { jsonResponse, textResponse } from "@/test/fake-fetch";
 import { requestWatch, WATCH_ENDPOINT } from "./watch-request";
 
-const INPUT = { problemId: "2305C", baseline: 403486266, since: 1798452000 };
-const WAITING = {
-  ok: true,
-  handle: "Asish_Uchiha",
-  baseline: 403486266,
-  since: 1798452000,
-  submission: null,
-  saved: false,
-};
+const INPUT = { problemId: "2305C", since: 1798451995, elapsedMs: 6_000 };
+const WAITING = { ok: true, handle: "Asish_Uchiha", since: 1798451995, submission: null, saved: false };
 const ACCEPTED = {
   ...WAITING,
   submission: {
@@ -20,6 +13,7 @@ const ACCEPTED = {
     timeMs: 46,
     memoryKb: 3240,
     url: "https://codeforces.com/contest/2305/submission/403486300",
+    pretests: false,
   },
   saved: true,
 };
@@ -36,12 +30,21 @@ describe("requestWatch", () => {
     });
   });
 
+  test("lets a signal end a check that hangs", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async () => jsonResponse(WAITING));
+    const signal = AbortSignal.timeout(25_000);
+
+    await requestWatch(INPUT, fetchFn, signal);
+
+    expect(fetchFn.mock.calls[0]?.[1]).toMatchObject({ signal });
+  });
+
   test("takes a reply with nothing to report yet", async () => {
     await expect(requestWatch(INPUT, async () => jsonResponse(WAITING))).resolves.toEqual(WAITING);
   });
 
   test("passes the route's own failures through", async () => {
-    const busy = { ok: false, error: "Codeforces user.status: Call limit exceeded", retryable: true, since: 1798452000 };
+    const busy = { ok: false, error: "Codeforces user.status: Call limit exceeded", retryable: true, since: 1798451995 };
 
     await expect(requestWatch(INPUT, async () => jsonResponse(busy))).resolves.toEqual(busy);
   });

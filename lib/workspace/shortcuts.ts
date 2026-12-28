@@ -35,7 +35,23 @@ const TAB_KEYS: Readonly<Partial<Record<string, Shortcut>>> = {
  * whose screenshot key it is, while the workspace has focus).
  */
 export function shortcutFor(press: KeyPress): Shortcut | null {
-  if (press.defaultPrevented || press.repeat) return null;
+  const read = readShortcut(press);
+  return read === null || read.repeat ? null : read.shortcut;
+}
+
+/**
+ * The shortcut a key press is, held down or not, so a held-down repeat can be
+ * swallowed rather than run again or left to the browser. It reads Shift from
+ * the event, not from the letter's case, so Caps Lock doesn't turn Submit
+ * into Save.
+ */
+export function readShortcut(press: KeyPress): { shortcut: Shortcut; repeat: boolean } | null {
+  if (press.defaultPrevented) return null;
+  const shortcut = shortcutOf(press);
+  return shortcut === null ? null : { shortcut, repeat: press.repeat };
+}
+
+function shortcutOf(press: KeyPress): Shortcut | null {
   const command = press.ctrlKey || press.metaKey;
   if (command && !press.altKey) {
     if (press.key === "Enter") return press.shiftKey ? "run-custom" : "run-samples";

@@ -8,6 +8,7 @@ import {
   checkAgain,
   isOverdue,
   nextCheckIn,
+  refuseOrNote,
   refuseSubmit,
   resumableWatch,
   RETRY_AFTER_MS,
@@ -17,29 +18,31 @@ import {
   stopChecking,
   submitRefusal,
   watchAnnouncement,
+  watchRequest,
   withHandoff,
   type WatchState,
 } from "./verdict-watch";
 
 const PROBLEM = "2305C";
 const PRESS = Date.parse("2026-12-28T10:00:00.000Z");
-const BASELINE = 403486266;
-const SINCE = PRESS / 1000;
+const SINCE = PRESS / 1000 - 5;
+const ID = 403486270;
 
 function submission(overrides: Partial<WatchedSubmission> = {}): WatchedSubmission {
   return {
-    id: BASELINE + 4,
+    id: ID,
     verdict: "TESTING",
     passedTestCount: 3,
     timeMs: 46,
     memoryKb: 3240,
-    url: `https://codeforces.com/contest/2305/submission/${BASELINE + 4}`,
+    url: `https://codeforces.com/contest/2305/submission/${ID}`,
+    pretests: false,
     ...overrides,
   };
 }
 
 function ok(seen: WatchedSubmission | null, saved = false): WatchReply {
-  return { ok: true, handle: "Asish_Uchiha", baseline: BASELINE, since: SINCE, submission: seen, saved };
+  return { ok: true, handle: "Asish_Uchiha", since: SINCE, submission: seen, saved };
 }
 
 /** A watch past its first check, with nothing seen yet. */
@@ -53,14 +56,26 @@ describe("checking", () => {
     const first = applyReply(started, ok(null), PRESS + 500);
 
     expect(nextCheckIn(started)).toBe(0);
-    expect(first).toMatchObject({ phase: "checking", baseline: BASELINE, since: SINCE, handle: "Asish_Uchiha" });
+    expect(first).toMatchObject({ phase: "checking", since: SINCE, handle: "Asish_Uchiha" });
     expect(nextCheckIn(first)).toBe(CHECK_EVERY_MS);
   });
 
   test("slows to every 10 s after two minutes", () => {
-    const late = applyReply(watching(), ok(null), PRESS + SLOW_AFTER_MS);
+    expect(nextCheckIn(applyReply(watching(), ok(null), PRESS + SLOW_AFTER_MS))).toBe(CHECK_SLOWLY_EVERY_MS);
+  });
 
-    expect(nextCheckIn(late)).toBe(CHECK_SLOWLY_EVERY_MS);
+  test("says how long ago Submit was pressed until a check fixes where matching starts", () => {
+    const started = startWatch(PROBLEM, PRESS, "copied", true);
+    const unreachable = applyReply(
+      started,
+      { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null },
+      PRESS + 1_000,
+    );
+
+    expect(watchRequest(started, PRESS)).toEqual({ problemId: PROBLEM, since: null, elapsedMs: 0 });
+    // A check that never got through can't fix it: the next one still measures from the press.
+    expect(watchRequest(unreachable, PRESS + 7_000)).toEqual({ problemId: PROBLEM, since: null, elapsedMs: 7_000 });
+    expect(watchRequest(watching(), PRESS + 60_000)).toEqual({ problemId: PROBLEM, since: SINCE, elapsedMs: 60_000 });
   });
 
   test("waits longer after a check that failed, then carries on", () => {
@@ -76,15 +91,14 @@ describe("checking", () => {
     expect(recovered).toMatchObject({ failures: 0, error: null });
   });
 
-  test("keeps the time of the press when the first check fails, to match by time", () => {
+  test("keeps where matching starts when a failed check could fix it", () => {
     const failedFirst = applyReply(
       startWatch(PROBLEM, PRESS, "copied", true),
       { ok: false, error: "Codeforces user.status: no reply within 10 s", retryable: true, since: SINCE },
       PRESS + 10_000,
     );
 
-    expect(failedFirst).toMatchObject({ baseline: null, since: SINCE, failures: 1 });
-    expect(nextCheckIn(failedFirst)).toBe(RETRY_AFTER_MS);
+    expect(failedFirst).toMatchObject({ since: SINCE, failures: 1 });
   });
 
   test("ends at a failure a later check can't fix", () => {
@@ -107,7 +121,7 @@ describe("checking", () => {
     expect(nextCheckIn(judged)).toBeNull();
   });
 
-  test("stops ten minutes after Submit, and Check again starts over at once", () => {
+  test("stops ten minutes after Submit, and Check again starts over at once from the same press", () => {
     const state = watching();
 
     expect(isOverdue(state, PRESS + STOP_AFTER_MS - 1)).toBe(false);
@@ -118,7 +132,7 @@ describe("checking", () => {
 
     expect(stopped.phase).toBe("stopped");
     expect(nextCheckIn(stopped)).toBeNull();
-    expect(again).toMatchObject({ phase: "checking", baseline: BASELINE, since: SINCE, failures: 0, error: null });
+    expect(again).toMatchObject({ phase: "checking", pressedAt: PRESS, since: SINCE, failures: 0, error: null });
     expect(nextCheckIn(again)).toBe(0);
     expect(isOverdue(again, PRESS + STOP_AFTER_MS + 6000)).toBe(false);
   });
@@ -133,11 +147,31 @@ describe("checking", () => {
   });
 });
 
+describe("a press of Submit with nothing to send", () => {
+  test("leaves a watch that is checking alone, with a note", () => {
+    const testing = applyReply(watching(), ok(submission()), PRESS + 4000);
+    const noted = refuseOrNote(testing, PROBLEM, PRESS + 5000, "There's no code to submit yet.");
+
+    expect(noted).toMatchObject({ phase: "checking", pressedAt: PRESS, submission: { id: ID } });
+    expect(barView(noted).note).toBe("Not submitted: There's no code to submit yet.");
+    expect(watchAnnouncement(noted)).toBe("Not submitted: There's no code to submit yet.");
+  });
+
+  test("says why when nothing is being watched", () => {
+    const refused = refuseOrNote(null, PROBLEM, PRESS, "There's no code to submit yet.");
+
+    expect(refused).toEqual(refuseSubmit(PROBLEM, PRESS, "There's no code to submit yet."));
+    expect(barView(refused)).toMatchObject({ tone: "bad", title: "Not submitted", detail: "There's no code to submit yet." });
+    expect(nextCheckIn(refused)).toBeNull();
+  });
+});
+
 describe("the bar", () => {
   test("says the code was copied and the page opened, in the mockup's words", () => {
     expect(barView(watching())).toEqual({
       tone: "pending",
       title: "Waiting for verdict",
+      progress: "Waiting for verdict",
       detail: "Code copied and the Codeforces submit page opened in a new tab. Paste, submit, and the verdict appears here.",
       stats: null,
       link: null,
@@ -156,9 +190,7 @@ describe("the bar", () => {
   });
 
   test("links to the submit page when the browser blocked the tab", () => {
-    const blocked = startWatch(PROBLEM, PRESS, "copied", false);
-
-    expect(barView(blocked)).toMatchObject({
+    expect(barView(startWatch(PROBLEM, PRESS, "copied", false))).toMatchObject({
       detail: "Code copied, but the browser blocked the new tab. Open the submit page, paste and submit.",
       link: { href: "https://codeforces.com/contest/2305/submit/C", label: "Open the submit page" },
     });
@@ -172,7 +204,7 @@ describe("the bar", () => {
     expect(barView(applyReply(watching(), ok(submission()), PRESS))).toMatchObject({
       tone: "pending",
       title: "Testing on test 4",
-      link: { href: `https://codeforces.com/contest/2305/submission/${BASELINE + 4}`, label: `Submission ${BASELINE + 4}` },
+      link: { href: `https://codeforces.com/contest/2305/submission/${ID}`, label: `Submission ${ID}` },
     });
   });
 
@@ -182,13 +214,27 @@ describe("the bar", () => {
     expect(barView(accepted)).toEqual({
       tone: "ok",
       title: "Accepted",
+      progress: "Testing",
       detail: "Marked solved.",
       stats: "46 ms · 3240 KB",
-      link: { href: `https://codeforces.com/contest/2305/submission/${BASELINE + 4}`, label: `Submission ${BASELINE + 4}` },
+      link: { href: `https://codeforces.com/contest/2305/submission/${ID}`, label: `Submission ${ID}` },
       note: null,
       checkAgain: false,
     });
     expect(watchAnnouncement(accepted)).toBe("Accepted. Marked solved.");
+  });
+
+  test("words a live round's pretests as Codeforces does, without claiming it solved", () => {
+    const testing = applyReply(watching(), ok(submission({ pretests: true })), PRESS);
+    const passed = applyReply(watching(), ok(submission({ verdict: "OK", pretests: true }), true), PRESS);
+
+    expect(barView(testing).title).toBe("Testing on pretest 4");
+    expect(barView(passed)).toMatchObject({
+      tone: "ok",
+      title: "Pretests passed",
+      detail: "The full tests run after the round.",
+    });
+    expect(watchAnnouncement(passed)).toBe("Pretests passed");
   });
 
   test("names the test a wrong answer failed on", () => {
@@ -227,6 +273,20 @@ describe("the bar", () => {
     );
   });
 
+  test("says the checks kept failing, rather than that nothing was submitted", () => {
+    const failing = applyReply(
+      watching(),
+      { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: SINCE },
+      PRESS + STOP_AFTER_MS - 1,
+    );
+
+    expect(barView(stopChecking(failing))).toMatchObject({
+      title: "Stopped checking",
+      detail: "The checks kept failing, last with: Couldn't reach the dashboard.",
+      checkAgain: true,
+    });
+  });
+
   test("says why watching failed, with Check again", () => {
     const failed = applyReply(
       watching(),
@@ -243,24 +303,16 @@ describe("the bar", () => {
   });
 
   test("notes a retry while checks fail", () => {
-    const busy = applyReply(
-      watching(),
-      { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null },
-      PRESS,
-    );
+    const busy = applyReply(watching(), { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null }, PRESS);
 
     expect(barView(busy).note).toBe("Trying again: Couldn't reach the dashboard.");
   });
 
-  test("says why Submit sent nothing", () => {
-    const refused = refuseSubmit(PROBLEM, PRESS, "There's no code to submit yet.");
-
-    expect(barView(refused)).toMatchObject({ tone: "bad", title: "Not submitted", detail: "There's no code to submit yet." });
-    expect(nextCheckIn(refused)).toBeNull();
-  });
-
-  test("announces each step once, not every test", () => {
+  test("announces each step once: waiting, the queue, testing, not every test", () => {
     expect(watchAnnouncement(watching())).toBe("Waiting for verdict");
+    expect(watchAnnouncement(applyReply(watching(), ok(submission({ verdict: null, passedTestCount: 0 })), PRESS))).toBe(
+      "In queue",
+    );
     expect(watchAnnouncement(applyReply(watching(), ok(submission({ passedTestCount: 3 })), PRESS))).toBe("Testing");
     expect(watchAnnouncement(applyReply(watching(), ok(submission({ passedTestCount: 9 })), PRESS))).toBe("Testing");
     expect(watchAnnouncement(stopChecking(watching()))).toBe("Stopped checking");

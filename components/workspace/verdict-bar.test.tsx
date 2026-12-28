@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 import type { WatchedSubmission } from "@/lib/codeforces/watch-protocol";
-import { applyReply, refuseSubmit, startWatch, stopChecking, type WatchState } from "@/lib/workspace/verdict-watch";
+import {
+  applyReply,
+  refuseOrNote,
+  refuseSubmit,
+  startWatch,
+  stopChecking,
+  type WatchState,
+} from "@/lib/workspace/verdict-watch";
 import { renderHtml, spokenTextOf, visibleTextOf } from "@/test/render";
 import { VerdictBar } from "./verdict-bar";
 
@@ -16,6 +23,7 @@ function seen(overrides: Partial<WatchedSubmission> = {}): WatchedSubmission {
     timeMs: 46,
     memoryKb: 3240,
     url: `https://codeforces.com/contest/2305/submission/${ID}`,
+    pretests: false,
     ...overrides,
   };
 }
@@ -23,12 +31,17 @@ function seen(overrides: Partial<WatchedSubmission> = {}): WatchedSubmission {
 function watching(submission: WatchedSubmission | null = null, saved = false): WatchState {
   return applyReply(
     startWatch("2305C", PRESS, "copied", true),
-    { ok: true, handle: "Asish_Uchiha", baseline: ID - 4, since: PRESS / 1000, submission, saved },
+    { ok: true, handle: "Asish_Uchiha", since: PRESS / 1000 - 5, submission, saved },
     PRESS + 500,
   );
 }
 
 const bar = (watch: WatchState | null) => renderHtml(<VerdictBar watch={watch} onCheckAgain={noop} />);
+
+/** The opening tag of the accent layer the pending bar fades in and out. */
+const accentLayer = (html: string) => html.match(/<div[^>]*bg-accent-bg[^>]*>/)?.[0] ?? "";
+/** The opening tag of the spinner's layer. */
+const spinnerLayer = (html: string) => html.match(/<span[^>]*text-accent[^>]*>(?=<svg)/)?.[0] ?? "";
 
 describe("VerdictBar", () => {
   test("shows nothing before the first Submit, but keeps its live region ready", () => {
@@ -41,13 +54,21 @@ describe("VerdictBar", () => {
   test("waits on the accent bar with its spinner, in the mockup's words", () => {
     const html = bar(watching());
 
-    expect(html).toContain("bg-accent-bg");
+    expect(accentLayer(html)).toContain("opacity-100");
     expect(html).toContain('data-icon="spinner"');
     expect(visibleTextOf(html)).toContain("Waiting for verdict");
     expect(visibleTextOf(html)).toContain(
       "Code copied and the Codeforces submit page opened in a new tab. Paste, submit, and the verdict appears here.",
     );
     expect(visibleTextOf(html)).toContain("Watching Asish_Uchiha on Codeforces");
+  });
+
+  test("rises into place from 0.97, and blurs changing words in, when motion is allowed", () => {
+    const html = bar(watching());
+
+    expect(html).toContain("motion-safe:animate-bar-in");
+    expect(html).toContain("origin-bottom");
+    expect(html).toContain("motion-safe:animate-text-in");
   });
 
   test("names the test being run and links to the submission, in a new tab", () => {
@@ -61,10 +82,11 @@ describe("VerdictBar", () => {
     expect(spokenTextOf(html)).toMatch(new RegExp(`Submission ${ID}\\s+\\(opens in a new tab\\)`));
   });
 
-  test("celebrates Accepted with the check, its time and memory, marked solved", () => {
+  test("fades the waiting bar out as Accepted comes in, with the check, its time and memory, marked solved", () => {
     const html = bar(watching(seen({ verdict: "OK", passedTestCount: 12 }), true));
 
-    expect(html).not.toContain('data-icon="spinner"');
+    expect(accentLayer(html)).toContain("opacity-0");
+    expect(spinnerLayer(html)).toContain('aria-hidden="true"');
     expect(html).toContain("motion-safe:animate-check-reveal");
     expect(visibleTextOf(html)).toContain("Accepted");
     expect(visibleTextOf(html)).toContain("46 ms · 3240 KB");
@@ -77,6 +99,13 @@ describe("VerdictBar", () => {
     expect(visibleTextOf(html)).toContain("Wrong answer on test 3");
     expect(html).toContain("text-bad");
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>Wrong answer on test 3/);
+  });
+
+  test("words a live round's pretests as Codeforces does", () => {
+    const html = bar(watching(seen({ verdict: "OK", pretests: true }), true));
+
+    expect(visibleTextOf(html)).toContain("Pretests passed");
+    expect(visibleTextOf(html)).not.toContain("Marked solved.");
   });
 
   test("offers Check again once it stopped", () => {
@@ -93,6 +122,13 @@ describe("VerdictBar", () => {
     expect(visibleTextOf(html)).toContain("Not submitted");
     expect(visibleTextOf(html)).toContain("There's no code to submit yet.");
     expect(html).not.toContain("Check again");
+  });
+
+  test("keeps following a submission when a later press sends nothing, with a note", () => {
+    const html = bar(refuseOrNote(watching(seen()), "2305C", PRESS + 1000, "There's no code to submit yet."));
+
+    expect(visibleTextOf(html)).toContain("Testing on test 4");
+    expect(visibleTextOf(html)).toContain("Not submitted: There's no code to submit yet.");
   });
 
   test("tells screen readers each step from its one live region", () => {

@@ -1,46 +1,186 @@
+import type { WatchReply, WatchRequest } from "@/lib/codeforces/watch-protocol";
 import { clearStoredWatch, readStoredWatch, writeStoredWatch, type KeyValueStore } from "./browser-store";
-import { resumableWatch, type WatchState } from "./verdict-watch";
+import {
+  applyReply,
+  checkAgain,
+  isOverdue,
+  nextCheckIn,
+  refuseOrNote,
+  resumableWatch,
+  startWatch,
+  stopChecking,
+  watchRequest,
+  withHandoff,
+  type Handoff,
+  type WatchState,
+} from "./verdict-watch";
 
-/** The workspace's verdict watches, one per problem. */
+/** Coming back to the tab checks at once, unless the last check started this recently. */
+export const RETURN_GAP_MS = 2_000;
+
+const UNREACHABLE: WatchReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null };
+
+export interface Timers {
+  set: (run: () => void, ms: number) => unknown;
+  clear: (handle: unknown) => void;
+}
+
+export interface VerdictWatchOptions {
+  storage: () => KeyValueStore | null;
+  /** One check: the watch route. Rejects when the request doesn't get through. */
+  check: (request: WatchRequest) => Promise<WatchReply>;
+  now?: () => number;
+  timers?: Timers;
+}
+
+/** The workspace's verdict watches, one per problem, and the checks that move them along. */
 export interface VerdictWatches {
   /** The problem's watch: the same object until it changes, as useSyncExternalStore needs. */
   get(problemId: string): WatchState | null;
-  set(problemId: string, watch: WatchState | null): void;
   subscribe(onChange: () => void): () => void;
+  /** Starts a watch as Submit is pressed, and returns the press, for noteHandoff. */
+  start(problemId: string, handoff: Handoff, tabOpened: boolean): number;
+  /** Says why a press of Submit sent nothing, without ending a watch that's checking. */
+  refuse(problemId: string, reason: string): void;
+  /** Records how the copy to the clipboard went, for the watch started at `pressedAt`. */
+  noteHandoff(problemId: string, handoff: Handoff, pressedAt: number): void;
+  checkAgain(problemId: string): void;
+  /** Picks up a watch the tab kept through a reload, and checks it. */
+  resume(problemId: string): void;
+  /** Checks every running watch at once, unless one just was: for coming back to the tab. */
+  checkSoon(): void;
 }
 
+const browserTimers: Timers = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 /**
- * Watches kept outside React: one carries on while you're on another page of
- * the app, and one still checking is kept in the tab's session storage, so a
- * reload picks it up (resumableWatch says which are worth it).
+ * Watches live outside React, and so do their checks: a watch carries on
+ * while you're on another page of the app, and one still checking is kept in
+ * the tab's session storage, so a reload picks it up. One check is out per
+ * watch at a time, at the pace nextCheckIn sets.
  */
-export function createVerdictWatches(
-  storage: () => KeyValueStore | null,
-  now: () => number = Date.now,
-): VerdictWatches {
+export function createVerdictWatches({
+  storage,
+  check,
+  now = Date.now,
+  timers = browserTimers,
+}: VerdictWatchOptions): VerdictWatches {
   const watches = new Map<string, WatchState | null>();
   const listeners = new Set<() => void>();
+  const scheduled = new Map<string, unknown>();
+  const inFlight = new Set<string>();
+  const lastCheckAt = new Map<string, number>();
+
+  function get(problemId: string): WatchState | null {
+    if (!watches.has(problemId)) {
+      const store = storage();
+      watches.set(problemId, store ? resumableWatch(readStoredWatch(store, problemId), problemId, now()) : null);
+    }
+    return watches.get(problemId) ?? null;
+  }
+
+  function set(problemId: string, watch: WatchState | null): void {
+    watches.set(problemId, watch);
+    const store = storage();
+    if (store && watch?.phase === "checking") writeStoredWatch(store, problemId, watch);
+    else if (store) clearStoredWatch(store, problemId);
+    for (const listener of [...listeners]) listener();
+    schedule(problemId);
+  }
+
+  function unschedule(problemId: string): void {
+    const timer = scheduled.get(problemId);
+    if (timer === undefined) return;
+    timers.clear(timer);
+    scheduled.delete(problemId);
+  }
+
+  /**
+   * Sets the watch's next check, counted from its last reply (so a watch
+   * picked up after a reload checks at once), unless one is out: its reply
+   * sets the next.
+   */
+  function schedule(problemId: string): void {
+    unschedule(problemId);
+    const watch = watches.get(problemId) ?? null;
+    if (watch === null || inFlight.has(problemId)) return;
+    const delay = nextCheckIn(watch);
+    if (delay === null) return;
+    const wait = watch.checkedAt === null ? delay : Math.max(0, watch.checkedAt + delay - now());
+    scheduled.set(
+      problemId,
+      timers.set(() => {
+        scheduled.delete(problemId);
+        void run(problemId);
+      }, wait),
+    );
+  }
+
+  async function run(problemId: string): Promise<void> {
+    const watch = watches.get(problemId) ?? null;
+    if (watch === null || watch.phase !== "checking" || inFlight.has(problemId)) return;
+    if (isOverdue(watch, now())) {
+      set(problemId, stopChecking(watch));
+      return;
+    }
+    inFlight.add(problemId);
+    lastCheckAt.set(problemId, now());
+    let reply: WatchReply;
+    try {
+      reply = await check(watchRequest(watch, now()));
+    } catch (error: unknown) {
+      console.error("[watch] a check didn't reach the server:", error);
+      reply = UNREACHABLE;
+    } finally {
+      inFlight.delete(problemId);
+    }
+    const latest = watches.get(problemId) ?? null;
+    // A new Submit, or Check again, since it was sent: the reply was for a watch that's gone.
+    if (latest === null || latest.pressedAt !== watch.pressedAt || latest.checkingSince !== watch.checkingSince) {
+      schedule(problemId);
+      return;
+    }
+    set(problemId, applyReply(latest, reply, now()));
+  }
 
   return {
-    get(problemId) {
-      if (!watches.has(problemId)) {
-        const store = storage();
-        watches.set(problemId, store ? resumableWatch(readStoredWatch(store, problemId), problemId, now()) : null);
-      }
-      return watches.get(problemId) ?? null;
-    },
-    set(problemId, watch) {
-      watches.set(problemId, watch);
-      const store = storage();
-      if (store && watch?.phase === "checking") writeStoredWatch(store, problemId, watch);
-      else if (store) clearStoredWatch(store, problemId);
-      for (const listener of [...listeners]) listener();
-    },
+    get,
     subscribe(onChange) {
       listeners.add(onChange);
       return () => {
         listeners.delete(onChange);
       };
+    },
+    start(problemId, handoff, tabOpened) {
+      const pressedAt = now();
+      set(problemId, startWatch(problemId, pressedAt, handoff, tabOpened));
+      return pressedAt;
+    },
+    refuse(problemId, reason) {
+      set(problemId, refuseOrNote(get(problemId), problemId, now(), reason));
+    },
+    noteHandoff(problemId, handoff, pressedAt) {
+      const current = get(problemId);
+      if (current !== null && current.pressedAt === pressedAt) set(problemId, withHandoff(current, handoff));
+    },
+    checkAgain(problemId) {
+      const current = get(problemId);
+      if (current !== null) set(problemId, checkAgain(current, now()));
+    },
+    resume(problemId) {
+      get(problemId);
+      if (!scheduled.has(problemId) && !inFlight.has(problemId)) schedule(problemId);
+    },
+    checkSoon() {
+      for (const [problemId, watch] of watches) {
+        if (watch?.phase !== "checking" || inFlight.has(problemId)) continue;
+        if (now() - (lastCheckAt.get(problemId) ?? Number.NEGATIVE_INFINITY) < RETURN_GAP_MS) continue;
+        unschedule(problemId);
+        void run(problemId);
+      }
     },
   };
 }

@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { FADE, GONE, SHOWN } from "@/components/ui/crossfade";
 import { BackIcon } from "@/components/ui/icons";
 import { submitPageUrl } from "@/lib/codeforces/problem-id";
 import { isLanguageId, LANGUAGE_IDS, LANGUAGES, type LanguageId } from "@/lib/run/languages";
@@ -35,7 +36,7 @@ import {
   type RunView,
   type TestInput,
 } from "@/lib/workspace/run-view";
-import { shortcutFor, type Shortcut } from "@/lib/workspace/shortcuts";
+import { readShortcut, type Shortcut } from "@/lib/workspace/shortcuts";
 import { submitRefusal } from "@/lib/workspace/verdict-watch";
 import type { EditorControls } from "./editor-pane";
 import {
@@ -89,10 +90,8 @@ function whenStale(result: SaveResult): (error: unknown) => SaveResult | null {
   return (error) => (unstable_isUnrecognizedActionError(error) ? result : null);
 }
 
-/** Old and new labels overlap rather than swap (craft rules), as on Sync now. */
-const FADE = "motion-safe:transition-[opacity,filter]";
-const SHOWN = "opacity-100 duration-180 ease-out";
-const GONE = "opacity-0 blur-[2px] duration-150 ease-in";
+/** A double-click, or a second press of Submit this soon after the first, does nothing. */
+const SUBMIT_GAP_MS = 1_000;
 
 const TAB_SHORTCUTS: Readonly<Partial<Record<Shortcut, TestsTab>>> = {
   "tab-samples": "samples",
@@ -174,6 +173,15 @@ export function Workspace({
   const testsPanel = useRef<HTMLDivElement>(null);
   /** Set when a tab switch takes away the control that had focus, so focus moves to the new tab. */
   const refocusTab = useRef(false);
+  /** When Submit last went: a double-click or a second press right after it does nothing. */
+  const lastSubmitAt = useRef(Number.NEGATIVE_INFINITY);
+  /** Set when the browser blocked the submit tab, so the bar's link to it takes focus and Enter opens it. */
+  const focusSubmitLink = useRef(false);
+  const submitLink = useCallback((link: HTMLAnchorElement | null) => {
+    if (link === null || !focusSubmitLink.current) return;
+    focusSubmitLink.current = false;
+    link.focus();
+  }, []);
   const router = useRouter();
   // A verdict is saved by the time it shows: re-reading the page lists it under Submissions.
   const verdicts = useVerdictWatch(problemId, () => router.refresh());
@@ -253,6 +261,9 @@ export function Workspace({
   function submit() {
     const editor = editors.current[language];
     if (!editor) return;
+    const pressedAt = Date.now();
+    if (pressedAt - lastSubmitAt.current < SUBMIT_GAP_MS) return;
+    lastSubmitAt.current = pressedAt;
     const code = editor.code();
     const refusal = submitRefusal(code);
     if (refusal !== null) {
@@ -264,6 +275,8 @@ export function Workspace({
     const tab = window.open(submitPageUrl(problemId), "_blank");
     // The Codeforces tab gets no hold on this one (what noopener would do, but this way a blocked tab shows).
     if (tab) tab.opener = null;
+    // Firefox lets a page open a tab on a click, not on a key: after Ctrl+Shift+S the bar's link takes focus.
+    else focusSubmitLink.current = true;
     const startedAt = verdicts.start(filled ? "filled" : "copied", tab !== null);
     void editor.flush();
     void copying.then((copied) => {
@@ -272,9 +285,12 @@ export function Workspace({
   }
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = shortcutFor(event);
-    if (shortcut === null) return;
+    const read = readShortcut(event);
+    if (read === null) return;
     event.preventDefault();
+    // A key held down runs its shortcut once: the repeats are swallowed, not passed on to the browser.
+    if (read.repeat) return;
+    const { shortcut } = read;
     if (shortcut === "run-samples") void run("samples");
     else if (shortcut === "run-custom") void run("custom");
     else if (shortcut === "submit") submit();
@@ -411,7 +427,7 @@ export function Workspace({
               {tabs.tab === "submissions" ? submissions : null}
             </TestsPanel>
           </div>
-          <VerdictBar watch={verdicts.watch} onCheckAgain={verdicts.checkAgain} />
+          <VerdictBar watch={verdicts.watch} onCheckAgain={verdicts.checkAgain} linkRef={submitLink} />
         </section>
       </main>
     </div>

@@ -3,22 +3,25 @@ import { fakeFetch, jsonResponse, type FakeFetch } from "@/test/fake-fetch";
 import userStatus from "@/test/fixtures/codeforces/user.status.json";
 import { memorySyncStore, type MemorySyncStore } from "@/test/memory-sync-store";
 import { createCodeforcesClient, type CfSubmission } from "./api";
-import { checkSubmission, SINCE_SLACK_S, WATCH_PAGE_SIZE, type WatchDeps } from "./watch";
+import { checkSubmission, PRESS_ALLOWANCE_S, WATCH_PAGE_SIZE, type WatchDeps } from "./watch";
 
 const history: CfSubmission[] = userStatus.result;
-/** The newest recorded submission: 2305C, Accepted. */
+/** The newest recorded submission: 2305C, Accepted days before these checks. */
 const NEWEST = history[0]!;
 const PROBLEM = "2305C";
+/** When each check reaches the server. */
 const NOW = Date.parse("2026-12-28T10:00:00.000Z");
-/** The press of Submit, in epoch seconds. */
+/** The press of Submit, in epoch seconds, when a check says it was just now. */
 const PRESS = NOW / 1000;
+/** Where matching starts for a press just now. */
+const SINCE = PRESS - PRESS_ALLOWANCE_S;
 
-const FIRST = { problemId: PROBLEM, baseline: null, since: null };
-const NEXT = { problemId: PROBLEM, baseline: NEWEST.id, since: PRESS };
+const FIRST = { problemId: PROBLEM, since: null, elapsedMs: 0 };
+const NEXT = { problemId: PROBLEM, since: SINCE, elapsedMs: 60_000 };
 
-/** A submission to 2305C made `n` seconds after the press, newer than the whole recording. */
-function later(n: number, overrides: Partial<CfSubmission> = {}): CfSubmission {
-  return { ...NEWEST, id: NEWEST.id + n, creationTimeSeconds: PRESS + n, ...overrides };
+/** A submission to 2305C made `n` seconds after the press (before it when negative), newer than the recording. */
+function at(n: number, overrides: Partial<CfSubmission> = {}): CfSubmission {
+  return { ...NEWEST, id: NEWEST.id + 100 + n, creationTimeSeconds: PRESS + n, ...overrides };
 }
 
 /** Codeforces answering user.status with `submissions`, newest first, or with `reply`. */
@@ -50,17 +53,14 @@ afterEach(() => {
   errors.mockRestore();
 });
 
-describe("the first check, at the press of Submit", () => {
-  test("notes the newest submission on the account and the time of the press", async () => {
+describe("where matching starts", () => {
+  test("is the press, a few seconds early, by this server's clock", async () => {
     const api = statusApi(history);
 
-    const reply = await checkSubmission(FIRST, deps(api));
-
-    expect(reply).toEqual({
+    expect(await checkSubmission(FIRST, deps(api))).toEqual({
       ok: true,
       handle: "Asish_Uchiha",
-      baseline: NEWEST.id,
-      since: PRESS,
+      since: SINCE,
       submission: null,
       saved: false,
     });
@@ -73,55 +73,75 @@ describe("the first check, at the press of Submit", () => {
     });
   });
 
-  test("starts from zero on an account with no submissions yet", async () => {
-    expect(await checkSubmission(FIRST, deps(statusApi([])))).toMatchObject({ ok: true, baseline: 0, submission: null });
+  test("counts back the time the browser says has passed since the press", async () => {
+    const reply = await checkSubmission({ ...FIRST, elapsedMs: 7_000 }, deps(statusApi(history)));
+
+    expect(reply).toMatchObject({ ok: true, since: PRESS - 7 - PRESS_ALLOWANCE_S });
+  });
+
+  test("stays where the page says once a check has fixed it", async () => {
+    expect(await checkSubmission({ ...NEXT, since: 123 }, deps(statusApi(history)))).toMatchObject({ since: 123 });
   });
 });
 
-describe("later checks", () => {
-  test("wait while nothing newer has come for this problem", async () => {
-    const elsewhere = later(1, { problem: { ...NEWEST.problem, index: "D" } });
+describe("finding your submission", () => {
+  test("finds one made after the press even when the first check comes late", async () => {
+    const store = memorySyncStore();
+    // The press was 7.5 s ago; the submission came 5.5 s after it, before this first check.
+    const quick = at(-2, { verdict: "OK" });
 
-    const reply = await checkSubmission(NEXT, deps(statusApi([elsewhere, ...history])));
+    const reply = await checkSubmission({ ...FIRST, elapsedMs: 7_500 }, deps(statusApi([quick, ...history]), store));
 
-    expect(reply).toEqual({
-      ok: true,
-      handle: "Asish_Uchiha",
-      baseline: NEWEST.id,
-      since: PRESS,
-      submission: null,
-      saved: false,
-    });
+    expect(reply).toMatchObject({ submission: { id: quick.id, verdict: "OK" }, saved: true });
   });
 
-  test("follow a submission through the queue and its tests, saving nothing yet", async () => {
+  test("doesn't take an earlier attempt at the problem for the new one", async () => {
+    const earlier = at(-20, { verdict: "WRONG_ANSWER", passedTestCount: 2 });
+
+    expect(await checkSubmission(NEXT, deps(statusApi([earlier, ...history])))).toMatchObject({ submission: null });
+  });
+
+  test("doesn't let an empty first reply make older submissions count", async () => {
+    const first = await checkSubmission(FIRST, deps(statusApi([])));
+    const next = await checkSubmission({ ...NEXT, since: first.since }, deps(statusApi(history)));
+
+    expect(first).toMatchObject({ ok: true, since: SINCE, submission: null });
+    expect(next).toMatchObject({ ok: true, submission: null });
+  });
+
+  test("ignores submissions to other problems", async () => {
+    const elsewhere = at(1, { problem: { ...NEWEST.problem, index: "D" } });
+
+    expect(await checkSubmission(NEXT, deps(statusApi([elsewhere, ...history])))).toMatchObject({ submission: null });
+  });
+
+  test("follows it through the queue and its tests, saving nothing yet", async () => {
     const store = memorySyncStore();
 
     const queued = await checkSubmission(
       NEXT,
-      deps(statusApi([later(1, { verdict: undefined, passedTestCount: 0 }), ...history]), store),
+      deps(statusApi([at(1, { verdict: undefined, passedTestCount: 0 }), ...history]), store),
     );
     const testing = await checkSubmission(
       NEXT,
-      deps(statusApi([later(1, { verdict: "TESTING", passedTestCount: 3 }), ...history]), store),
+      deps(statusApi([at(1, { verdict: "TESTING", passedTestCount: 3 }), ...history]), store),
     );
 
-    expect(queued).toMatchObject({ submission: { id: NEWEST.id + 1, verdict: null, passedTestCount: 0 }, saved: false });
+    expect(queued).toMatchObject({ submission: { verdict: null, passedTestCount: 0 }, saved: false });
     expect(testing).toMatchObject({ submission: { verdict: "TESTING", passedTestCount: 3 }, saved: false });
     expect(store.calls).not.toContain("upsertSubmissions");
   });
 
-  test("save a final verdict as the sync would, so an Accepted counts as solved at once", async () => {
+  test("saves a final verdict as the sync would, so an Accepted counts as solved at once", async () => {
     const store = memorySyncStore();
-    const accepted = later(1, { verdict: "OK", timeConsumedMillis: 46, memoryConsumedBytes: 3_317_760 });
+    const accepted = at(1, { verdict: "OK", timeConsumedMillis: 46, memoryConsumedBytes: 3_317_760, testset: "TESTS" });
 
     const reply = await checkSubmission(NEXT, deps(statusApi([accepted, ...history]), store));
 
     expect(reply).toEqual({
       ok: true,
       handle: "Asish_Uchiha",
-      baseline: NEWEST.id,
-      since: PRESS,
+      since: SINCE,
       submission: {
         id: accepted.id,
         verdict: "OK",
@@ -129,6 +149,7 @@ describe("later checks", () => {
         timeMs: 46,
         memoryKb: 3240,
         url: `https://codeforces.com/contest/2305/submission/${accepted.id}`,
+        pretests: false,
       },
       saved: true,
     });
@@ -138,9 +159,9 @@ describe("later checks", () => {
     expect(store.submissions.get(accepted.id)).toMatchObject({ problem_id: PROBLEM, verdict: "OK", time_ms: 46 });
   });
 
-  test("save a wrong answer with the test it failed on", async () => {
+  test("saves a wrong answer with the test it failed on", async () => {
     const store = memorySyncStore();
-    const wrong = later(1, { verdict: "WRONG_ANSWER", passedTestCount: 2 });
+    const wrong = at(1, { verdict: "WRONG_ANSWER", passedTestCount: 2 });
 
     const reply = await checkSubmission(NEXT, deps(statusApi([wrong, ...history]), store));
 
@@ -148,10 +169,18 @@ describe("later checks", () => {
     expect(store.submissions.get(wrong.id)).toMatchObject({ verdict: "WRONG_ANSWER", passed_test_count: 2 });
   });
 
-  test("report the newest submission, and still save an earlier one that finished", async () => {
+  test("says when a live round's verdict is on pretests only", async () => {
+    const pretests = at(1, { verdict: "OK", testset: "PRETESTS" });
+
+    expect(await checkSubmission(NEXT, deps(statusApi([pretests, ...history])))).toMatchObject({
+      submission: { verdict: "OK", pretests: true },
+    });
+  });
+
+  test("reports the newest submission, and still saves an earlier one that finished", async () => {
     const store = memorySyncStore();
-    const first = later(1, { verdict: "WRONG_ANSWER", passedTestCount: 2 });
-    const second = later(2, { verdict: "TESTING", passedTestCount: 1 });
+    const first = at(1, { verdict: "WRONG_ANSWER", passedTestCount: 2 });
+    const second = at(2, { verdict: "TESTING", passedTestCount: 1 });
 
     const reply = await checkSubmission(NEXT, deps(statusApi([second, first, ...history]), store));
 
@@ -160,23 +189,11 @@ describe("later checks", () => {
     expect(store.submissions.has(second.id)).toBe(false);
   });
 
-  test("match by time when the first check failed and left no baseline", async () => {
-    const byTime = { ...NEXT, baseline: null };
-    const justBefore = later(1, { creationTimeSeconds: PRESS - SINCE_SLACK_S });
-    const tooEarly = later(1, { creationTimeSeconds: PRESS - SINCE_SLACK_S - 1 });
-
-    expect(await checkSubmission(byTime, deps(statusApi([justBefore, ...history])))).toMatchObject({
-      baseline: null,
-      submission: { id: justBefore.id },
-    });
-    expect(await checkSubmission(byTime, deps(statusApi([tooEarly, ...history])))).toMatchObject({ submission: null });
-  });
-
-  test("still report a final verdict it couldn't save, and log why", async () => {
+  test("still reports a final verdict it couldn't save, and logs why", async () => {
     const store = memorySyncStore();
     store.failing.add("upsertSubmissions");
 
-    const reply = await checkSubmission(NEXT, deps(statusApi([later(1, { verdict: "OK" }), ...history]), store));
+    const reply = await checkSubmission(NEXT, deps(statusApi([at(1, { verdict: "OK" }), ...history]), store));
 
     expect(reply).toMatchObject({ ok: true, submission: { verdict: "OK" }, saved: false });
     expect(errors).toHaveBeenCalledWith("[watch] couldn't save the verdict:", "upsertSubmissions failed");
@@ -199,7 +216,8 @@ describe("refusals and failures", () => {
     const requests: unknown[] = [
       null,
       { ...FIRST, problemId: "2305" },
-      { ...FIRST, baseline: 5 },
+      { ...FIRST, elapsedMs: -1 },
+      { problemId: PROBLEM, since: null },
       { ...FIRST, since: -1 },
     ];
     for (const request of requests) {
@@ -223,14 +241,12 @@ describe("refusals and failures", () => {
     });
   });
 
-  test("say when there's no Codeforces account to watch", async () => {
-    const reply = await checkSubmission(FIRST, deps(statusApi(history), memorySyncStore(null)));
-
-    expect(reply).toEqual({
+  test("say when there's no Codeforces account to watch, with where matching starts", async () => {
+    expect(await checkSubmission(FIRST, deps(statusApi(history), memorySyncStore(null)))).toEqual({
       ok: false,
       error: "There's no Codeforces account to watch: cp_accounts has no 'cf' row.",
       retryable: false,
-      since: PRESS,
+      since: SINCE,
     });
   });
 
@@ -242,7 +258,7 @@ describe("refusals and failures", () => {
       ok: false,
       error: "readHandle failed",
       retryable: true,
-      since: PRESS,
+      since: SINCE,
     });
   });
 
@@ -256,13 +272,13 @@ describe("refusals and failures", () => {
       ok: false,
       error: "Codeforces user.status: Call limit exceeded (after 3 attempts)",
       retryable: true,
-      since: PRESS,
+      since: SINCE,
     });
     expect(await checkSubmission(NEXT, deps(gone))).toEqual({
       ok: false,
       error: "Codeforces user.status: handle: User with handle Asish_Uchiha not found",
       retryable: false,
-      since: PRESS,
+      since: SINCE,
     });
     expect(errors).toHaveBeenCalledWith("[watch] Codeforces didn't answer:", expect.stringContaining("Call limit"));
   });
