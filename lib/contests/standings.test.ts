@@ -132,8 +132,19 @@ describe("refreshStandings", () => {
     const kept = await store.readStandings("2301");
     expect(kept?.rows).toHaveLength(2);
     expect(kept?.lastError).toBe("socket hang up");
-    // The lease is free again: the next poll may try.
-    await expect(store.claimStandings("2301", new Date(NOW + STANDINGS_EVERY_MS).toISOString(), "x")).resolves.toBe(true);
+  });
+
+  it("counts a failed read toward the 5 minutes, so polls don't download the standings again and again", async () => {
+    client.contestStandings.mockRejectedValueOnce(new Error("contest.standings: request timed out after 15 s"));
+    await refreshStandings("2301", START, deps());
+
+    await refreshStandings("2301", START, deps({ now: () => NOW + 30_000 }));
+    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS - 1 }));
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+
+    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS + 1 }));
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
+    expect((await store.readStandings("2301"))?.lastError).toBeNull();
   });
 });
 

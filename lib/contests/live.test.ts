@@ -111,9 +111,25 @@ describe("liveState", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
   });
 
-  it("reads no standings for a round you aren't in", async () => {
+  it("makes a running round yours when you open its view, though you neither registered nor submitted", async () => {
     client.userStatus.mockResolvedValueOnce([]);
+
     const reply = await liveState({ contestId: "2301" }, deps());
+
+    expect(store.followed).toEqual(new Map([["2301", new Date(NOW).toISOString()]]));
+    expect(reply).toMatchObject({
+      ok: true,
+      view: { takingPart: true, problems: [{ index: "A" }, { index: "B" }], standings: { problems: ["A", "B"] } },
+    });
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads no standings for a round you weren't in, opened after its end", async () => {
+    client.userStatus.mockResolvedValueOnce([]);
+
+    const reply = await liveState({ contestId: "2301" }, deps({ now: () => START + 10_800_000 + 60_000 }));
+
+    expect(store.followed.size).toBe(0);
     expect(reply).toMatchObject({ ok: true, view: { takingPart: false, standings: null } });
     expect(client.contestStandings).not.toHaveBeenCalled();
   });

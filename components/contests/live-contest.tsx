@@ -52,7 +52,7 @@ export function LiveContest({ initial, serverNow }: LiveContestProps) {
           <p className="px-5 py-4 text-text-muted">
             {view.takingPart
               ? "The standings show once the round starts."
-              : "The standings show for rounds you take part in: register on Codeforces, or submit to it."}
+              : "The standings show for rounds you take part in: register on Codeforces, submit to it, or open this view while it runs."}
           </p>
         )}
       </Card>

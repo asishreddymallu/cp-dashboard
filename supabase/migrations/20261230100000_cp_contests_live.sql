@@ -10,6 +10,12 @@
 alter table public.cp_contests
   add column kind text check (kind in ('CF', 'ICPC', 'IOI'));
 
+-- When you first opened the round's contest view while it ran: that counts as
+-- taking part, like registering or submitting. Only the server sets it (the
+-- contest view's poll); the contest sync never sends it, so it stays.
+alter table public.cp_contests
+  add column followed_at timestamptz;
+
 -- A problem's points in a round scored by points (CF rules); null otherwise.
 alter table public.cp_problems
   add column points real check (points > 0);
@@ -30,8 +36,9 @@ alter table public.cp_drafts
 -- serves a regular round's standings only whole (no handle filter): 7 MB for
 -- a Div. 3, several times that for a Div. 2. So they're fetched at most once
 -- every 5 minutes per round, shared by every open tab; fetching_until is a
--- short lease, so two requests never fetch at once. phase is the round's
--- phase at the fetch: FINISHED means the table is final.
+-- short lease, so two requests never fetch at once, and after a failed fetch
+-- it holds the next one off for the 5 minutes too. phase is the round's phase
+-- at the fetch: FINISHED means the table is final.
 create table public.cp_contest_standings (
   platform text not null check (platform in ('cf', 'lc', 'ac')),
   contest_id text not null,
@@ -94,8 +101,8 @@ create index cp_submissions_contest_idx on public.cp_submissions (platform, cont
   where in_contest;
 
 -- Rounds you take part in: registered (as the userscript saw on Codeforces'
--- contests page), or with a submission made as a contestant. end_at is when
--- the round's coding ends.
+-- contests page), with a submission made as a contestant, or followed in the
+-- contest view while it ran. end_at is when the round's coding ends.
 create view public.cp_my_contests
 with (security_invoker = on) as
 select
@@ -116,7 +123,7 @@ cross join lateral (
   ) as submitted
 ) took_part
 where c.start_at is not null
-  and (c.registered is true or took_part.submitted);
+  and (c.registered is true or took_part.submitted or c.followed_at is not null);
 
 -- The upsolve queue, from milestone 6b, with a round's problems joining it:
 -- - Practice attempts count at once, as before.

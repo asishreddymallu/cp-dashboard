@@ -136,6 +136,18 @@ describe("cp_my_contests", () => {
     expect(rows).toEqual([{ submitted: true }]);
   });
 
+  it("lists a round whose contest view you opened while it ran, though you neither registered nor submitted", async () => {
+    const rows = await asServer(async (tx) => {
+      await round(tx, "CODING", 0, false);
+      await tx.exec(`update public.cp_contests set followed_at = now() where contest_id = '2301'`);
+      const { rows } = await tx.query<{ contest_id: string; submitted: boolean }>(
+        "select contest_id, submitted from public.cp_my_contests",
+      );
+      return rows;
+    });
+    expect(rows).toEqual([{ contest_id: "2301", submitted: false }]);
+  });
+
   it("leaves out a round you only practised afterwards, or weren't registered for", async () => {
     const count = await asServer(async (tx) => {
       await round(tx, "FINISHED", 2, false);

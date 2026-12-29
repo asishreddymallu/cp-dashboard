@@ -83,10 +83,11 @@ async function ratingsOf(handles: readonly string[], deps: StandingsDeps): Promi
 
 /**
  * Reads the round's standings from Codeforces when they're due: the round has
- * started, its table isn't final, and the last read is 5 minutes old. Only
- * one request at a time does it (a lease), and it keeps your line and your
- * friends' lines; the round's problems go into cp_problems. Every failure is
- * kept with the table, so a failed read never stops the view.
+ * started, its table isn't final, and the last read, or the last failed
+ * try, is 5 minutes old. Only one request at a time does it (a lease), and it
+ * keeps your line and your friends' lines; the round's problems go into
+ * cp_problems. Every failure is kept with the table, so a failed read never
+ * stops the view.
  */
 export async function refreshStandings(contestId: string, startAt: number, deps: StandingsDeps): Promise<void> {
   const now = (deps.now ?? Date.now)();
@@ -110,9 +111,11 @@ export async function refreshStandings(contestId: string, startAt: number, deps:
   } catch (error: unknown) {
     const reason = describe(error);
     console.error(`[contests] couldn't read round ${contestId}'s standings:`, reason);
-    await deps.store.releaseStandings(contestId, reason).catch((releaseError: unknown) => {
-      // Harmless: the lease runs out on its own after STANDINGS_LEASE_MS.
-      console.error(`[contests] couldn't give round ${contestId}'s standings lease back:`, describe(releaseError));
+    // A failure counts as a read: the next one waits the 5 minutes too, so a round whose standings keep
+    // failing (a timeout on a big round's tens of megabytes, say) isn't downloaded again on every poll.
+    await deps.store.releaseStandings(contestId, reason, iso(now + STANDINGS_EVERY_MS)).catch((releaseError: unknown) => {
+      // The lease still runs out on its own after STANDINGS_LEASE_MS.
+      console.error(`[contests] couldn't record round ${contestId}'s failed standings read:`, describe(releaseError));
     });
   }
 }

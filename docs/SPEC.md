@@ -132,7 +132,7 @@ A wrong verdict keeps you in the workspace with the verdict, failing test number
 Milestone 7 builds it for Codeforces; AtCoder and LeetCode follow in version 2.
 
 - **Before.** A banner on Today shows the next round within a day, with a countdown; Register on Codeforces opens its registration page in one click. Once the userscript has seen you registered on codeforces.com/contests, the banner says so.
-- **During.** "In the round" means registered, a contestant submission to it, or its contest view open. Today's banner becomes a live panel (rank, time left, each problem's status), and the contest view lists the problems with points and your status (solved, pretests passed, tried, testing), each opening the workspace, whose heading shows the time left. Below them, your and your friends' standings, as Codeforces' "show friends" view shows them.
+- **During.** "In the round" means registered, a contestant submission to it, or its contest view opened while it runs. Today's banner becomes a live panel (rank, time left, each problem's status), and the contest view lists the problems with points and your status (solved, pretests passed, tried, testing), each opening the workspace, whose heading shows the time left. Below them, your and your friends' standings, as Codeforces' "show friends" view shows them.
 - **After.** The Last round card on Today (for 3 days) and the contest view keep the final friends table, your rank, what you solved and the rating change once it's published. Problems you tried, or opened and never submitted, join the upsolve queue when the system tests are done. From version 3, a post-contest report is generated.
 
 ## Data model
@@ -146,7 +146,7 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 | `cp_accounts` | Your handle per platform | platform, handle, last\_synced\_at, sync\_lease\_until |
 | `cp_problems` | Problem catalogue, synced from each platform | platform, problem\_id, contest\_id, problem\_index, name, rating, points, tags\[\], solved\_count, url |
 | `cp_submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, contest\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest, participant\_type, passed\_test\_count |
-| `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, kind (CF, ICPC or IOI rules), phase, start\_at, duration\_s, registered |
+| `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, kind (CF, ICPC or IOI rules), phase, start\_at, duration\_s, registered, followed\_at |
 | `cp_rating_changes` | Rating history, one row per rated contest | platform, contest\_id, contest\_name, rank, old\_rating, new\_rating, rated\_at |
 | `cp_upsolve_dismissals` | Problems taken off the upsolve queue by hand; the queue itself is the view `cp_upsolve_queue`, computed from the submissions | platform, problem\_id, dismissed\_at |
 | `cp_statements` | Problem statements, as your browser captured them | platform, problem\_id, title, time\_limit\_ms, memory\_limit\_mb, sections, samples, source\_url, captured\_at, first\_captured\_at |
@@ -166,7 +166,7 @@ Codeforces' API can't tell whether you registered for a round, so the userscript
 
 Milestone 7 added the contest pieces:
 - `cp_contest_standings` and `cp_friend_lists`, read-only for the owner like the rest; the server writes them.
-- `cp_my_contests`: the rounds you're in, registered or with a contestant submission, with their end.
+- `cp_my_contests`: the rounds you're in, with their end: registered, with a contestant submission, or followed (`cp_contests.followed_at`, set by the contest view's first poll while the round runs).
 - `cp_upsolve_queue` gained a `source` (`contest` or `practice`) and the round's name. A round's attempts wait until its phase is `FINISHED`, and a problem of a finished round you were in joins as "not submitted" when its statement was captured or its draft started before the round's end. `cp_statements.first_captured_at` and `cp_drafts.created_at` record those first times and are never written over.
 - `public.cp_take_api_slot(platform, gap_ms)`, for the server only: one shared slot over `private.cp_api_gate`, so the sync, the verdict watch and the contest view keep Codeforces' 1 request per 2 seconds between them.
 

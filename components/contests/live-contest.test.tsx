@@ -121,7 +121,7 @@ describe("LiveContest", () => {
       renderHtml(<LiveContest initial={view({ takingPart: false, standings: null })} serverNow={NOW} />),
     );
 
-    expect(text).toContain("register on Codeforces, or submit to it");
+    expect(text).toContain("register on Codeforces, submit to it, or open this view while it runs");
     expect(text).not.toContain("you're in");
   });
 

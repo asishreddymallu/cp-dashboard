@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { isWatchChecking } from "@/components/workspace/use-verdict-watch";
-import { nextPollIn } from "@/lib/contests/polling";
+import { firstPollIn, nextPollIn } from "@/lib/contests/polling";
 import type { LiveView } from "@/lib/contests/live-protocol";
 import { requestLive } from "@/lib/contests/live-request";
 
@@ -16,11 +16,12 @@ export interface LiveViewState {
 }
 
 /**
- * The contest view, kept up to date: a poll every 30 s while the round runs
- * and the tab is visible, every 60 s after its end until the system tests
- * are done, held while a verdict watch is checking (it covers your
- * submission meanwhile). The friends' standings come with a poll at most
- * every 5 minutes (the server's rule).
+ * The contest view, kept up to date: a poll just after the round starts
+ * (for a view opened before it), at once for a running round you aren't in
+ * yet, then every 30 s while it runs and the tab is visible, every 60 s after
+ * its end until the system tests are done, held while a verdict watch is
+ * checking (it covers your submission meanwhile). The friends' standings come
+ * with a poll at most every 5 minutes (the server's rule).
  */
 export function useLiveView(initial: LiveView): LiveViewState {
   const [state, setState] = useState<LiveViewState>({ view: initial, error: null });
@@ -51,8 +52,7 @@ export function useLiveView(initial: LiveView): LiveViewState {
       schedule();
     }
 
-    function schedule() {
-      const wait = nextPollIn(latest.current, Date.now());
+    function schedule(wait = nextPollIn(latest.current, Date.now())) {
       if (wait !== null && !stopped) timer = setTimeout(() => void poll(), wait);
     }
 
@@ -63,7 +63,7 @@ export function useLiveView(initial: LiveView): LiveViewState {
       void poll();
     };
     document.addEventListener("visibilitychange", onVisible);
-    schedule();
+    schedule(firstPollIn(latest.current, Date.now()));
     return () => {
       stopped = true;
       if (timer !== null) clearTimeout(timer);

@@ -27,8 +27,10 @@ export interface StandingsToSave {
 export interface ContestStore {
   readHandle(): Promise<string | null>;
   readContest(contestId: string): Promise<(ContestInfo & { registered: boolean | null }) | null>;
-  /** Registered, or submitted to it as a contestant (cp_my_contests). */
+  /** Registered, submitted to it as a contestant, or followed in its view while it ran (cp_my_contests). */
   readTakingPart(contestId: string): Promise<boolean>;
+  /** Records that you opened the round's view while it ran, which makes it yours; the first time is kept. */
+  markFollowed(contestId: string, at: string): Promise<void>;
   readProblems(contestId: string): Promise<ProblemInfo[]>;
   /** Your contestant submissions to the round. */
   readSubmissions(contestId: string): Promise<ContestSubmission[]>;
@@ -36,8 +38,11 @@ export interface ContestStore {
   /** Takes the round's fetch lease until `until` when no fetch holds it at `now`; false when one does. */
   claimStandings(contestId: string, now: string, until: string): Promise<boolean>;
   saveStandings(contestId: string, standings: StandingsToSave): Promise<void>;
-  /** Gives the lease back after a failed fetch, keeping the last table and saying why. */
-  releaseStandings(contestId: string, error: string): Promise<void>;
+  /**
+   * After a failed fetch: keeps the last table, says why, and holds the lease
+   * until `retryAt`, so a failure counts toward the spacing between fetches.
+   */
+  releaseStandings(contestId: string, error: string, retryAt: string): Promise<void>;
   /** Adds the round's problems the problemset hasn't brought yet. */
   insertProblems(rows: readonly ProblemRow[]): Promise<void>;
   readFriendList(): Promise<FriendList | null>;
@@ -161,6 +166,18 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
       return found.length > 0;
     },
 
+    async markFollowed(contestId, at) {
+      await write(
+        "record that you're following the round",
+        supabase
+          .from("cp_contests")
+          .update({ followed_at: at })
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId)
+          .is("followed_at", null),
+      );
+    },
+
     async readProblems(contestId) {
       const found = await rows(
         "the round's problems",
@@ -245,11 +262,11 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
       );
     },
 
-    async releaseStandings(contestId, error) {
+    async releaseStandings(contestId, error, retryAt) {
       await write(
-        "give the standings lease back",
+        "record the failed standings read",
         standings()
-          .update({ fetching_until: null, last_error: error.slice(0, 300) })
+          .update({ fetching_until: retryAt, last_error: error.slice(0, 300) })
           .eq("platform", CF_PLATFORM)
           .eq("contest_id", contestId),
       );

@@ -34,6 +34,13 @@ export class MemoryContestStore implements ContestStore {
   async readTakingPart(contestId: string) {
     return this.takingPart.has(contestId);
   }
+  /** Rounds marked as followed, with when: cp_contests.followed_at. */
+  readonly followed = new Map<string, string>();
+  async markFollowed(contestId: string, at: string) {
+    this.check("markFollowed");
+    if (!this.followed.has(contestId)) this.followed.set(contestId, at);
+    this.takingPart.add(contestId);
+  }
   async readProblems(contestId: string) {
     return this.problems.filter((problem) => problem.problemId.startsWith(contestId));
   }
@@ -58,9 +65,9 @@ export class MemoryContestStore implements ContestStore {
     this.check("saveStandings");
     this.standings.set(contestId, { ...table, lastError: null, fetchingUntil: null });
   }
-  async releaseStandings(contestId: string, error: string) {
+  async releaseStandings(contestId: string, error: string, retryAt: string) {
     const row = this.standings.get(contestId);
-    if (row) this.standings.set(contestId, { ...row, fetchingUntil: null, lastError: error });
+    if (row) this.standings.set(contestId, { ...row, fetchingUntil: retryAt, lastError: error });
   }
   async insertProblems(rows: readonly ProblemRow[]) {
     this.insertedProblems.push(...rows);

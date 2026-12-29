@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CodeforcesApiError, type CodeforcesClient } from "@/lib/codeforces/api";
 import { problemsOf, toSubmissionRow } from "@/lib/codeforces/rows";
 import type { WatchStore } from "@/lib/codeforces/store";
-import { contestEnd } from "./format";
+import { contestEnd, contestState } from "./format";
 import type { LiveReply, LiveView, StandingsTable } from "./live-protocol";
 import { buildLiveView } from "./live-view";
 import { friendsFrom, refreshStandings, type FriendsSetup } from "./standings";
@@ -61,9 +61,10 @@ export async function assembleView(
 
 /**
  * One poll of the contest view, for the owner only: your newest submissions
- * from Codeforces (their final verdicts saved, as the watch saves them), then
- * the round's standings when they're due (at most every 5 minutes, shared by
- * every open tab), then the view from the database.
+ * from Codeforces (their final verdicts saved, as the watch saves them); a
+ * running round you weren't in yet recorded as followed, which makes it
+ * yours; then the round's standings when they're due (at most every 5
+ * minutes, shared by every open tab), then the view from the database.
  */
 export async function liveState(input: unknown, deps: LiveDeps): Promise<LiveReply> {
   if (!(await deps.isOwner())) return refused("You're signed out. Sign in again to follow the round.");
@@ -83,7 +84,14 @@ export async function liveState(input: unknown, deps: LiveDeps): Promise<LiveRep
     if (now >= contest.startAt && now < contestEnd(contest) + AFTER_END_MS) {
       await saveYourSubmissions(contestId, handle, client, watchStore);
     }
-    if (await store.readTakingPart(contestId)) {
+    let takingPart = await store.readTakingPart(contestId);
+    // Opening a running round's view makes it yours (choice 3A), as registering or submitting does:
+    // its problems, standings, Today's live panel and the upsolve queue follow from that.
+    if (!takingPart && contestState(contest, now) === "running") {
+      await store.markFollowed(contestId, new Date(now).toISOString());
+      takingPart = true;
+    }
+    if (takingPart) {
       await refreshStandings(contestId, contest.startAt, { store, client, handle, friends, now: deps.now });
     }
     const view = await assembleView(store, contestId, friendsFrom(friends));
