@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { io } from "next/cache";
 import { cache, Suspense } from "react";
+import { ContestBanner } from "@/components/contests/contest-banner";
+import { ContestRowsSkeleton, UpcomingCard } from "@/components/contests/contest-list";
 import { PageHeader } from "@/components/page-header";
 import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { Card } from "@/components/ui/card";
+import { loadContestCalendar, pickBanner } from "@/lib/contests/load";
 import { formatDayLabel } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
@@ -36,7 +39,10 @@ export default function TodayPage() {
       <Suspense fallback={<SyncStatusSkeleton />}>
         <Sync />
       </Suspense>
-      {/* DESIGN.md: two rows split about 3:2, the upsolve queue beside today's picks. */}
+      <Suspense fallback={null}>
+        <Banner />
+      </Suspense>
+      {/* DESIGN.md: two rows split about 3:2, the upsolve queue beside today's picks, then upcoming rounds. */}
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 flex-[3_1_30rem]">
           <Suspense fallback={<UpsolveSkeleton />}>
@@ -45,8 +51,15 @@ export default function TodayPage() {
         </div>
         <div className="min-w-0 flex-[2_1_20rem]">
           <Card title="Not built yet">
-            <p className="px-5 py-4 text-text-soft">Contests arrive in milestone 7, and today&apos;s picks in 8.</p>
+            <p className="px-5 py-4 text-text-soft">Today&apos;s picks arrive in milestone 8.</p>
           </Card>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="min-w-0 flex-[3_1_30rem]">
+          <Suspense fallback={<UpcomingSkeleton />}>
+            <Upcoming />
+          </Suspense>
         </div>
       </div>
     </>
@@ -73,6 +86,32 @@ const loadUpsolve = cache(async () => {
 async function Upsolve() {
   const { load, renderedAt } = await loadUpsolve();
   return <UpsolveCard load={load} now={renderedAt} dismiss={dismissUpsolve} restore={restoreUpsolve} />;
+}
+
+/** The contest calendar, read with the session (RLS), and the clock its countdowns start from. */
+const loadContests = cache(async () => {
+  const supabase = await createClient();
+  const renderedAt = Date.now();
+  return { load: await loadContestCalendar(supabase, renderedAt), renderedAt };
+});
+
+async function Banner() {
+  const { load, renderedAt } = await loadContests();
+  const choice = load.ok ? pickBanner(load.contests, renderedAt) : null;
+  return choice ? <ContestBanner choice={choice} now={renderedAt} /> : null;
+}
+
+async function Upcoming() {
+  const { load, renderedAt } = await loadContests();
+  return <UpcomingCard load={load} now={renderedAt} />;
+}
+
+function UpcomingSkeleton() {
+  return (
+    <Card title="Upcoming" meta="Codeforces, next two weeks">
+      <ContestRowsSkeleton />
+    </Card>
+  );
 }
 
 async function Stats() {
