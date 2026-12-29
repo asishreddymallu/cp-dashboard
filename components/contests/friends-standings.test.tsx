@@ -58,6 +58,31 @@ describe("FriendsStandings", () => {
     expect(html).not.toContain("Penalty");
   });
 
+  test("names the # column for what it is: a place in the official standings", () => {
+    const html = tableHtml(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
+    const header = html.match(/<th[^>]*>(?:(?!<\/th>)[\s\S])*Place in the official standings[\s\S]*?<\/th>/)?.[0] ?? "";
+
+    expect(header).toContain('title="Place in the official standings"');
+    expect(visibleTextOf(header)).toBe("#");
+    expect(spokenTextOf(header)).toContain("Place in the official standings");
+  });
+
+  test("says in the note that a place here can differ from the rank a rating change was worked out at", () => {
+    const text = textOf(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
+
+    expect(text).toContain(
+      "Places are in Codeforces' official standings as they are now, which can differ from the rank your rating change was worked out at.",
+    );
+  });
+
+  test("tells a screen reader a phone line's number is a place", () => {
+    const list = renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />).match(
+      /<ul class="flex flex-col sm:hidden">[\s\S]*<\/ul>/,
+    )?.[0];
+
+    expect(spokenTextOf(list ?? "")).toContain("Place 812Asish_Uchiha (you)");
+  });
+
   test("colours each handle by its rank, and marks your line", () => {
     const html = tableHtml(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
 

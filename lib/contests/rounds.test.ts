@@ -70,7 +70,8 @@ describe("loadPastRounds", () => {
           endAt: NOW - 36 * HOUR,
           phase: "FINISHED",
           submitted: true,
-          rank: 812,
+          standingsRank: 812,
+          ratedRank: null,
           solved: 2,
           rating: null,
         },
@@ -82,7 +83,8 @@ describe("loadPastRounds", () => {
           endAt: NOW - 8 * 24 * HOUR,
           phase: "FINISHED",
           submitted: false,
-          rank: null,
+          standingsRank: null,
+          ratedRank: null,
           solved: 0,
           rating: null,
         },
@@ -101,7 +103,7 @@ describe("loadPastRounds", () => {
     ]);
   });
 
-  test("takes the rank and rating from the published rating change", async () => {
+  test("keeps your place in the standings and the rank you were rated at apart, whichever differs", async () => {
     const { supabase } = supabaseWith(
       on("GET", "cp_my_contests", () => jsonResponse([round("2306", NOW - 36 * HOUR)])),
       on("GET", "cp_contest_standings", () => jsonResponse([{ contest_id: "2306", rows: [{ rank: 815, yours: true }] }])),
@@ -113,7 +115,11 @@ describe("loadPastRounds", () => {
 
     const load = await loadPastRounds(supabase, NOW);
 
-    expect(load.ok && load.rounds[0]).toMatchObject({ rank: 812, rating: { old: 1650, new: 1695 } });
+    expect(load.ok && load.rounds[0]).toMatchObject({
+      standingsRank: 815,
+      ratedRank: 812,
+      rating: { old: 1650, new: 1695 },
+    });
   });
 
   test("asks for nothing more when you have no past rounds", async () => {
@@ -156,7 +162,8 @@ describe("pickLastRound", () => {
     endAt,
     phase: "FINISHED",
     submitted: true,
-    rank: 812,
+    standingsRank: 812,
+    ratedRank: null,
     solved: 3,
     rating: null,
   });
