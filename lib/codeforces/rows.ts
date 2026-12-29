@@ -23,6 +23,8 @@ export interface ProblemRow {
   tags: string[];
   solved_count: number | null;
   url: string;
+  /** Its points in a round scored by points (CF rules); null otherwise. */
+  points: number | null;
 }
 
 export interface SubmissionRow {
@@ -42,7 +44,11 @@ export interface SubmissionRow {
   judged_on_pretests: boolean;
 }
 
-/** No `registered`: the API can't tell, so a sync never overwrites it. */
+/** How a round is scored (cp_contests.kind). */
+export const CONTEST_KINDS = ["CF", "ICPC", "IOI"] as const;
+export type ContestKind = (typeof CONTEST_KINDS)[number];
+
+/** No `registered`: the API can't tell (the userscript does), so a sync never overwrites it. */
 export interface ContestRow {
   platform: typeof CF_PLATFORM;
   contest_id: string;
@@ -50,6 +56,8 @@ export interface ContestRow {
   phase: string;
   start_at: string | null;
   duration_s: number;
+  /** Null for a scoring type Codeforces adds later. */
+  kind: ContestKind | null;
 }
 
 export interface RatingChangeRow {
@@ -109,6 +117,7 @@ export function toProblemRow(problem: CfProblem, solvedCount: number | null = nu
     tags: problem.tags,
     solved_count: solvedCount,
     url: problemUrl(problem),
+    points: problem.points ?? null,
   };
 }
 
@@ -173,7 +182,12 @@ export function toContestRow(contest: CfContest): ContestRow {
     phase: contest.phase,
     start_at: contest.startTimeSeconds === undefined ? null : isoFromSeconds(contest.startTimeSeconds),
     duration_s: contest.durationSeconds,
+    kind: isContestKind(contest.type) ? contest.type : null,
   };
+}
+
+function isContestKind(value: string | undefined): value is ContestKind {
+  return (CONTEST_KINDS as readonly (string | undefined)[]).includes(value);
 }
 
 function isoFromSeconds(seconds: number): string {

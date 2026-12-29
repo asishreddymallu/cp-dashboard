@@ -6,6 +6,7 @@ import userRating from "@/test/fixtures/codeforces/user.rating.json";
 import userStatus from "@/test/fixtures/codeforces/user.status.json";
 import {
   CF_SYNC_USER_AGENT,
+  MAX_REPLY_CHARS,
   CodeforcesApiError,
   createCodeforcesClient,
   type CodeforcesClientOptions,
@@ -120,6 +121,61 @@ describe("Codeforces API requests", () => {
     expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/contest.list?gym=false");
     expect(contests).toHaveLength(contestList.result.length);
     expect(contests.some((contest) => contest.phase === "BEFORE")).toBe(true);
+  });
+
+  it("reads a round's whole standings, keeping the round, its problems and your line", async () => {
+    const line = (handle: string, rank: number) => ({
+      party: { members: [{ handle }], participantType: "CONTESTANT" },
+      rank,
+      points: 1500,
+      penalty: 0,
+      problemResults: [
+        { points: 500, rejectedAttemptCount: 0, type: "PRELIMINARY" },
+        { points: 0, rejectedAttemptCount: 2, type: "PRELIMINARY" },
+      ],
+    });
+    const fetchFn = fakeFetch(() =>
+      jsonResponse({
+        status: "OK",
+        result: {
+          contest: { id: 2301, name: "Good Bye 2026", type: "CF", phase: "CODING", durationSeconds: 10800, startTimeSeconds: 1798554900 },
+          problems: [
+            { contestId: 2301, index: "A", name: "First", type: "PROGRAMMING", points: 500, tags: [] },
+            { contestId: 2301, index: "B", name: "Second", type: "PROGRAMMING", points: 1000, tags: ["math"] },
+          ],
+          rows: [line("tourist", 1), { not: "a line this client reads" }, line("Asish_Uchiha", 812)],
+        },
+      }),
+    );
+
+    const standings = await clientWith(fetchFn).contestStandings(2301, "asish_uchiha");
+
+    // Codeforces refuses any other parameter on a regular round's standings.
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/contest.standings?contestId=2301");
+    expect(standings.contest).toMatchObject({ id: 2301, type: "CF", phase: "CODING" });
+    expect(standings.problems.map((problem) => [problem.index, problem.points])).toEqual([
+      ["A", 500],
+      ["B", 1000],
+    ]);
+    expect(standings.mine).toMatchObject({ rank: 812, problemResults: [{ points: 500 }, { rejectedAttemptCount: 2 }] });
+  });
+
+  it("answers no line when the standings don't list you", async () => {
+    const fetchFn = fakeFetch(() =>
+      jsonResponse({
+        status: "OK",
+        result: { contest: { id: 1, name: "x", phase: "FINISHED", durationSeconds: 60 }, problems: [], rows: [] },
+      }),
+    );
+    await expect(clientWith(fetchFn).contestStandings(1, "Asish_Uchiha")).resolves.toMatchObject({ mine: null });
+  });
+
+  it("refuses a reply too long to read, without retrying", async () => {
+    const fetchFn = fakeFetch(() => textResponse("{}", 200, { "content-length": String(MAX_REPLY_CHARS + 1) }));
+    const error = await rejection(clientWith(fetchFn).contestStandings(1, "Asish_Uchiha"));
+    expect(error.message).toMatch(/reply over 64 MB, not read/);
+    expect(error.retryable).toBe(false);
+    expect(fetchFn.calls).toHaveLength(1);
   });
 
   it("identifies itself honestly and never caches", async () => {
