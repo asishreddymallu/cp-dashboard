@@ -30,6 +30,7 @@ function table(overrides: Partial<StandingsTable> = {}): StandingsTable {
     lines: [line(), line({ handles: ["tourist"], rank: 3, points: 2950, yours: false, rating: 3800 })],
     fetchedAt: new Date(NOW - 2 * 60_000).toISOString(),
     final: false,
+    settled: false,
     error: null,
     friendsFrom: "api",
     ...overrides,
@@ -133,10 +134,23 @@ describe("FriendsStandings", () => {
     expect(list).not.toContain("C ");
   });
 
-  test("calls a table read after the round final", () => {
-    const html = renderHtml(<FriendsStandings table={table({ final: true })} kind="CF" serverNow={NOW} />);
+  test("calls a table read 2 days after the round's end the final standings", () => {
+    const html = renderHtml(<FriendsStandings table={table({ final: true, settled: true })} kind="CF" serverNow={NOW} />);
 
     expect(textOf(html)).toContain("Final standings, read 2 min ago");
+  });
+
+  test("says a table read just after the system tests will be read once more, as results can still change", () => {
+    const html = renderHtml(<FriendsStandings table={table({ final: true, settled: false })} kind="CF" serverNow={NOW} />);
+
+    expect(textOf(html)).toContain("Read 2 min ago, after the system tests · read once more 2 days after the round");
+    expect(textOf(html)).not.toContain("Final standings");
+  });
+
+  test("says Updated while the round's results are still coming in", () => {
+    const html = renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />);
+
+    expect(textOf(html)).toContain("Updated 2 min ago");
   });
 
   test("keeps the last table and says why a read failed", () => {

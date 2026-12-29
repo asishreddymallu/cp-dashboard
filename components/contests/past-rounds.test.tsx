@@ -47,6 +47,7 @@ const TABLE: StandingsTable = {
   ],
   fetchedAt: new Date(START + 4 * HOUR).toISOString(),
   final: true,
+  settled: true,
   error: null,
   friendsFrom: "api",
 };

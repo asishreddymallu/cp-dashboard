@@ -1,5 +1,6 @@
 import { contestEnd, contestState } from "./format";
 import type { LiveView } from "./live-protocol";
+import { SETTLE_AFTER_MS } from "./settling";
 
 /** While a round runs, the contest view asks every 30 s… */
 export const POLL_RUNNING_MS = 30_000;
@@ -35,15 +36,22 @@ export function nextPollIn(view: PollTimes, now: number): number | null {
  * The first poll after the view opens: at once for a running round you
  * aren't in yet, as opening its view makes it yours (the server records it)
  * and brings its problems and standings; at once for a round that's over,
- * that you were in, whose problems or final table the view doesn't have yet
- * (the server reads them, which a finished round's view otherwise never
- * asks for); otherwise as nextPollIn.
+ * that you were in, whose problems or final table the view doesn't have yet,
+ * or whose table is due its settling read, 2 days after the round's end (the
+ * server reads them, which a finished round's view otherwise never asks for);
+ * otherwise as nextPollIn.
  */
 export function firstPollIn(view: PollView, now: number): number | null {
   const state = contestState(view, now);
   if (state === "running" && !view.takingPart) return 0;
-  if (state === "over" && view.takingPart && (view.problems.length === 0 || view.standings?.final !== true)) return 0;
+  if (state === "over" && view.takingPart && readIsDue(view, now)) return 0;
   return nextPollIn(view, now);
+}
+
+/** A round that's over has something the server would read: problems, the table, or its settling read. */
+function readIsDue(view: PollView, now: number): boolean {
+  if (view.problems.length === 0 || view.standings === null || !view.standings.final) return true;
+  return !view.standings.settled && now >= contestEnd(view) + SETTLE_AFTER_MS;
 }
 
 /**

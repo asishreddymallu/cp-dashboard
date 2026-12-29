@@ -105,7 +105,12 @@ export function LivePanel({ initial, serverNow }: LiveContestProps) {
         </ul>
       ) : null}
       {view.standings ? (
-        <UpdatedAgo at={view.standings.fetchedAt} serverNow={serverNow} final={view.standings.final} />
+        <UpdatedAgo
+          at={view.standings.fetchedAt}
+          serverNow={serverNow}
+          final={view.standings.final}
+          settled={view.standings.settled}
+        />
       ) : null}
       <div role="status">{error ? <PollError error={error} /> : null}</div>
     </section>

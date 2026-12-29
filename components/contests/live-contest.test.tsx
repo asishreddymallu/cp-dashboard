@@ -40,6 +40,7 @@ const STANDINGS: StandingsTable = {
   ],
   fetchedAt: new Date(NOW - 60_000).toISOString(),
   final: false,
+  settled: false,
   error: null,
   friendsFrom: "env",
 };

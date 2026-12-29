@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CfStandings, CfStandingsRow } from "@/lib/codeforces/api";
 import { MemoryContestStore } from "@/test/memory-contest-store";
+import { SETTLE_AFTER_MS } from "./settling";
 import {
   FINALIZE_WITHIN_MS,
   finalizeOneRound,
@@ -13,6 +14,9 @@ import {
 
 const START = Date.parse("2026-12-29T14:35:00.000Z");
 const NOW = START + 30 * 60_000;
+const HOUR = 3_600_000;
+/** Good Bye 2026's times: it ran 3 hours. */
+const ROUND = { startAt: START, endAt: START + 10_800_000 };
 
 function line(handle: string, rank: number): CfStandingsRow {
   return {
@@ -66,7 +70,7 @@ afterEach(() => {
 
 describe("refreshStandings", () => {
   it("reads the standings for you and your friends, keeping your lines and the round's problems", async () => {
-    await refreshStandings("2301", START, deps());
+    await refreshStandings("2301", ROUND, deps());
 
     expect(client.contestStandings).toHaveBeenCalledWith(2301, ["Asish_Uchiha", "tourist"]);
     const saved = await store.readStandings("2301");
@@ -100,34 +104,52 @@ describe("refreshStandings", () => {
   });
 
   it("reads them at most every 5 minutes, and not before the round starts", async () => {
-    await refreshStandings("2301", START, deps());
-    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS - 1 }));
+    await refreshStandings("2301", ROUND, deps());
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + STANDINGS_EVERY_MS - 1 }));
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
-    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + STANDINGS_EVERY_MS }));
     expect(client.contestStandings).toHaveBeenCalledTimes(2);
 
-    await refreshStandings("2306", START + 7 * 86_400_000, deps());
+    await refreshStandings("2306", { startAt: START + 7 * 86_400_000, endAt: START + 7 * 86_400_000 + 10_800_000 }, deps());
     expect(client.contestStandings).toHaveBeenCalledTimes(2);
   });
 
-  it("never reads a final table again", async () => {
-    client.contestStandings.mockResolvedValueOnce({ ...STANDINGS, contest: { ...STANDINGS.contest, phase: "FINISHED" } });
-    await refreshStandings("2301", START, deps());
-    await refreshStandings("2301", START, deps({ now: () => NOW + 10 * STANDINGS_EVERY_MS }));
+  it("holds a table read after the round finished until 2 days have passed, then reads it once more and never again", async () => {
+    const FINAL: CfStandings = { ...STANDINGS, contest: { ...STANDINGS.contest, phase: "FINISHED" } };
+    client.contestStandings.mockResolvedValue(FINAL);
+    const at = (ms: number) => deps({ now: () => ROUND.endAt + ms });
+
+    await refreshStandings("2301", ROUND, at(2 * HOUR));
+    await refreshStandings("2301", ROUND, at(24 * HOUR));
+    await refreshStandings("2301", ROUND, at(SETTLE_AFTER_MS - 1));
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
+
+    await refreshStandings("2301", ROUND, at(SETTLE_AFTER_MS + HOUR));
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
+    expect((await store.readStandings("2301"))?.fetchedAt).toBe(new Date(ROUND.endAt + SETTLE_AFTER_MS + HOUR).toISOString());
+
+    await refreshStandings("2301", ROUND, at(10 * SETTLE_AFTER_MS));
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps reading a table until it was read with the round finished", async () => {
+    await refreshStandings("2301", ROUND, deps({ now: () => ROUND.endAt + 60_000 }));
+    await refreshStandings("2301", ROUND, deps({ now: () => ROUND.endAt + 60_000 + STANDINGS_EVERY_MS }));
+
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
   });
 
   it("leaves the read to a request that already holds the lease", async () => {
     await store.claimStandings("2301", new Date(NOW).toISOString(), new Date(NOW + 60_000).toISOString());
-    await refreshStandings("2301", START, deps({ now: () => NOW + 1_000 }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + 1_000 }));
     expect(client.contestStandings).not.toHaveBeenCalled();
   });
 
   it("keeps the last table and says why when Codeforces fails", async () => {
-    await refreshStandings("2301", START, deps());
+    await refreshStandings("2301", ROUND, deps());
     client.contestStandings.mockRejectedValueOnce(new Error("socket hang up"));
 
-    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + STANDINGS_EVERY_MS }));
 
     const kept = await store.readStandings("2301");
     expect(kept?.rows).toHaveLength(2);
@@ -136,13 +158,13 @@ describe("refreshStandings", () => {
 
   it("counts a failed read toward the 5 minutes, so polls don't download the standings again and again", async () => {
     client.contestStandings.mockRejectedValueOnce(new Error("contest.standings: request timed out after 15 s"));
-    await refreshStandings("2301", START, deps());
+    await refreshStandings("2301", ROUND, deps());
 
-    await refreshStandings("2301", START, deps({ now: () => NOW + 30_000 }));
-    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS - 1 }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + 30_000 }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + STANDINGS_EVERY_MS - 1 }));
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
 
-    await refreshStandings("2301", START, deps({ now: () => NOW + STANDINGS_EVERY_MS + 1 }));
+    await refreshStandings("2301", ROUND, deps({ now: () => NOW + STANDINGS_EVERY_MS + 1 }));
     expect(client.contestStandings).toHaveBeenCalledTimes(2);
     expect((await store.readStandings("2301"))?.lastError).toBeNull();
   });
@@ -224,9 +246,22 @@ describe("finalizeOneRound", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves a round whose table is final, or that ended over 3 days ago", async () => {
+  it("reads a finished round once more 2 days after its end, then leaves it", async () => {
     finishedRound("2301");
-    store.standings.set("2301", { phase: "FINISHED", problems: [], rows: [], fetchedAt: new Date(END).toISOString(), lastError: null, fetchingUntil: null });
+    store.standings.set("2301", { phase: "FINISHED", problems: [], rows: [], fetchedAt: new Date(END + HOUR).toISOString(), lastError: null, fetchingUntil: null });
+    client.contestStandings.mockResolvedValue(FINAL);
+
+    await finalizeOneRound(deps({ now: () => END + SETTLE_AFTER_MS - 1 }));
+    expect(client.contestStandings).not.toHaveBeenCalled();
+
+    await finalizeOneRound(deps({ now: () => END + SETTLE_AFTER_MS + 60_000 }));
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+
+    await finalizeOneRound(deps({ now: () => END + SETTLE_AFTER_MS + 20 * 60_000 }));
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a round that ended over 3 days ago", async () => {
     finishedRound("2299", LATER - FINALIZE_WITHIN_MS - 10_800_000 - 1);
 
     await finalizeOneRound(deps({ now: () => LATER }));
@@ -247,12 +282,12 @@ describe("finalizeOneRound", () => {
 
   it("only logs when the database fails", async () => {
     finishedRound("2301");
-    store.failing.add("readContest");
+    store.failing.add("listFinishedRounds");
 
     await expect(finalizeOneRound(deps({ now: () => LATER }))).resolves.toBeUndefined();
     expect(console.error).toHaveBeenCalledWith(
       "[contests] couldn't finalise a round's standings:",
-      "Supabase couldn't readContest: connection reset",
+      "Supabase couldn't listFinishedRounds: connection reset",
     );
   });
 });

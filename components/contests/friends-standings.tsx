@@ -38,7 +38,7 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
   return (
     <div className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <UpdatedAgo at={table.fetchedAt} serverNow={serverNow} final={table.final} />
+        <UpdatedAgo at={table.fetchedAt} serverNow={serverNow} final={table.final} settled={table.settled} />
         {table.error ? (
           <span className="flex items-start gap-1.5 text-meta text-warn">
             <WarnIcon className="mt-0.5 shrink-0" />

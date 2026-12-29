@@ -92,7 +92,11 @@ export async function liveState(input: unknown, deps: LiveDeps): Promise<LiveRep
       takingPart = true;
     }
     if (takingPart) {
-      await refreshStandings(contestId, contest.startAt, { store, client, handle, friends, now: deps.now });
+      await refreshStandings(
+        contestId,
+        { startAt: contest.startAt, endAt: contestEnd(contest) },
+        { store, client, handle, friends, now: deps.now },
+      );
     }
     const view = await assembleView(store, contestId, friendsFrom(friends));
     return view ? { ok: true, view } : refused("That round isn't in the dashboard's contest list.");

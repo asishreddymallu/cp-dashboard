@@ -81,13 +81,16 @@ export class MemoryContestStore implements ContestStore {
   async readMyRating() {
     return this.myRating;
   }
-  /** Rounds you're in that Codeforces calls finished, ended after `since`, whose table isn't final. */
-  async listUnfinalisedRounds(since: string) {
-    return [...this.takingPart].filter((id) => {
+  /** Rounds you're in that Codeforces calls finished and that ended after `since`, each with how its table was last read. */
+  async listFinishedRounds(since: string) {
+    this.check("listFinishedRounds");
+    return [...this.takingPart].flatMap((id) => {
       const contest = this.contests.get(id);
-      if (!contest || contest.phase !== "FINISHED") return false;
-      if (contest.startAt + contest.durationS * 1000 <= Date.parse(since)) return false;
-      return this.standings.get(id)?.phase !== "FINISHED";
+      if (!contest || contest.phase !== "FINISHED") return [];
+      const endAt = contest.startAt + contest.durationS * 1000;
+      if (endAt <= Date.parse(since)) return [];
+      const table = this.standings.get(id);
+      return [{ contestId: id, startAt: contest.startAt, endAt, table: table ? { phase: table.phase, fetchedAt: table.fetchedAt } : null }];
     });
   }
 }

@@ -54,8 +54,13 @@ export interface StandingsTable {
   lines: StandingsLine[];
   /** When Codeforces' standings were last read (ISO); null before the first read. */
   fetchedAt: string | null;
-  /** Read after the round finished, system tests and all: the final table. */
+  /** Read after the round finished, system tests and all: its final results. */
   final: boolean;
+  /**
+   * Read with the round finished and 2 days after its end: nothing reads it again. Codeforces can still take
+   * participants out of a table before that, so one that is only `final` is read once more then.
+   */
+  settled: boolean;
   /** Why the last read failed, when it did; the table is then the one before. */
   error: string | null;
   /** Where your friends came from: user.friends with your API key, CF_FRIEND_HANDLES, or nowhere. */

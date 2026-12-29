@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AFTER_END_MS } from "./live";
 import type { StandingsTable } from "./live-protocol";
+import { SETTLE_AFTER_MS } from "./settling";
 import {
   AFTER_END_MS_CLIENT,
   firstPollIn,
@@ -29,6 +30,7 @@ const TABLE: StandingsTable = {
   lines: [],
   fetchedAt: new Date(END).toISOString(),
   final: true,
+  settled: true,
   error: null,
   friendsFrom: "none",
 };
@@ -83,6 +85,13 @@ describe("firstPollIn", () => {
     expect(firstPollIn({ ...finished, standings: null }, END + 60_000)).toBe(0);
     expect(firstPollIn({ ...finished, standings: { ...TABLE, final: false } }, END + 60_000)).toBe(0);
     expect(firstPollIn({ ...VIEW, phase: "SYSTEM_TEST", standings: null }, END + 60_000)).toBe(0);
+  });
+
+  it("reads a finished round once more when it's opened 2 days or more after its end and the table isn't settled yet", () => {
+    const unsettled = { ...READ, standings: { ...TABLE, settled: false } };
+
+    expect(firstPollIn(unsettled, END + SETTLE_AFTER_MS - 1)).toBeNull();
+    expect(firstPollIn(unsettled, END + SETTLE_AFTER_MS)).toBe(0);
   });
 
   it("leaves a finished round alone once its problems and final table are here", () => {
