@@ -68,8 +68,8 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 Version 1 is Codeforces end to end: it should already replace opening codeforces.com for daily practice.
 
 1. **Home (“Today”)**
-   - Live and upcoming contests across all three platforms, with countdowns and a Register button.
-   - Upsolve queue: every problem tried and not solved in the last 60 days, newest attempt first, with a rating chip, the wrong attempts and Solve; an Accepted clears it, and Dismiss takes it off (with Undo) until the next wrong attempt. Seven show, the rest behind Show all (milestone 6b). Contest problems you didn't submit at all join it in milestone 7.
+   - Running and upcoming Codeforces rounds, with countdowns and a Register button (milestone 7). AtCoder and LeetCode contests come in version 2.
+   - Upsolve queue: every problem tried and not solved in the last 60 days, newest attempt first, with a rating chip, the wrong attempts and Solve; an Accepted clears it, and Dismiss takes it off (with Undo) until the next wrong attempt. Seven show, the rest behind Show all (milestone 6b). From milestone 7, a round's own attempts wait until its system tests are done, and problems you opened in one of your rounds and never submitted join it too, as "not submitted", with the round's name.
    - Three recommended problems: unsolved, in your weakest tags, 100 to 300 above your comfort rating.
    - Current rating, streak and problems solved this week.
 2. **Problem workspace**
@@ -84,9 +84,9 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
    - Rating history graph.
    - Tag by rating-band grid: solve rate and average wrong attempts per cell, weakest cells highlighted.
    - Solved-by-rating histogram and a daily activity heatmap.
-5. **Live contest mode**
-   - During a contest you’re registered for, Home becomes the contest: problem list, timer, your verdicts per problem.
-   - After the contest ends, unsolved problems go straight into the upsolve queue.
+5. **Live contest mode** (milestone 7, Codeforces)
+   - During a round you're in, Today's banner becomes a live panel, and the contest view (`/contests/<id>`) has the time left, the problems with their points, your status per problem, and your and your Codeforces friends' standings, refreshed every 5 minutes.
+   - After the round, the Last round card on Today keeps the final friends table for 3 days, with your rank, what you solved and the rating change. Problems you tried or opened and didn't solve go into the upsolve queue once the system tests are done.
 6. **Problem browser** (milestone 8)
    - Filter the Codeforces problemset by rating, tag and solved status; open any problem in the workspace.
 
@@ -94,7 +94,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
 
 | Version | Adds |
 | --- | --- |
-| 2 | AtCoder sync and analytics; LeetCode sync, direct LeetCode submit; one combined activity heatmap |
+| 2 | AtCoder sync and analytics; LeetCode sync, direct LeetCode submit; AtCoder and LeetCode contests on the calendar and in live contest mode; one combined activity heatmap |
 | 3 | Post-contest report (rating change, minutes per problem, what to upsolve); spaced-repetition revision list for problems you struggled with; notes per problem |
 | 4 | Virtual contests with a performance estimate; topic ladders (e.g. 30 DP problems 1400 to 1900); weekly review email or page |
 | Optional | Tiny Firefox add-on as plumbing for true one-click Codeforces submit and register; friends and rivals comparison |
@@ -129,28 +129,32 @@ A wrong verdict keeps you in the workspace with the verdict, failing test number
 
 **Live contest mode**
 
-- **Before.** The contest card appears on Today with a countdown; Register opens the platform’s registration page in one click.
-- **During.** Today switches to the contest: problem list, timer, your verdict per problem, refreshed every few seconds from the API. Each problem opens in the workspace.
-- **After.** Problems you attempted but didn’t solve land in the upsolve queue automatically; from version 3, a post-contest report is generated.
+Milestone 7 builds it for Codeforces; AtCoder and LeetCode follow in version 2.
+
+- **Before.** A banner on Today shows the next round within a day, with a countdown; Register on Codeforces opens its registration page in one click. Once the userscript has seen you registered on codeforces.com/contests, the banner says so.
+- **During.** "In the round" means registered, a contestant submission to it, or its contest view open. Today's banner becomes a live panel (rank, time left, each problem's status), and the contest view lists the problems with points and your status (solved, pretests passed, tried, testing), each opening the workspace, whose heading shows the time left. Below them, your and your friends' standings, as Codeforces' "show friends" view shows them.
+- **After.** The Last round card on Today (for 3 days) and the contest view keep the final friends table, your rank, what you solved and the rating change once it's published. Problems you tried, or opened and never submitted, join the upsolve queue when the system tests are done. From version 3, a post-contest report is generated.
 
 ## Data model
 
-Twelve Supabase (Postgres) tables cover version 1: eleven `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
+Fourteen Supabase (Postgres) tables cover version 1: thirteen `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
 
 Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
 | `cp_accounts` | Your handle per platform | platform, handle, last\_synced\_at, sync\_lease\_until |
-| `cp_problems` | Problem catalogue, synced from each platform | platform, problem\_id, contest\_id, problem\_index, name, rating, tags\[\], solved\_count, url |
+| `cp_problems` | Problem catalogue, synced from each platform | platform, problem\_id, contest\_id, problem\_index, name, rating, points, tags\[\], solved\_count, url |
 | `cp_submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, contest\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest, participant\_type, passed\_test\_count |
-| `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, phase, start\_at, duration\_s, registered |
+| `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, kind (CF, ICPC or IOI rules), phase, start\_at, duration\_s, registered |
 | `cp_rating_changes` | Rating history, one row per rated contest | platform, contest\_id, contest\_name, rank, old\_rating, new\_rating, rated\_at |
 | `cp_upsolve_dismissals` | Problems taken off the upsolve queue by hand; the queue itself is the view `cp_upsolve_queue`, computed from the submissions | platform, problem\_id, dismissed\_at |
-| `cp_statements` | Problem statements, as your browser captured them | platform, problem\_id, title, time\_limit\_ms, memory\_limit\_mb, sections, samples, source\_url, captured\_at |
-| `cp_drafts` | Editor code per problem and language, autosaved | platform, problem\_id, language, code, updated\_at |
+| `cp_statements` | Problem statements, as your browser captured them | platform, problem\_id, title, time\_limit\_ms, memory\_limit\_mb, sections, samples, source\_url, captured\_at, first\_captured\_at |
+| `cp_drafts` | Editor code per problem and language, autosaved | platform, problem\_id, language, code, created\_at, updated\_at |
 | `cp_templates` | The code a new draft starts from, per language | language, code, updated\_at |
 | `cp_solutions` | Accepted code sent from the workspace, and the commit that saved it to GitHub | platform, submission\_id, problem\_id, language, code, status (pending, committed, skipped), github\_path, commit\_sha, commit\_url, last\_error, claimed\_until |
+| `cp_contest_standings` | A round's standings, cut to your line and your friends', read at most every 5 minutes | platform, contest\_id, phase, problems, rows, fetched\_at, fetching\_until, last\_error |
+| `cp_friend_lists` | Your Codeforces friends with their ratings, read once a day | platform, source (api or env), friends, fetched\_at |
 | `cp_sync_state` | Cursor and status per platform and part (submissions, rating, contests, problemset), so syncs fetch only new data | platform, resource, cursor, last\_run\_at, last\_success\_at, last\_error |
 | `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
 
@@ -158,7 +162,13 @@ Row-level security is on for every table:
 - Only the owner can read the `cp_` tables, which `private.is_owner()` checks. No signed-in user can read `app_owner`, the owner included: only that check and the server do.
 - Only the server writes, using the Supabase secret key.
 
-`cp_contests.registered` stays empty for Codeforces, because its API can’t tell whether you registered.
+Codeforces' API can't tell whether you registered for a round, so the userscript reads it from codeforces.com/contests (milestone 7). `cp_contests.registered` stays empty until you open that page signed in.
+
+Milestone 7 added the contest pieces:
+- `cp_contest_standings` and `cp_friend_lists`, read-only for the owner like the rest; the server writes them.
+- `cp_my_contests`: the rounds you're in, registered or with a contestant submission, with their end.
+- `cp_upsolve_queue` gained a `source` (`contest` or `practice`) and the round's name. A round's attempts wait until its phase is `FINISHED`, and a problem of a finished round you were in joins as "not submitted" when its statement was captured or its draft started before the round's end. `cp_statements.first_captured_at` and `cp_drafts.created_at` record those first times and are never written over.
+- `public.cp_take_api_slot(platform, gap_ms)`, for the server only: one shared slot over `private.cp_api_gate`, so the sync, the verdict watch and the contest view keep Codeforces' 1 request per 2 seconds between them.
 
 Milestone 5 added `cp_statements`, `cp_drafts` and `cp_templates`:
 - None of them refers to `cp_problems`, so you can open a problem before a sync brings it in, such as one from a contest that just ended or from the gym.
@@ -209,7 +219,7 @@ Eight milestones, and a 6b split off milestone 6, each shippable to Vercel on it
 5. **Problem workspace.** Statement, editor, sample runner, drafts. The way in: an "Open a problem" box and your drafts list on Problems.
 6. **Submit + verdict loop.** Handoff submit (code copied, submit page opened, the form filled in by the userscript), verdict polling, and an Accepted counted as solved at once.
    - **6b. Solutions and upsolve**, split off milestone 6 so it kept to the submit loop: GitHub commit on Accepted (a private `cp-solutions` repo, a fine-grained token for that repo only, one file per problem and language, overwritten on a re-solve), and the upsolve queue on Today.
-7. **Contests.** Calendar for all three platforms, register handoff, live contest mode.
+7. **Contests.** Codeforces only: the calendar, the register handoff, live contest mode with your friends' standings, and the round's problems in the upsolve queue. AtCoder and LeetCode contests move to version 2.
 8. **Recommendations and the problem browser.** Weak-tag ranking, the three daily picks on Today, and the full problem browser (filter by rating, tag and solved status).
 
 Version 2 (LeetCode and AtCoder) starts after milestone 8.
@@ -241,3 +251,11 @@ Submit and verdicts (resolved in milestone 6):
   - Checks go every 3 s, every 10 s after two minutes and 6 s after a failure (each gives up after 25 s), carry on while you're on other pages of the app, and stop after ten minutes, with Check again.
   - During a live round, a verdict on pretests reads "Pretests passed" and isn't called solved.
 - **Solved at once.** The watch saves a final verdict to `cp_submissions` as the sync saves it, problem first. The solved counts, the streak and the analytics are views over that table, so an Accepted shows everywhere without waiting for the sync. A submission still being judged is only ever inserted, never written over a saved verdict, so a sync that read it mid-judging can't undo the watch's save.
+
+Contests (resolved in milestone 7):
+- **Standings.** Codeforces serves a regular round's `contest.standings` only to anonymous requests with no extra parameters, so `handles=` and `showUnofficial` are refused. The whole table comes every time (7 MB and 7,910 rows for a Div. 3 round in December 2026; more for a Div. 2), so the server reads it at most once per 5 minutes per round, under a 90-second lease that several open tabs share, and keeps only your line and your friends'. Replies over 64 MB aren't read. Virtual and unofficial participants aren't in that table, so they never show.
+- **Friends.** `user.friends` needs your API key (`CF_API_KEY` and `CF_API_SECRET`, signed with SHA-512 as Codeforces asks), and the list is cached for a day. Without the key, `CF_FRIEND_HANDLES` lists handles instead. Their ratings come from one `user.info` request, for the rank colours.
+- **Polling.** The contest view and Today's live panel ask `POST /api/contests/live` every 30 s while the tab is visible, and every 60 s after the end until the system tests are done (4 hours at most). A poll waits while a verdict watch is checking. Each poll saves your newest round submissions and refreshes the standings when they're 5 minutes old.
+- **Rate limit.** Every Codeforces request from the sync, the watch and the live route first takes the shared 2-second slot in Postgres, so separate functions can't burst past the limit together.
+- **Registration.** Read by the userscript from codeforces.com/contests while you're signed in: a row whose last column says "Registration completed" is registered, one with a Register link isn't.
+- **Final tables.** After each run, the sync reads the final standings of one finished round you were in that ended in the last 3 days, so the Last round card has them though no contest view was open when the system tests ended.
