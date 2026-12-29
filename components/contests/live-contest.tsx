@@ -178,13 +178,21 @@ function ProblemRow({ problem }: { problem: LiveProblem }) {
   return (
     <li className="flex items-center gap-3 border-b border-border-subtle px-5 py-3 last:border-b-0 sm:gap-3.5">
       <span className="w-8 shrink-0 font-mono text-text-muted">{problem.index}</span>
-      <span className="min-w-0 flex-1 truncate font-medium">{problem.name ?? `Problem ${problem.index}`}</span>
-      {problem.points !== null ? (
-        <span className="hidden shrink-0 font-mono text-meta text-text-muted sm:inline">{problem.points}</span>
-      ) : null}
-      <span className="shrink-0">
-        <StatusChip problem={problem} />
-      </span>
+      {/*
+       * On a phone the name sits over its points and status; from sm they
+       * share a line. Only the letter and Open refuse to shrink, so a long
+       * status ("Accepted · 1 wrong · failed test 1 ×2") wraps instead of
+       * pushing Open out of the card, and the points never hide.
+       */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3.5">
+        <span className="min-w-0 font-medium break-words sm:flex-1">{problem.name ?? `Problem ${problem.index}`}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          {problem.points !== null ? (
+            <span className="font-mono text-meta text-text-muted">{problem.points}</span>
+          ) : null}
+          <StatusChip problem={problem} />
+        </span>
+      </div>
       <Link href={`/problems/${problem.problemId}`} className={SECONDARY}>
         Open<span className="sr-only"> problem {problem.index}</span>
       </Link>

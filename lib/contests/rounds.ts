@@ -24,7 +24,7 @@ export interface PastRound {
   /** Submitted to it as a contestant; false when you only registered. */
   submitted: boolean;
   /**
-   * Your place in the official standings Codeforces serves now; null until they've been read. It's the
+   * Your place in the official standings as last read; null until they've been read. It's the
    * number the friends table shows. It can be better than `ratedRank`: people ahead of you when ratings
    * were worked out may have been removed from the standings since.
    */

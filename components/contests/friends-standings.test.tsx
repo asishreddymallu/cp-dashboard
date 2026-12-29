@@ -71,7 +71,7 @@ describe("FriendsStandings", () => {
     const text = textOf(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
 
     expect(text).toContain(
-      "Places are in Codeforces' official standings as they are now, which can differ from the rank your rating change was worked out at.",
+      "Places are in Codeforces' official standings as of the read above, which can differ from the rank your rating change was worked out at.",
     );
   });
 

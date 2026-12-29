@@ -130,7 +130,7 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
         {onPretests ? "Results are on pretests until the system tests (marked * at phone width). " : ""}
         {FRIENDS_FROM[table.friendsFrom]} Only official contestants show: Codeforces leaves virtual and unofficial
         participants out of the standings it serves without a key. Places are in Codeforces&apos; official standings
-        as they are now, which can differ from the rank your rating change was worked out at.
+        as of the read above, which can differ from the rank your rating change was worked out at.
       </p>
     </div>
   );

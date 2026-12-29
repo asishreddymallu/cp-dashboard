@@ -258,7 +258,7 @@ How it stays current:
 - Codeforces now serves a round's standings only whole, with no filters, so each read downloads the full table (7 MB for a Div. 3, more for a Div. 2) and keeps only your line and your friends'. Virtual and unofficial participants aren't in that table, so they don't show.
 - Every Codeforces request takes the same 2-second slot as the sync and the verdict watch.
 
-**Two ranks.** A finished round has a place in Codeforces' official standings and a rank your rating change was worked out at, and they can differ: people ahead of you when ratings were worked out may have been removed from the standings since (in Good Bye 2026, 698 were, so 3876th became 4574th). Today's Last round card and /contests show the standings rank, which is the number in the friends table, as "Rank", with "rated at rank N" beside the rating change when it differs, or "Rated rank N" when the standings weren't read.
+**Two ranks.** A finished round has a place in Codeforces' official standings and a rank your rating change was worked out at, and they can differ: people ahead of you when ratings were worked out may have been removed from the standings since (in Good Bye 2026, 698 were, so the 4574th place it was rated at became 3876th). Today's Last round card and /contests show the standings rank, which is the number in the friends table, as "Rank", with "rated at rank N" beside the rating change when it differs, or "Rated rank N" when the standings weren't read.
 
 ### Friends
 

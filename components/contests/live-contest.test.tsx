@@ -103,6 +103,20 @@ describe("LiveContest", () => {
     expect(text).not.toContain("1 wrongOpen problem F");
   });
 
+  test("lets a long status wrap beside the name instead of pushing Open out of the card on a phone", () => {
+    const problems = [problem("A", { status: "solved", wrongAttempts: 1, failedTest1: 2 })];
+    const html = renderHtml(<LiveContest initial={view({ problems })} serverNow={NOW} />);
+    const row = html.match(/<li class="flex items-center[^>]*>[\s\S]*?<\/li>/)?.[0] ?? "";
+    const open = row.match(/<a[^>]*>Open/)?.[0] ?? "";
+
+    // Nothing in the row refuses to shrink except the letter and the Open button, and the points are never hidden.
+    expect(row).not.toMatch(/class="[^"]*(?:^|\s)(?:truncate|hidden|sm:inline)(?:\s|")/);
+    expect(row.match(/<(?:span|a) class="[^"]*(?:^|\s)shrink-0(?:\s|")[^"]*"/g)).toHaveLength(2);
+    expect(open).toContain("shrink-0");
+    expect(row).toMatch(/<span class="[^"]*break-words[^"]*">Problem A name/);
+    expect(visibleTextOf(row)).toContain("Problem A name500Accepted · 1 wrong · failed test 1 ×2Open");
+  });
+
   test("opens each problem in the workspace", () => {
     const html = renderHtml(<LiveContest initial={view()} serverNow={NOW} />);
 
