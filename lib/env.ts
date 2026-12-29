@@ -145,3 +145,25 @@ export function readJudge0Env(env: EnvSource = process.env): Judge0Env | null {
   const apiKey = env.JUDGE0_API_KEY?.trim();
   return { url: parsed.data.replace(/\/+$/, ""), apiKey: apiKey ? apiKey : null };
 }
+
+export interface GitHubSolutionsEnv {
+  token: string;
+  owner: string;
+  repo: string;
+}
+
+/** A fine-grained personal access token: a classic ghp_ token can reach every repo. */
+const FINE_GRAINED_TOKEN = /^github_pat_[A-Za-z0-9_]{20,}$/;
+/** owner/name, as GitHub allows them; ".." and "." aren't repos. */
+const REPO_NAME = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/((?!\.{1,2}$)[A-Za-z0-9._-]{1,100})$/;
+
+/**
+ * The solutions repo and the token that commits to it (milestone 6b); null
+ * when either is missing or malformed, which keeps solutions pending.
+ */
+export function readGitHubSolutionsEnv(env: EnvSource = process.env): GitHubSolutionsEnv | null {
+  const token = env.GITHUB_SOLUTIONS_TOKEN?.trim();
+  const repo = REPO_NAME.exec(env.GITHUB_SOLUTIONS_REPO?.trim() ?? "");
+  if (!token || !FINE_GRAINED_TOKEN.test(token) || !repo) return null;
+  return { token, owner: repo[1], repo: repo[2] };
+}
