@@ -1,4 +1,4 @@
-import type { SolutionReply, SolutionRequest, SolutionState } from "@/lib/solutions/protocol";
+import type { PendingWait, SolutionReply, SolutionRequest, SolutionState } from "@/lib/solutions/protocol";
 
 /** The solutions route (app/api/solutions/route.ts). */
 export const SOLUTIONS_ENDPOINT = "/api/solutions";
@@ -10,6 +10,7 @@ const SIGNED_OUT: SolutionReply = {
 };
 /** Commit links lead to GitHub only; the bar makes them clickable. */
 const GITHUB = "https://github.com/";
+const WAITS: readonly PendingWait[] = ["tests", "verdict", "busy", "retry"];
 
 /**
  * Sends an Accepted's code to the solutions route. Its reply is checked here
@@ -46,7 +47,7 @@ function isSolutionState(value: unknown): value is SolutionState {
     case "committed":
       return typeof value.url === "string" && value.url.startsWith(GITHUB) && typeof value.path === "string";
     case "pending":
-      return typeof value.reason === "string" && typeof value.held === "boolean";
+      return typeof value.reason === "string" && WAITS.includes(value.wait as PendingWait);
     case "skipped":
       return typeof value.reason === "string";
     default:

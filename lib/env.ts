@@ -167,3 +167,20 @@ export function readGitHubSolutionsEnv(env: EnvSource = process.env): GitHubSolu
   if (!token || !FINE_GRAINED_TOKEN.test(token) || !repo) return null;
   return { token, owner: repo[1], repo: repo[2] };
 }
+
+/**
+ * What's wrong with the GitHub settings, by variable name and never value,
+ * or null when readGitHubSolutionsEnv can use them.
+ */
+export function gitHubSolutionsProblem(env: EnvSource = process.env): string | null {
+  const token = env.GITHUB_SOLUTIONS_TOKEN?.trim();
+  const repo = env.GITHUB_SOLUTIONS_REPO?.trim();
+  if (!token && !repo) return "set GITHUB_SOLUTIONS_TOKEN and GITHUB_SOLUTIONS_REPO";
+  const problems = [
+    !token ? "set GITHUB_SOLUTIONS_TOKEN" : null,
+    token && !FINE_GRAINED_TOKEN.test(token) ? "GITHUB_SOLUTIONS_TOKEN isn't a fine-grained token (github_pat_…)" : null,
+    !repo ? "set GITHUB_SOLUTIONS_REPO" : null,
+    repo && !REPO_NAME.test(repo) ? "GITHUB_SOLUTIONS_REPO isn't owner/name, such as someone/cp-solutions" : null,
+  ].filter((problem) => problem !== null);
+  return problems.length === 0 ? null : problems.join("; ");
+}

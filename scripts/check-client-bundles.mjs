@@ -15,7 +15,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** Secrets that only the server may hold: nothing a browser is sent may name them or contain their values. */
-export const SECRET_NAMES = ["SUPABASE_SECRET_KEY", "CRON_SECRET", "STATEMENT_CAPTURE_TOKEN", "VERCEL_OIDC_TOKEN"];
+export const SECRET_NAMES = [
+  "SUPABASE_SECRET_KEY",
+  "CRON_SECRET",
+  "STATEMENT_CAPTURE_TOKEN",
+  "VERCEL_OIDC_TOKEN",
+  "GITHUB_SOLUTIONS_TOKEN",
+];
 
 /** Shorter values aren't searched for: they could turn up by chance. */
 const MIN_VALUE_LENGTH = 16;

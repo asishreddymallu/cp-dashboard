@@ -8,6 +8,8 @@ const API_VERSION = "2022-11-28";
 export const GITHUB_TIMEOUT_MS = 10_000;
 const USER_AGENT = "cp-dashboard (solutions)";
 const MAX_REASON_LENGTH = 160;
+/** Recent commits to a file searched for the one that saved a submission. */
+const COMMITS_SEARCHED = 20;
 
 export interface RepoFile {
   /** The blob sha, which GitHub needs to overwrite the file. */
@@ -27,8 +29,14 @@ export interface SolutionsRepo {
   readFile(path: string): Promise<RepoFile | null>;
   /** Creates or overwrites the file in one commit; `replacing` is the blob sha it overwrites. */
   writeFile(path: string, text: string, message: string, replacing: string | null): Promise<Commit>;
-  /** The newest commit that touched `path`, or null when none has. */
-  lastCommit(path: string): Promise<Commit | null>;
+  /**
+   * The newest of the file's recent commits whose message names the
+   * submission (commitMessage in lib/solutions/file.ts ends "submission <id>"),
+   * or null when none does.
+   */
+  findCommit(path: string, submissionId: number): Promise<Commit | null>;
+  /** Whether the repo is private: solutions are never committed to a public one. */
+  isPrivate(): Promise<boolean>;
 }
 
 /** A failed GitHub call. `retryable` says whether a later try may succeed where this one didn't. */
@@ -58,7 +66,14 @@ const fileSchema = z.object({
 const writeSchema = z.object({
   commit: z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), html_url: z.url() }),
 });
-const commitsSchema = z.array(z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), html_url: z.url() }));
+const commitsSchema = z.array(
+  z.object({
+    sha: z.string().regex(/^[0-9a-f]{40}$/),
+    html_url: z.url(),
+    commit: z.object({ message: z.string() }),
+  }),
+);
+const repoSchema = z.object({ private: z.boolean() });
 const messageSchema = z.object({ message: z.string() });
 
 export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRepo {
@@ -67,9 +82,12 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
 
   const repoUrl = `${API_BASE}/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}`;
 
-  /** One call to the repo's API at `endpoint` (after /repos/owner/name). GET's 404 is an answer, not a failure. */
+  /**
+   * One call to the repo's API at `endpoint`, after /repos/owner/name (the
+   * repo itself when empty). GET's 404 is an answer, not a failure.
+   */
   async function call(method: "GET" | "PUT", endpoint: string, body?: object): Promise<{ status: number; data: unknown }> {
-    const url = `${repoUrl}/${endpoint}`;
+    const url = endpoint === "" ? repoUrl : `${repoUrl}/${endpoint}`;
     let response: Response;
     try {
       response = await fetchFn(url, {
@@ -97,7 +115,11 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
     const { status } = response;
     const said = messageSchema.safeParse(data);
     const reason = said.success ? `: ${short(said.data.message, options.token)}` : "";
-    const rateLimited = response.headers.get("x-ratelimit-remaining") === "0" || status === 429;
+    // A secondary rate limit is a 403 (or 429) with retry-after, or with the words in its message.
+    const rateLimited =
+      status === 429 ||
+      response.headers.get("x-ratelimit-remaining") === "0" ||
+      (status === 403 && (response.headers.has("retry-after") || (said.success && /rate limit/i.test(said.data.message))));
     if (rateLimited) return new GitHubApiError(`GitHub's rate limit is used up for now (HTTP ${status})`, true);
     if (status === 401) {
       return new GitHubApiError(`GitHub refused GITHUB_SOLUTIONS_TOKEN (HTTP 401): it may have expired${reason}`, false);
@@ -105,9 +127,7 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
     if (status === 403) {
       return new GitHubApiError(`The token can't write to ${repoName}: it needs Contents read and write (HTTP 403)${reason}`, false);
     }
-    if (status === 404) {
-      return new GitHubApiError(`${repoName} wasn't found, or the token can't see it (HTTP 404)`, false);
-    }
+    if (status === 404) return notFound();
     if (status === 409 || status === 422) {
       return new GitHubApiError(`The file changed while saving (HTTP ${status})${reason}`, true);
     }
@@ -136,18 +156,31 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
       return { sha: written.data.commit.sha, url: written.data.commit.html_url };
     },
 
-    async lastCommit(path) {
-      const query = new URLSearchParams({ path, per_page: "1" });
+    async findCommit(path, submissionId) {
+      const query = new URLSearchParams({ path, per_page: String(COMMITS_SEARCHED) });
       const { status, data } = await call("GET", `commits?${query.toString()}`);
-      if (status === 404) throw new GitHubApiError(`${repoName} wasn't found, or the token can't see it (HTTP 404)`, false);
+      if (status === 404) throw notFound();
       const commits = commitsSchema.safeParse(data);
       if (!commits.success) {
         throw new GitHubApiError(`GitHub sent an unexpected reply for the commits to ${path}`, false);
       }
-      const [newest] = commits.data;
-      return newest ? { sha: newest.sha, url: newest.html_url } : null;
+      const ending = `submission ${submissionId}`;
+      const found = commits.data.find(({ commit }) => (commit.message.split("\n", 1)[0] ?? "").trimEnd().endsWith(ending));
+      return found ? { sha: found.sha, url: found.html_url } : null;
+    },
+
+    async isPrivate() {
+      const { status, data } = await call("GET", "");
+      if (status === 404) throw notFound();
+      const repo = repoSchema.safeParse(data);
+      if (!repo.success) throw new GitHubApiError(`GitHub sent an unexpected reply for ${repoName}`, false);
+      return repo.data.private;
     },
   };
+
+  function notFound(): GitHubApiError {
+    return new GitHubApiError(`${repoName} wasn't found, or the token can't see it (HTTP 404)`, false);
+  }
 }
 
 /** Each part of the path escaped, the slashes between them kept. */

@@ -9,8 +9,8 @@ import { createVerdictWatches } from "@/lib/workspace/watch-store";
 
 /** A check the network leaves hanging ends after this, and counts as one that failed. */
 const CHECK_TIMEOUT_MS = 25_000;
-/** A save waits on GitHub for up to three calls of 10 s; past this it counts as one that didn't get through. */
-const SAVE_TIMEOUT_MS = 50_000;
+/** The solutions route may take its whole 60 s; past this a save counts as one that didn't get through. */
+const SAVE_TIMEOUT_MS = 65_000;
 
 /** The tab's session storage, or null where the browser refuses it. */
 function sessionStore(): KeyValueStore | null {

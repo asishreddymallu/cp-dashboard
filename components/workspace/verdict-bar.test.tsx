@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from "react";
 import { describe, expect, test } from "vitest";
 import type { WatchedSubmission } from "@/lib/codeforces/watch-protocol";
 import {
@@ -177,32 +178,52 @@ describe("VerdictBar on GitHub and the upsolve queue", () => {
     expect(spokenTextOf(html)).toContain("Saved to GitHub  (opens in a new tab)");
   });
 
-  test("offers Retry when the save didn't get through, and calls back on it", () => {
+  test("offers Retry when the save didn't get through, and its button calls back", () => {
     let retried = 0;
+    let checkedAgain = 0;
     const failed = applySolutionReply(startSaving(accepted()), {
       ok: false,
       error: "Supabase couldn't keep the solution: timeout",
       retryable: false,
     });
-    const element = VerdictBar({ watch: failed, onCheckAgain: noop, onRetrySave: () => (retried += 1) });
+    const element = (
+      <VerdictBar watch={failed} onCheckAgain={() => (checkedAgain += 1)} onRetrySave={() => (retried += 1)} />
+    );
     const html = renderHtml(element);
 
     expect(visibleTextOf(html)).toContain("Not saved to GitHub: Supabase couldn't keep the solution: timeout");
     expect(html).toMatch(/<button[^>]*>Retry<\/button>/);
-    findRetry(element)?.();
-    expect(retried).toBe(1);
+    const retry = buttonCalled("Retry", expand(element));
+    expect(retry).toBeInstanceOf(Function);
+    retry?.();
+    expect([retried, checkedAgain]).toEqual([1, 0]);
   });
 });
 
-/** The Retry button's click handler, found in the element tree the bar returns. */
-function findRetry(node: unknown): (() => void) | undefined {
-  if (typeof node !== "object" || node === null) return undefined;
-  const props = (node as { props?: Record<string, unknown> }).props;
-  if (props?.onRetrySave instanceof Function) return props.onRetrySave as () => void;
-  const children = props?.children;
-  for (const child of Array.isArray(children) ? children : [children]) {
-    const found = findRetry(child);
-    if (found) return found;
+/** The bar's own components, which use no hooks, so a test can call them to see what they render. */
+const OWN_COMPONENTS = new Set(["VerdictBar", "BarContent", "SolutionNote"]);
+
+/** The element tree `node` renders, the bar's own components called through to the elements they return. */
+function expand(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(expand);
+  if (!isValidElement<Record<string, unknown>>(node)) return node;
+  const { type, props } = node;
+  if (typeof type === "function" && OWN_COMPONENTS.has(type.name)) {
+    return expand((type as (props: Record<string, unknown>) => ReactNode)(props));
   }
-  return undefined;
+  return { ...node, props: { ...props, children: expand(props.children as ReactNode) } } as ReactNode;
+}
+
+/** The click handler of the `<button>` labelled `label` in an expanded tree. */
+function buttonCalled(label: string, node: ReactNode): (() => void) | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = buttonCalled(label, child as ReactNode);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) return undefined;
+  if (node.type === "button" && node.props.children === label) return node.props.onClick;
+  return buttonCalled(label, node.props.children);
 }

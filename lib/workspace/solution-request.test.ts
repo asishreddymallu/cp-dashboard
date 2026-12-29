@@ -25,7 +25,8 @@ describe("requestSolution", () => {
   });
 
   test.each([
-    ["kept for later", { status: "pending", reason: "Waiting for the system tests.", held: true }],
+    ["kept for the system tests", { status: "pending", reason: "Waiting for the system tests.", wait: "tests" }],
+    ["kept while another request commits it", { status: "pending", reason: "Saving now.", wait: "busy" }],
     ["skipped", { status: "skipped", reason: "A later Accepted is already saved." }],
   ])("takes a solution %s", async (_, solution) => {
     const reply = { ok: true, solution, clearedFromUpsolve: false };
@@ -49,6 +50,7 @@ describe("requestSolution", () => {
     ["isn't JSON", textResponse("<html>Bad gateway</html>", 502)],
     ["links a commit away from GitHub", jsonResponse({ ...SAVED, solution: { ...SAVED.solution, url: "https://evil.example/x" } })],
     ["has a status it doesn't know", jsonResponse({ ...SAVED, solution: { status: "lost" } })],
+    ["waits for something it doesn't know", jsonResponse({ ...SAVED, solution: { status: "pending", reason: "x", wait: "later" } })],
     ["leaves out whether the queue was cleared", jsonResponse({ ok: true, solution: SAVED.solution })],
   ])("treats a reply that %s as one to retry", async (_, response) => {
     await expect(requestSolution(INPUT, async () => response)).resolves.toMatchObject({ ok: false, retryable: true });

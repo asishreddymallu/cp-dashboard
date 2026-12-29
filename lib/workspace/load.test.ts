@@ -141,6 +141,19 @@ describe("loadWorkspace", () => {
     expect([submissions.get("order"), submissions.get("limit")]).toEqual(["submitted_at.desc", "50"]);
   });
 
+  test("opens without the extras when the saved solutions or the upsolve queue can't be read", async () => {
+    const { supabase } = workspaceClient({
+      cp_solutions: refused("relation \"public.cp_solutions\" does not exist", 404, "42P01"),
+      cp_upsolve_queue: refused("relation \"public.cp_upsolve_queue\" does not exist", 404, "42P01"),
+    });
+
+    const load = await loadWorkspace(supabase, "1985F");
+
+    expect(load).toMatchObject({ ok: true, data: { problem: { problemId: "1985F" }, inUpsolveQueue: false } });
+    expect(load.ok && load.data.submissions.map((submission) => submission.solution)).toEqual([null]);
+    expect(consoleError).toHaveBeenCalledTimes(2);
+  });
+
   test("works before the problem is synced or its statement captured", async () => {
     const { supabase } = workspaceClient({
       cp_problems: () => jsonResponse([]),

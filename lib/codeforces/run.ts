@@ -1,5 +1,5 @@
 import "server-only";
-import { readGitHubSolutionsEnv, readSyncEnv } from "@/lib/env";
+import { gitHubSolutionsProblem, readGitHubSolutionsEnv, readSyncEnv } from "@/lib/env";
 import { createSolutionsRepo } from "@/lib/github/solutions-repo";
 import { commitPendingSolutions } from "@/lib/solutions/save";
 import { createSupabaseSolutionsStore } from "@/lib/solutions/store";
@@ -31,6 +31,7 @@ export async function syncCodeforces(): Promise<SyncResult> {
     await commitPendingSolutions({
       store: createSupabaseSolutionsStore(supabase),
       repo: github ? createSolutionsRepo(github) : null,
+      setupProblem: github ? undefined : (gitHubSolutionsProblem() ?? undefined),
       deadline: startedAt + RUN_LIMIT_MS,
     });
   }

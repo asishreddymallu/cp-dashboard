@@ -38,7 +38,10 @@ export interface StoredSolution {
   githubPath: string | null;
   commitUrl: string | null;
   lastError: string | null;
+  /** Tries so far, the waits for a verdict or the system tests included. */
   attempts: number;
+  /** ISO time the code was kept. */
+  createdAt: string;
 }
 
 export interface NewSolution {
@@ -72,16 +75,16 @@ export interface SolutionsStore {
    * free or over at `now`; returns the row, or null when it can't be taken.
    */
   claim(submissionId: number, now: string, until: string): Promise<StoredSolution | null>;
-  /** Gives the lease back, still pending, with why it isn't committed yet. */
+  /** Gives the lease back, still pending, with why it isn't committed yet and the tries so far. */
   release(submissionId: number, reason: string, attempts: number): Promise<void>;
   markCommitted(submissionId: number, commit: CommitRecord): Promise<void>;
   markSkipped(submissionId: number, reason: string): Promise<void>;
-  /** Pending solutions, oldest first. */
+  /** Pending solutions, the least-tried first, then the oldest: waiting rows can't crowd out the rest. */
   listPending(limit: number): Promise<number[]>;
 }
 
 const SOLUTION_COLUMNS =
-  "submission_id, problem_id, language, code, status, github_path, commit_url, last_error, attempts";
+  "submission_id, problem_id, language, code, status, github_path, commit_url, last_error, attempts, created_at";
 
 const solutionRowSchema = z.object({
   submission_id: z.number().int(),
@@ -93,6 +96,7 @@ const solutionRowSchema = z.object({
   commit_url: z.string().nullable(),
   last_error: z.string().nullable(),
   attempts: z.number().int(),
+  created_at: z.string(),
 });
 const solutionRowsSchema = z.array(solutionRowSchema);
 const submissionRowsSchema = z.array(
@@ -239,6 +243,7 @@ export function createSupabaseSolutionsStore(supabase: SupabaseClient): Solution
         .select("submission_id")
         .eq("platform", CF_PLATFORM)
         .eq("status", "pending")
+        .order("attempts", { ascending: true })
         .order("created_at", { ascending: true })
         .limit(limit);
       if (error) throw storeError("list the pending solutions", error, status);
@@ -266,6 +271,7 @@ function toSolution(row: z.infer<typeof solutionRowSchema>): StoredSolution {
     commitUrl: row.commit_url,
     lastError: row.last_error,
     attempts: row.attempts,
+    createdAt: row.created_at,
   };
 }
 

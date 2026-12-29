@@ -1,6 +1,7 @@
 import type { Commit, RepoFile, SolutionsRepo } from "@/lib/github/solutions-repo";
 import type {
   CommitRecord,
+  NewSolution,
   SolutionsStore,
   StoredProblem,
   StoredSolution,
@@ -13,7 +14,10 @@ interface Row extends StoredSolution {
   commit: CommitRecord | null;
 }
 
-/** An in-memory SolutionsStore that keeps cp_solutions' rules: one row per submission, and its lease. */
+/**
+ * An in-memory SolutionsStore that keeps cp_solutions' rules: one row per
+ * submission, its lease, and the order listPending reads them in.
+ */
 export class MemorySolutionsStore implements SolutionsStore {
   readonly submissions = new Map<number, StoredSubmission>();
   readonly problems = new Map<string, StoredProblem>();
@@ -22,6 +26,9 @@ export class MemorySolutionsStore implements SolutionsStore {
   readonly rows = new Map<number, Row>();
   /** Calls that should fail, by method name. */
   readonly failing = new Set<keyof SolutionsStore>();
+
+  /** `now` stamps each kept solution's createdAt (epoch ms). */
+  constructor(private readonly now: () => number = Date.now) {}
 
   private check(method: keyof SolutionsStore): void {
     if (this.failing.has(method)) throw new Error(`Supabase couldn't ${method}: connection reset`);
@@ -47,7 +54,7 @@ export class MemorySolutionsStore implements SolutionsStore {
     return this.dismissals.get(problemId) ?? null;
   }
 
-  async addPending(solution: { submissionId: number; problemId: string; language: "cpp" | "python"; code: string }) {
+  async addPending(solution: NewSolution) {
     this.check("addPending");
     if (this.rows.has(solution.submissionId)) return;
     this.rows.set(solution.submissionId, {
@@ -57,6 +64,7 @@ export class MemorySolutionsStore implements SolutionsStore {
       commitUrl: null,
       lastError: null,
       attempts: 0,
+      createdAt: new Date(this.now()).toISOString(),
       claimedUntil: null,
       commit: null,
     });
@@ -99,10 +107,12 @@ export class MemorySolutionsStore implements SolutionsStore {
     this.update(id, { status: "skipped", claimedUntil: null, lastError: reason });
   }
 
+  /** As the real store: the least-tried first, then the oldest. */
   async listPending(limit: number) {
     this.check("listPending");
     return [...this.rows.values()]
       .filter((row) => row.status === "pending")
+      .sort((a, b) => a.attempts - b.attempts || a.createdAt.localeCompare(b.createdAt))
       .map((row) => row.submissionId)
       .slice(0, limit);
   }
@@ -128,15 +138,23 @@ function solutionOf(row: Row): StoredSolution {
     commitUrl: row.commitUrl,
     lastError: row.lastError,
     attempts: row.attempts,
+    createdAt: row.createdAt,
   };
 }
 
-/** An in-memory solutions repo: files by path, each write a new commit. */
+interface StoredCommit extends Commit {
+  message: string;
+}
+
+/** An in-memory solutions repo: files by path, each write a new commit, as GitHub keeps them. */
 export class MemorySolutionsRepo implements SolutionsRepo {
-  readonly files = new Map<string, RepoFile & { commit: Commit }>();
+  readonly files = new Map<string, RepoFile>();
+  /** Each path's commits, newest first. */
+  readonly history = new Map<string, StoredCommit[]>();
   readonly writes: { path: string; text: string; message: string; replacing: string | null }[] = [];
   /** Thrown by the next call, then cleared. */
   failNext: Error | null = null;
+  private = true;
   private commits = 0;
 
   private takeFailure(): void {
@@ -147,24 +165,31 @@ export class MemorySolutionsRepo implements SolutionsRepo {
 
   async readFile(path: string) {
     this.takeFailure();
-    const file = this.files.get(path);
-    return file ? { sha: file.sha, text: file.text } : null;
+    return this.files.get(path) ?? null;
   }
 
   async writeFile(path: string, text: string, message: string, replacing: string | null) {
     this.takeFailure();
     const current = this.files.get(path);
+    // GitHub refuses a write that doesn't name the blob it replaces (HTTP 409 or 422).
     if ((current?.sha ?? null) !== replacing) throw new Error("sha mismatch");
     this.writes.push({ path, text, message, replacing });
     this.commits += 1;
     const sha = String(this.commits).padStart(40, "c");
     const commit = { sha, url: `https://github.com/someone/cp-solutions/commit/${sha}` };
-    this.files.set(path, { sha: String(this.commits).padStart(40, "b"), text, commit });
+    this.files.set(path, { sha: String(this.commits).padStart(40, "b"), text });
+    this.history.set(path, [{ ...commit, message }, ...(this.history.get(path) ?? [])]);
     return commit;
   }
 
-  async lastCommit(path: string) {
+  async findCommit(path: string, submissionId: number) {
     this.takeFailure();
-    return this.files.get(path)?.commit ?? null;
+    const found = (this.history.get(path) ?? []).find((commit) => commit.message.endsWith(`submission ${submissionId}`));
+    return found ? { sha: found.sha, url: found.url } : null;
+  }
+
+  async isPrivate() {
+    this.takeFailure();
+    return this.private;
   }
 }

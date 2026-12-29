@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { PROBLEM_ID } from "@/lib/codeforces/problem-id";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { supabaseReason } from "@/lib/supabase/reason";
 
@@ -48,7 +49,8 @@ export async function loadUpsolveQueue(supabase: SupabaseClient): Promise<Upsolv
   if (!rows.success) return failure("Supabase returned it in an unexpected shape.");
   return {
     ok: true,
-    items: rows.data.map((row) => ({
+    // Problems outside contests ("acmsguru-100") can't be opened in the workspace, or dismissed.
+    items: rows.data.filter((row) => PROBLEM_ID.test(row.problem_id)).map((row) => ({
       problemId: row.problem_id,
       name: row.name,
       rating: row.rating,

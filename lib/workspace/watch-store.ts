@@ -9,7 +9,9 @@ import {
   nextCheckIn,
   refuseOrNote,
   resumableWatch,
+  RETRY_AFTER_MS,
   retrySave,
+  SAVE_RETRIES,
   saveDelay,
   solutionRequest,
   startSaving,
@@ -29,6 +31,9 @@ export const RETURN_GAP_MS = 2_000;
 
 const UNREACHABLE: WatchReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null };
 const SAVE_UNREACHABLE: SolutionReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true };
+
+/** One press of Submit on one problem. */
+const pressKey = (problemId: string, pressedAt: number) => `${problemId} ${pressedAt}`;
 
 export interface Timers {
   set: (run: () => void, ms: number) => unknown;
@@ -90,6 +95,7 @@ export function createVerdictWatches({
   const scheduled = new Map<string, unknown>();
   const inFlight = new Set<string>();
   const lastCheckAt = new Map<string, number>();
+  /** Saves under way, by press (pressKey). */
   const saving = new Set<string>();
 
   function get(problemId: string): WatchState | null {
@@ -110,41 +116,64 @@ export function createVerdictWatches({
     scheduleSave(problemId);
   }
 
-  /** Sends the watch's Accepted code to GitHub, unless it owes none or one is already on its way. */
+  /**
+   * Sends the code the watch owes the server, unless that press's save is
+   * already on its way. Saves are per press, so a new Submit's never waits
+   * on an older one's.
+   */
   function scheduleSave(problemId: string): void {
     const watch = watches.get(problemId) ?? null;
-    if (save === undefined || watch === null || saving.has(problemId) || !wantsSave(watch)) return;
-    saving.add(problemId);
+    const request = watch === null ? null : solutionRequest(watch);
+    if (save === undefined || watch === null || request === null) return;
+    const key = pressKey(problemId, watch.pressedAt);
+    if (saving.has(key)) return;
+    saving.add(key);
     timers.set(() => {
-      void sendSave(problemId, watch.pressedAt, save);
+      void sendSave(problemId, watch.pressedAt, request, save, 0);
     }, saveDelay(watch));
   }
 
+  /**
+   * Sends one press's code. The request was taken when the save was
+   * scheduled, so a new Submit can't drop it: while the press is still the
+   * problem's watch, the answer updates it (and set() schedules any retry);
+   * after a new Submit, a save that didn't get through is tried again on its
+   * own, a few times, so the code still reaches the server.
+   */
   async function sendSave(
     problemId: string,
     pressedAt: number,
+    request: SolutionRequest,
     send: (request: SolutionRequest) => Promise<SolutionReply>,
+    triesAlone: number,
   ): Promise<void> {
+    const key = pressKey(problemId, pressedAt);
     const before = watches.get(problemId) ?? null;
-    const request = before !== null && before.pressedAt === pressedAt ? solutionRequest(before) : null;
-    if (before === null || request === null) {
-      saving.delete(problemId);
-      return;
+    if (before?.pressedAt === pressedAt && wantsSave(before) && before.solution?.phase !== "saving") {
+      set(problemId, startSaving(before));
     }
-    if (before.solution?.phase !== "saving") set(problemId, startSaving(before));
     let reply: SolutionReply;
     try {
       reply = await send(request);
     } catch (error: unknown) {
       console.error("[watch] saving the solution didn't reach the server:", error);
       reply = SAVE_UNREACHABLE;
-    } finally {
-      saving.delete(problemId);
     }
     const latest = watches.get(problemId) ?? null;
-    // A new Submit since it was sent: the reply was for a watch that's gone.
-    if (latest === null || latest.pressedAt !== pressedAt) return;
-    set(problemId, applySolutionReply(latest, reply));
+    if (latest?.pressedAt === pressedAt) {
+      saving.delete(key);
+      // Checking again since: the answer waits for the verdict's own save.
+      if (wantsSave(latest)) set(problemId, applySolutionReply(latest, reply));
+      else scheduleSave(problemId);
+      return;
+    }
+    if (!reply.ok && reply.retryable && triesAlone < SAVE_RETRIES) {
+      timers.set(() => {
+        void sendSave(problemId, pressedAt, request, send, triesAlone + 1);
+      }, RETRY_AFTER_MS);
+      return;
+    }
+    saving.delete(key);
   }
 
   function unschedule(problemId: string): void {

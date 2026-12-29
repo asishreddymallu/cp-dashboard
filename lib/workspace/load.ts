@@ -172,13 +172,15 @@ export async function loadWorkspace(supabase: SupabaseClient, problemId: string)
   if (!templateRows.ok) return templateRows;
   const submissionRows = rowsFrom("your submissions", submissions, submissionRowsSchema);
   if (!submissionRows.ok) return submissionRows;
+  // Extras only (the Submissions tab's GitHub cell, the heading's upsolve note):
+  // when they can't be read, the workspace opens without them. rowsFrom logs why.
   const solutionRows = rowsFrom("your saved solutions", solutions, solutionRowsSchema);
-  if (!solutionRows.ok) return solutionRows;
   const upsolveRows = rowsFrom("the upsolve queue", upsolve, upsolveRowsSchema);
-  if (!upsolveRows.ok) return upsolveRows;
 
   const solutionOf = new Map(
-    solutionRows.rows.map((row) => [row.submission_id, { status: row.status, url: row.commit_url }] as const),
+    (solutionRows.ok ? solutionRows.rows : []).map(
+      (row) => [row.submission_id, { status: row.status, url: row.commit_url }] as const,
+    ),
   );
   const [problemRow] = problemRows.rows;
   const [statementRow] = statementRows.rows;
@@ -216,7 +218,7 @@ export async function loadWorkspace(supabase: SupabaseClient, problemId: string)
         passedTestCount: row.passed_test_count,
         solution: solutionOf.get(row.submission_id) ?? null,
       })),
-      inUpsolveQueue: upsolveRows.rows.length > 0,
+      inUpsolveQueue: upsolveRows.ok && upsolveRows.rows.length > 0,
     },
   };
 }

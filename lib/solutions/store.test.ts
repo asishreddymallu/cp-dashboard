@@ -17,6 +17,7 @@ const ROW = {
   commit_url: null,
   last_error: null,
   attempts: 0,
+  created_at: "2026-12-28T15:59:00+00:00",
 };
 
 function storeWith(...routes: Route[]) {
@@ -119,7 +120,11 @@ describe("writes", () => {
   test("claims a pending row whose lease is free or over, and returns it", async () => {
     const { store, fake } = storeWith(on("PATCH", "cp_solutions", () => jsonResponse([ROW])));
 
-    await expect(store.claim(403938014, NOW, UNTIL)).resolves.toMatchObject({ submissionId: 403938014, attempts: 0 });
+    await expect(store.claim(403938014, NOW, UNTIL)).resolves.toMatchObject({
+      submissionId: 403938014,
+      attempts: 0,
+      createdAt: "2026-12-28T15:59:00+00:00",
+    });
 
     const request = sent(fake, 0);
     expect(request.params.get("status")).toBe("eq.pending");
@@ -164,13 +169,13 @@ describe("writes", () => {
     });
   });
 
-  test("lists pending solutions oldest first", async () => {
+  test("lists pending solutions, the least-tried first, then the oldest", async () => {
     const { store, fake } = storeWith(
       on("GET", "cp_solutions", () => jsonResponse([{ submission_id: 1 }, { submission_id: 2 }])),
     );
     await expect(store.listPending(3)).resolves.toEqual([1, 2]);
     expect(sent(fake, 0).params.get("status")).toBe("eq.pending");
-    expect(sent(fake, 0).params.get("order")).toBe("created_at.asc");
+    expect(sent(fake, 0).params.get("order")).toBe("attempts.asc,created_at.asc");
     expect(sent(fake, 0).params.get("limit")).toBe("3");
   });
 

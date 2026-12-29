@@ -72,24 +72,46 @@ describe("writeFile", () => {
   });
 });
 
-describe("lastCommit", () => {
-  it("finds the newest commit that touched the file", async () => {
+describe("findCommit", () => {
+  const commit = (sha: string, message: string) => ({
+    sha,
+    html_url: `https://github.com/someone/cp-solutions/commit/${sha}`,
+    commit: { message },
+  });
+
+  it("finds the file's commit whose message names the submission, past newer ones", async () => {
     const fetchFn = fakeFetch(() =>
-      jsonResponse([{ sha: SHA, html_url: `https://github.com/someone/cp-solutions/commit/${SHA}` }]),
+      jsonResponse([
+        commit(FILE_SHA, "2227A Lucky Tickets (1000): Accepted, submission 403938099"),
+        commit(SHA, "2227A Lucky Tickets (1000): Accepted, submission 403938014\n\nbody"),
+      ]),
     );
 
-    await expect(repo(fetchFn).lastCommit("codeforces/2227/A.cpp")).resolves.toEqual({
+    await expect(repo(fetchFn).findCommit("codeforces/2227/A.cpp", 403938014)).resolves.toEqual({
       sha: SHA,
       url: `https://github.com/someone/cp-solutions/commit/${SHA}`,
     });
     expect(fetchFn.calls[0]?.url).toBe(
-      "https://api.github.com/repos/someone/cp-solutions/commits?path=codeforces%2F2227%2FA.cpp&per_page=1",
+      "https://api.github.com/repos/someone/cp-solutions/commits?path=codeforces%2F2227%2FA.cpp&per_page=20",
     );
   });
 
-  it("answers null when no commit touched it", async () => {
-    const fetchFn = fakeFetch(() => jsonResponse([]));
-    await expect(repo(fetchFn).lastCommit("codeforces/2227/A.cpp")).resolves.toBeNull();
+  it("answers null when no recent commit names it", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse([commit(SHA, "2227A: Accepted, submission 4039380140")]));
+    await expect(repo(fetchFn).findCommit("codeforces/2227/A.cpp", 403938014)).resolves.toBeNull();
+  });
+});
+
+describe("isPrivate", () => {
+  it("reads the repo's visibility", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ private: false, visibility: "public" }));
+    await expect(repo(fetchFn).isPrivate()).resolves.toBe(false);
+    expect(fetchFn.calls[0]?.url).toBe("https://api.github.com/repos/someone/cp-solutions");
+  });
+
+  it("says when the repo can't be seen", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ message: "Not Found" }, 404));
+    await expect(repo(fetchFn).isPrivate()).rejects.toThrow(/someone\/cp-solutions wasn't found/);
   });
 });
 
@@ -115,12 +137,28 @@ describe("failures", () => {
     await expect(repo(fetchFn).readFile("a/b.cpp")).rejects.toMatchObject({ retryable: true });
   });
 
-  it("never puts the token in an error", async () => {
-    const fetchFn = fakeFetch(() => textResponse(`<html>${TOKEN}</html>`, 502));
-    const error = await repo(fetchFn).readFile("a/b.cpp").catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(GitHubApiError);
-    expect(String((error as Error).message)).not.toContain(TOKEN);
-    expect((error as GitHubApiError).retryable).toBe(true);
+  it.each([
+    ["a retry-after header", { message: "Forbidden" }, { "retry-after": "60" }],
+    ["its message", { message: "You have exceeded a secondary rate limit." }, {}],
+  ])("tells a secondary rate limit from a missing permission by %s", async (_, body, headers) => {
+    const fetchFn = fakeFetch(() => jsonResponse(body, 403, headers));
+    const failure = repo(fetchFn).writeFile("a/b.cpp", "x", "m", null);
+    await expect(failure).rejects.toThrow(/rate limit is used up/);
+    await expect(failure).rejects.toMatchObject({ retryable: true });
+  });
+
+  it("never puts the token in an error, whether GitHub's reason holds it or not", async () => {
+    const page = await repo(fakeFetch(() => textResponse(`<html>${TOKEN}</html>`, 502)))
+      .readFile("a/b.cpp")
+      .catch((caught: unknown) => caught);
+    expect(page).toBeInstanceOf(GitHubApiError);
+    expect((page as Error).message).not.toContain(TOKEN);
+    expect((page as GitHubApiError).retryable).toBe(true);
+
+    const echoed = await repo(fakeFetch(() => jsonResponse({ message: `Bad token ${TOKEN} given` }, 500)))
+      .readFile("a/b.cpp")
+      .catch((caught: unknown) => caught);
+    expect((echoed as Error).message).toBe("GitHub failed (HTTP 500): Bad token [token] given");
   });
 
   it("calls a network failure or timeout retryable", async () => {

@@ -89,15 +89,16 @@ describe("cp_solutions", () => {
     expect(rows).toEqual([{ status: "pending", attempts: 0, commit_sha: null }]);
   });
 
-  it("refuses a solution for a submission it doesn't know", async () => {
-    await expect(
-      asServer((tx) =>
-        tx.query(
-          `insert into public.cp_solutions (platform, submission_id, problem_id, language, code)
-           values ('cf', 404, '2227A', 'cpp', 'x')`,
-        ),
-      ),
-    ).rejects.toThrow(/foreign key/);
+  it("keeps code before its submission reaches cp_submissions", async () => {
+    const rows = await asServer(async (tx) => {
+      await tx.query(
+        `insert into public.cp_solutions (platform, submission_id, problem_id, language, code)
+         values ('cf', 404, '2227A', 'cpp', 'x')`,
+      );
+      const { rows } = await tx.query<{ status: string }>("select status from public.cp_solutions");
+      return rows;
+    });
+    expect(rows).toEqual([{ status: "pending" }]);
   });
 
   it("refuses empty code and code over 64 KB", async () => {
@@ -146,16 +147,39 @@ describe("cp_solutions", () => {
     ).rejects.toThrow(/check constraint/);
   });
 
-  it("refuses a path that could leave the repo's plain folders", async () => {
-    await expect(
-      asServer(async (tx) => {
-        await submit(tx, 14, "2227A", "OK", 0);
-        await tx.exec(
+  it.each(["codeforces/2227/A b.cpp", "codeforces/../A.cpp", "../A.cpp", "codeforces/./A.cpp"])(
+    "refuses %s as a path in the repo",
+    async (path) => {
+      await expect(
+        asServer(async (tx) => {
+          await submit(tx, 14, "2227A", "OK", 0);
+          await tx.query(
+            `insert into public.cp_solutions (platform, submission_id, problem_id, language, code, github_path)
+             values ('cf', 14, '2227A', 'cpp', 'x', $1)`,
+            [path],
+          );
+        }),
+      ).rejects.toThrow(/check constraint/);
+    },
+  );
+
+  it("takes the paths the dashboard writes", async () => {
+    const paths = await asServer(async (tx) => {
+      await submit(tx, 16, "2227A", "OK", 0);
+      for (const [id, path] of [
+        [16, "codeforces/2227/A.cpp"],
+        [404, "codeforces/gym/102035/A1.py"],
+      ] as const) {
+        await tx.query(
           `insert into public.cp_solutions (platform, submission_id, problem_id, language, code, github_path)
-           values ('cf', 14, '2227A', 'cpp', 'x', 'codeforces/2227/A b.cpp')`,
+           values ('cf', $1, '2227A', 'cpp', 'x', $2)`,
+          [id, path],
         );
-      }),
-    ).rejects.toThrow(/check constraint/);
+      }
+      const { rows } = await tx.query<{ github_path: string }>("select github_path from public.cp_solutions order by 1");
+      return rows.map((row) => row.github_path);
+    });
+    expect(paths).toEqual(["codeforces/2227/A.cpp", "codeforces/gym/102035/A1.py"]);
   });
 
   it("lets only one claim hold a row until its lease runs out", async () => {

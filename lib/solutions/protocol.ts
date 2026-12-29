@@ -8,7 +8,7 @@ import type { LanguageId } from "@/lib/run/languages";
  * replies (lib/workspace/solution-request.ts).
  */
 
-/** The code sent at the press of Submit, for the Accepted the watch found. */
+/** The code sent at the press of Submit, for the submission the watch found. */
 export interface SolutionRequest {
   problemId: string;
   submissionId: number;
@@ -16,15 +16,23 @@ export interface SolutionRequest {
   code: string;
 }
 
+/** Why a kept solution isn't on GitHub yet. */
+export type PendingWait =
+  /** Its Accepted is on pretests: it waits for the system tests. */
+  | "tests"
+  /** Its verdict isn't in the database yet, or is still being judged: the next sync brings it. */
+  | "verdict"
+  /** Another request, in another tab or the sync, is committing it right now: ask again shortly. */
+  | "busy"
+  /** GitHub failed, or isn't set up: the next sync tries again, and so does Retry. */
+  | "retry";
+
 /** Where a solution stands. */
 export type SolutionState =
   | { status: "committed"; url: string; path: string }
-  /**
-   * Kept, not committed yet: the next sync tries again. `held` is a verdict
-   * still on pretests, which waits for the system tests.
-   */
-  | { status: "pending"; reason: string; held: boolean }
-  /** Never to be committed, and why: the full tests failed it, or a later Accepted is already saved. */
+  /** Kept on the server, not committed yet. */
+  | { status: "pending"; reason: string; wait: PendingWait }
+  /** Never to be committed, and why: it isn't an Accepted, or a later Accepted is already saved. */
   | { status: "skipped"; reason: string };
 
 export type SolutionReply =
@@ -37,6 +45,6 @@ export type SolutionReply =
   | {
       ok: false;
       error: string;
-      /** Whether asking again may work: the verdict wasn't saved yet, or the connection dropped. */
+      /** Whether asking again may work: the connection dropped, or the database was busy. */
       retryable: boolean;
     };

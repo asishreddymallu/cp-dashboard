@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } 
 import type { WatchReply, WatchRequest } from "@/lib/codeforces/watch-protocol";
 import type { SolutionReply, SolutionRequest } from "@/lib/solutions/protocol";
 import type { KeyValueStore } from "./browser-store";
-import { CHECK_EVERY_MS, RETRY_AFTER_MS, STOP_AFTER_MS } from "./verdict-watch";
+import { CHECK_EVERY_MS, RETRY_AFTER_MS, SAVE_RETRIES, STOP_AFTER_MS } from "./verdict-watch";
 import { createVerdictWatches, RETURN_GAP_MS, type Timers, type VerdictWatchOptions } from "./watch-store";
 
 const PRESS = Date.parse("2026-12-28T10:00:00.000Z");
@@ -297,17 +297,31 @@ describe("saving an Accepted's code to GitHub", () => {
     clearedFromUpsolve: true,
   };
   const UNREACHED: SolutionReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true };
+  const BUSY: SolutionReply = {
+    ok: true,
+    solution: { status: "pending", reason: "Saving to GitHub now, in another tab or the sync.", wait: "busy" },
+    clearedFromUpsolve: false,
+  };
 
-  /** The solutions route, answering each save with the next scripted reply. */
-  function scriptedSaves(...replies: (SolutionReply | Error)[]) {
+  /** An Accepted reply for submission `id`. */
+  function acceptedAs(id: number): WatchReply {
+    return ACCEPTED.ok && ACCEPTED.submission
+      ? { ...ACCEPTED, submission: { ...ACCEPTED.submission, id, url: `https://codeforces.com/contest/2305/submission/${id}` } }
+      : ACCEPTED;
+  }
+
+  /** The solutions route, answering each save with the next scripted reply (or one left hanging). */
+  function scriptedSaves(...replies: (SolutionReply | Error | "hang")[]) {
     const requests: SolutionRequest[] = [];
+    const hanging: ((reply: SolutionReply) => void)[] = [];
     const save = vi.fn(async (request: SolutionRequest) => {
       requests.push(request);
       const reply = replies.shift() ?? SAVED;
+      if (reply === "hang") return new Promise<SolutionReply>((resolve) => hanging.push(resolve));
       if (reply instanceof Error) throw reply;
       return reply;
     });
-    return { save, requests };
+    return { save, requests, hanging };
   }
 
   test("sends the code Submit sent once the Accepted arrives, and shows the commit", async () => {
@@ -342,21 +356,88 @@ describe("saving an Accepted's code to GitHub", () => {
   });
 
   test("tries again after a save that didn't get through, then waits for Retry", async () => {
-    const saves = scriptedSaves(new Error("offline"), UNREACHED, UNREACHED, UNREACHED, SAVED);
+    const saves = scriptedSaves(new Error("offline"), ...Array.from({ length: SAVE_RETRIES }, () => UNREACHED), SAVED);
     const { time, watches } = watchesWith(scriptedRoute(ACCEPTED), fakeTime(), { save: saves.save });
 
     watches.start(PROBLEM, "filled", true, SENT);
     await time.advance(0);
     expect(saves.requests).toHaveLength(1);
-    await time.advance(RETRY_AFTER_MS * 3);
-    expect(saves.requests).toHaveLength(4);
-    expect(watches.get(PROBLEM)?.solution).toEqual({ phase: "failed", error: "Couldn't reach the dashboard." });
+    await time.advance(RETRY_AFTER_MS * SAVE_RETRIES);
+    expect(saves.requests).toHaveLength(SAVE_RETRIES + 1);
+    expect(watches.get(PROBLEM)?.solution).toEqual({ phase: "failed", error: "Couldn't reach the dashboard.", retryable: true });
 
     await time.advance(60_000);
-    expect(saves.requests).toHaveLength(4);
+    expect(saves.requests).toHaveLength(SAVE_RETRIES + 1);
     watches.retrySave(PROBLEM);
     await time.advance(0);
-    expect(saves.requests).toHaveLength(5);
+    expect(saves.requests).toHaveLength(SAVE_RETRIES + 2);
+    expect(watches.get(PROBLEM)?.solution?.phase).toBe("done");
+  });
+
+  test("asks again shortly while another request is committing the code", async () => {
+    const saves = scriptedSaves(BUSY, SAVED);
+    const { time, watches } = watchesWith(scriptedRoute(ACCEPTED), fakeTime(), { save: saves.save });
+
+    watches.start(PROBLEM, "filled", true, SENT);
+    await time.advance(0);
+    expect(watches.get(PROBLEM)?.solution).toEqual({ phase: "saving", failures: 1 });
+    await time.advance(RETRY_AFTER_MS);
+    expect(saves.requests).toHaveLength(2);
+    expect(watches.get(PROBLEM)?.solution?.phase).toBe("done");
+  });
+
+  test("sends a second Accepted's code while the first one's save is still out", async () => {
+    const saves = scriptedSaves("hang", SAVED);
+    const { time, watches } = watchesWith(scriptedRoute(acceptedAs(9), acceptedAs(10)), fakeTime(), { save: saves.save });
+
+    watches.start(PROBLEM, "filled", true, SENT);
+    await time.advance(0);
+    expect(saves.requests.map((request) => request.submissionId)).toEqual([9]);
+
+    // Submit again a little later; its Accepted arrives while the first save is still out.
+    await time.advance(5_000);
+    watches.start(PROBLEM, "filled", true, { language: "cpp", code: "// second\n" });
+    await time.advance(0);
+    expect(saves.requests.map((request) => request.submissionId)).toEqual([9, 10]);
+    expect(watches.get(PROBLEM)?.solution?.phase).toBe("done");
+
+    // The first save's late answer belongs to a watch that's gone, and changes nothing.
+    saves.hanging[0]?.(SAVED);
+    await settle();
+    expect(watches.get(PROBLEM)?.submission?.id).toBe(10);
+  });
+
+  test("keeps sending an earlier Accepted's code after a new Submit", async () => {
+    const saves = scriptedSaves(UNREACHED, SAVED);
+    const { time, watches } = watchesWith(scriptedRoute(acceptedAs(9)), fakeTime(), { save: saves.save });
+
+    watches.start(PROBLEM, "filled", true, SENT);
+    await time.advance(0);
+    // The first try didn't get through; before its retry, Submit is pressed with nothing to send.
+    watches.refuse(PROBLEM, "There's no code to submit yet.");
+    await time.advance(RETRY_AFTER_MS);
+
+    expect(saves.requests.map((request) => request.submissionId)).toEqual([9, 9]);
+    expect(watches.get(PROBLEM)?.phase).toBe("refused");
+  });
+
+  test("keeps the code of a submission still being judged when checking stops", async () => {
+    const testing: WatchReply = { ...ACCEPTED, saved: false, submission: ACCEPTED.ok && ACCEPTED.submission ? { ...ACCEPTED.submission, verdict: "TESTING" } : null };
+    const kept: SolutionReply = {
+      ok: true,
+      solution: { status: "pending", reason: "Waiting for the verdict.", wait: "verdict" },
+      clearedFromUpsolve: false,
+    };
+    const saves = scriptedSaves(kept);
+    const { time, watches } = watchesWith(scriptedRoute(...Array.from({ length: 400 }, () => testing)), fakeTime(), {
+      save: saves.save,
+    });
+
+    watches.start(PROBLEM, "filled", true, SENT);
+    await time.advance(STOP_AFTER_MS + 30_000);
+
+    expect(watches.get(PROBLEM)?.phase).toBe("stopped");
+    expect(saves.requests).toEqual([{ problemId: PROBLEM, submissionId: 9, language: "cpp", code: SENT.code }]);
     expect(watches.get(PROBLEM)?.solution?.phase).toBe("done");
   });
 
@@ -379,18 +460,21 @@ describe("saving an Accepted's code to GitHub", () => {
     expect(storage.entries.size).toBe(0);
   });
 
-  test("drops the reply to a save made for an earlier Submit", async () => {
-    let answer: (reply: SolutionReply) => void = () => {};
-    const save = vi.fn(() => new Promise<SolutionReply>((resolve) => (answer = resolve)));
-    const { time, watches } = watchesWith(scriptedRoute(ACCEPTED), fakeTime(), { save });
+  test("keeps a save that ran out of tries, and a reload sends it again", async () => {
+    const storage = memoryStore();
+    const saves = scriptedSaves(...Array.from({ length: SAVE_RETRIES + 1 }, () => UNREACHED));
+    const first = watchesWith(scriptedRoute(ACCEPTED), fakeTime(), { save: saves.save, storage: () => storage });
+    first.watches.start(PROBLEM, "filled", true, SENT);
+    await first.time.advance(RETRY_AFTER_MS * (SAVE_RETRIES + 1));
+    expect(first.watches.get(PROBLEM)?.solution?.phase).toBe("failed");
+    expect(storage.entries.size).toBe(1);
 
-    watches.start(PROBLEM, "filled", true, SENT);
-    await time.advance(0);
-    await time.advance(1_000);
-    watches.start(PROBLEM, "filled", true, SENT);
-    answer(SAVED);
-    await settle();
+    const again = scriptedSaves(SAVED);
+    const second = watchesWith(scriptedRoute(), fakeTime(PRESS + 60 * 60_000), { save: again.save, storage: () => storage });
+    second.watches.resume(PROBLEM);
+    await second.time.advance(0);
 
-    expect(watches.get(PROBLEM)?.solution).toBeNull();
+    expect(again.requests).toHaveLength(1);
+    expect(second.watches.get(PROBLEM)?.solution?.phase).toBe("done");
   });
 });

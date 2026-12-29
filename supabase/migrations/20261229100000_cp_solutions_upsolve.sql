@@ -10,12 +10,14 @@
 alter table public.cp_submissions
   add column judged_on_pretests boolean not null default false;
 
--- The code of an Accepted submission made from the workspace, and the commit
--- that saved it to the solutions repo on GitHub. The row is written as soon
--- as the Accepted is seen, with status 'pending'; the commit follows at once,
--- or on a later sync when GitHub failed, the token is missing, or the verdict
--- is still on pretests. claimed_until is a short lease, so two tabs or a tab
--- and the sync never commit the same submission at once.
+-- The code of a submission made from the workspace, and the commit that
+-- saved it to the solutions repo on GitHub. The row is written as soon as the
+-- page has a submission id for the code, with status 'pending', before the
+-- verdict need be in cp_submissions (so there's no foreign key to it): the
+-- commit checks the submission, and waits for it. The commit follows at
+-- once, or on a later sync when GitHub failed, the token is missing, or the
+-- verdict isn't in or is still on pretests. claimed_until is a short lease,
+-- so two tabs or a tab and the sync never commit the same submission at once.
 create table public.cp_solutions (
   platform text not null check (platform in ('cf', 'lc', 'ac')),
   submission_id bigint not null,
@@ -25,17 +27,18 @@ create table public.cp_solutions (
   -- Codeforces' own limit on a submission's source.
   code text not null check (octet_length(code) between 1 and 65536),
   status text not null default 'pending' check (status in ('pending', 'committed', 'skipped')),
-  github_path text check (github_path ~ '^[A-Za-z0-9._/-]{1,200}$'),
+  -- Plain folders and names only: no "." or ".." parts, nothing outside the repo.
+  github_path text check (github_path ~ '^[A-Za-z0-9._/-]{1,200}$' and github_path !~ '(^|/)\.{1,2}(/|$)'),
   commit_sha text check (commit_sha ~ '^[0-9a-f]{40}$'),
   commit_url text check (commit_url like 'https://github.com/%'),
   -- Why the last try didn't commit (pending), or why it never will (skipped).
   last_error text check (char_length(last_error) <= 300),
+  -- Tries so far, waits included: the sync takes the least-tried first.
   attempts integer not null default 0 check (attempts >= 0),
   claimed_until timestamptz,
   created_at timestamptz not null default now(),
   committed_at timestamptz,
   primary key (platform, submission_id),
-  foreign key (platform, submission_id) references public.cp_submissions (platform, submission_id),
   -- A committed row says where it went, and no other row claims a commit.
   check (
     (status = 'committed') = (commit_sha is not null)
@@ -45,8 +48,9 @@ create table public.cp_solutions (
   )
 );
 
--- The sync's retry reads the pending rows, oldest first; the workspace lists a problem's.
-create index cp_solutions_pending_idx on public.cp_solutions (platform, created_at)
+-- The sync's retry reads the pending rows, least-tried then oldest first; the
+-- workspace lists a problem's.
+create index cp_solutions_pending_idx on public.cp_solutions (platform, attempts, created_at)
   where status = 'pending';
 create index cp_solutions_problem_idx on public.cp_solutions (platform, problem_id);
 

@@ -47,6 +47,14 @@ describe("loadUpsolveQueue", () => {
     ]);
   });
 
+  test("leaves out problems outside contests, which the workspace can't open", async () => {
+    const { supabase } = supabaseWith(
+      on("GET", "cp_upsolve_queue", () => jsonResponse([{ ...ROW, problem_id: "acmsguru-100" }, ROW])),
+    );
+    const load = await loadUpsolveQueue(supabase);
+    expect(load.ok && load.items.map((item) => item.problemId)).toEqual(["2227A"]);
+  });
+
   test("says why when it can't be read, and logs it", async () => {
     const { supabase } = supabaseWith(on("GET", "cp_upsolve_queue", refused("relation does not exist", 404, "42P01")));
 

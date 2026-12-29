@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { UpsolveItem } from "@/lib/upsolve/load";
 import { renderHtml, spokenTextOf, textOf, visibleTextOf } from "@/test/render";
 import { UpsolveCard, UpsolveSkeleton } from "./upsolve-card";
+import { stillHidden } from "./upsolve-queue";
 
 const NOW = Date.parse("2026-12-29T10:00:00.000Z");
 const DAY = 86_400_000;
@@ -81,5 +82,33 @@ describe("UpsolveCard", () => {
     const html = renderHtml(<UpsolveSkeleton />);
     expect(html).toContain('aria-hidden="true"');
     expect(textOf(html)).toBe("Upsolve queueTried, not solved yet");
+  });
+});
+
+describe("UpsolveQueue's markup", () => {
+  test("keeps its live region in the page even while it's empty, so what's put in it is heard", () => {
+    const html = card([item(1)]);
+    expect(html).toContain('<div role="status"></div>');
+  });
+
+  test("never disables Dismiss, which would drop keyboard focus to the page", () => {
+    const html = card([item(1)]);
+    const dismiss = html.match(/<button[^>]*aria-label="Dismiss[^>]*>/)?.[0] ?? "";
+    expect(dismiss).not.toMatch(/\sdisabled/);
+    expect(dismiss).toContain('data-dismiss="2201A"');
+  });
+
+  test("lines Show all up with the card's other text, and lets Solve give when pressed", () => {
+    const html = card(Array.from({ length: 8 }, (_, index) => item(index + 1)));
+    expect(html.match(/<button[^>]*aria-expanded[^>]*>/)?.[0]).toContain("-ml-2");
+    expect(html.match(/<a[^>]*data-solve="2201A"[^>]*>/)?.[0]).toContain("active:scale-[0.97]");
+  });
+});
+
+describe("stillHidden", () => {
+  test("shows a dismissed problem the server lists again, keeping only dismissals under way or open to Undo", () => {
+    const hidden = new Set(["2201A", "2202A", "2203A"]);
+    expect([...stillHidden(hidden, new Set(["2202A"]), "2203A")].sort()).toEqual(["2202A", "2203A"]);
+    expect([...stillHidden(hidden, new Set(), null)]).toEqual([]);
   });
 });
