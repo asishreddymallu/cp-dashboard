@@ -60,7 +60,7 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Scheduled sync | Supabase pg\_cron + pg\_net, calling the app’s sync route | Every 10 minutes; Vercel’s free cron is too infrequent, and the sync code stays in the one Next.js app |
 | Sample test runs | Vercel Sandbox: a microVM in `bom1` started from a snapshot with g++ and Python 3 | Vercel functions can’t compile C++. The public Judge0 was down in milestone 1 and its free API tier allows 50 runs a day; Sandbox’s Hobby allowance (5 CPU-hours and 5,000 sandboxes a month) covers daily practice, at about 5 s a run |
 | Problem statements | A Violentmonkey userscript in your browser, posting each Codeforces problem you open to the app | Codeforces answers this server with a Cloudflare challenge (milestone 1); your browser already has the page |
-| Solution storage | GitHub repo `cp-solutions` via the GitHub API | One file per accepted problem, committed automatically |
+| Solution storage | A private GitHub repo `cp-solutions` via the contents API, with a fine-grained token for that repo only (Contents: read and write) | One file per problem and language, committed automatically; private, because publishing code during a live round breaks Codeforces' rules |
 | Charts | Recharts for the rating line and the solved-by-rating bars; HTML tables for the tag grid and the activity heatmap | Recharts is composable React SVG, so the rank bands, ticks and tooltips are ours, in the design tokens’ colours; it loads on /analytics only (about 136 KB gzipped). Tables give the grid and heatmap keyboard and screen-reader access and their own phone layouts |
 
 ## Version 1 features
@@ -69,7 +69,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
 
 1. **Home (“Today”)**
    - Live and upcoming contests across all three platforms, with countdowns and a Register button.
-   - Upsolve queue: every problem attempted in a contest but not solved, oldest first.
+   - Upsolve queue: every problem tried and not solved in the last 60 days, newest attempt first, with a rating chip, the wrong attempts and Solve; an Accepted clears it, and Dismiss takes it off (with Undo) until the next wrong attempt. Seven show, the rest behind Show all (milestone 6b). Contest problems you didn't submit at all join it in milestone 7.
    - Three recommended problems: unsolved, in your weakest tags, 100 to 300 above your comfort rating.
    - Current rating, streak and problems solved this week.
 2. **Problem workspace**
@@ -79,7 +79,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
    - Submit button: copies code, opens the submit page with the problem selected, then tracks the verdict.
 3. **Verdict tracking**
    - Polls the Codeforces API after each submit and shows the verdict, time and memory in the workspace.
-   - On Accepted: counts the problem as solved at once (milestone 6), then commits the solution to GitHub and removes the problem from the upsolve queue (milestone 6b).
+   - On Accepted: counts the problem as solved at once (milestone 6), then commits the code Submit sent to GitHub and the problem leaves the upsolve queue (milestone 6b). An Accepted on pretests waits for the system tests; Accepted submissions made on Codeforces itself have no code here, so they're skipped.
 4. **Analytics (Codeforces)**
    - Rating history graph.
    - Tag by rating-band grid: solve rate and average wrong attempts per cell, weakest cells highlighted.
@@ -146,11 +146,11 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 | `cp_submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, contest\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest, participant\_type, passed\_test\_count |
 | `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, phase, start\_at, duration\_s, registered |
 | `cp_rating_changes` | Rating history, one row per rated contest | platform, contest\_id, contest\_name, rank, old\_rating, new\_rating, rated\_at |
-| `cp_upsolve_queue` | Problems tried in a contest and not solved | problem\_id, contest\_id, added\_at, solved\_at |
+| `cp_upsolve_dismissals` | Problems taken off the upsolve queue by hand; the queue itself is the view `cp_upsolve_queue`, computed from the submissions | platform, problem\_id, dismissed\_at |
 | `cp_statements` | Problem statements, as your browser captured them | platform, problem\_id, title, time\_limit\_ms, memory\_limit\_mb, sections, samples, source\_url, captured\_at |
 | `cp_drafts` | Editor code per problem and language, autosaved | platform, problem\_id, language, code, updated\_at |
 | `cp_templates` | The code a new draft starts from, per language | language, code, updated\_at |
-| `cp_solutions` | Accepted code pushed to GitHub | problem\_id, submission\_id, github\_path, commit\_sha |
+| `cp_solutions` | Accepted code sent from the workspace, and the commit that saved it to GitHub | platform, submission\_id, problem\_id, language, code, status (pending, committed, skipped), github\_path, commit\_sha, commit\_url, last\_error, claimed\_until |
 | `cp_sync_state` | Cursor and status per platform and part (submissions, rating, contests, problemset), so syncs fetch only new data | platform, resource, cursor, last\_run\_at, last\_success\_at, last\_error |
 | `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
 
@@ -208,7 +208,7 @@ Eight milestones, and a 6b split off milestone 6, each shippable to Vercel on it
 4. **Analytics v1.** Rating graph, tag-by-rating grid, histogram, heatmap.
 5. **Problem workspace.** Statement, editor, sample runner, drafts. The way in: an "Open a problem" box and your drafts list on Problems.
 6. **Submit + verdict loop.** Handoff submit (code copied, submit page opened, the form filled in by the userscript), verdict polling, and an Accepted counted as solved at once.
-   - **6b. Solutions and upsolve**, split off milestone 6 so it kept to the submit loop: GitHub commit on Accepted, and the upsolve queue on Today.
+   - **6b. Solutions and upsolve**, split off milestone 6 so it kept to the submit loop: GitHub commit on Accepted (a private `cp-solutions` repo, a fine-grained token for that repo only, one file per problem and language, overwritten on a re-solve), and the upsolve queue on Today.
 7. **Contests.** Calendar for all three platforms, register handoff, live contest mode.
 8. **Recommendations and the problem browser.** Weak-tag ranking, the three daily picks on Today, and the full problem browser (filter by rating, tag and solved status).
 
