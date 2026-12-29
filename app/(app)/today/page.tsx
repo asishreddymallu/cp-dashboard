@@ -3,12 +3,17 @@ import { io } from "next/cache";
 import { cache, Suspense } from "react";
 import { ContestBanner } from "@/components/contests/contest-banner";
 import { ContestRowsSkeleton, UpcomingCard } from "@/components/contests/contest-list";
+import { LivePanel } from "@/components/contests/live-contest";
 import { PageHeader } from "@/components/page-header";
 import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { Card } from "@/components/ui/card";
+import { assembleView } from "@/lib/contests/live";
 import { loadContestCalendar, pickBanner } from "@/lib/contests/load";
+import { friendsFrom } from "@/lib/contests/standings";
+import { createSupabaseContestStore } from "@/lib/contests/store";
+import { readCodeforcesAuth, readFriendHandles } from "@/lib/env";
 import { formatDayLabel } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
@@ -95,10 +100,29 @@ const loadContests = cache(async () => {
   return { load: await loadContestCalendar(supabase, renderedAt), renderedAt };
 });
 
+/**
+ * The contest banner, or, while a round you're in runs, the live panel in its
+ * place (the spec's "Today becomes the contest"); the banner stands in if the
+ * round's view can't be read.
+ */
 async function Banner() {
   const { load, renderedAt } = await loadContests();
   const choice = load.ok ? pickBanner(load.contests, renderedAt) : null;
+  if (choice?.kind === "yours") {
+    const view = await yourRound(choice.contest.contestId);
+    if (view) return <LivePanel initial={view} serverNow={renderedAt} />;
+  }
   return choice ? <ContestBanner choice={choice} now={renderedAt} /> : null;
+}
+
+async function yourRound(contestId: string) {
+  const from = friendsFrom({ keyed: readCodeforcesAuth() !== null, envHandles: readFriendHandles() });
+  try {
+    return await assembleView(createSupabaseContestStore(await createClient()), contestId, from);
+  } catch (error: unknown) {
+    console.error(`[today] reading round ${contestId} failed:`, error instanceof Error ? error.message : String(error));
+    return null;
+  }
 }
 
 async function Upcoming() {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import { jsonResponse } from "@/test/fake-fetch";
 import { on, refused, sent, supabaseWith } from "@/test/supabase-fake";
-import { loadContestCalendar, pickBanner, type ContestSummary } from "./load";
+import { loadContestCalendar, loadRunningRound, pickBanner, type ContestSummary } from "./load";
 
 const NOW = Date.parse("2026-12-29T14:00:00.000Z");
 const HOUR = 3_600_000;
@@ -107,5 +107,24 @@ describe("pickBanner", () => {
 
   test("shows nothing when the next round is over a day away", () => {
     expect(pickBanner([summary("3", NOW + 25 * HOUR)], NOW)).toBeNull();
+  });
+});
+
+describe("loadRunningRound", () => {
+  test("gives the round and its end while it runs, and nothing before or after", async () => {
+    const start = NOW - HOUR;
+    const { supabase } = supabaseWith(
+      on("GET", "cp_contests", () => jsonResponse([{ name: "Good Bye 2026", start_at: new Date(start).toISOString(), duration_s: 10800 }])),
+    );
+    await expect(loadRunningRound(supabase, "2301", NOW)).resolves.toEqual({ name: "Good Bye 2026", endAt: start + 10_800_000 });
+    await expect(loadRunningRound(supabase, "2301", start - 1)).resolves.toBeNull();
+    await expect(loadRunningRound(supabase, "2301", start + 10_800_000)).resolves.toBeNull();
+  });
+
+  test("is null for a round it doesn't have, or can't read", async () => {
+    const empty = supabaseWith(on("GET", "cp_contests", () => jsonResponse([])));
+    await expect(loadRunningRound(empty.supabase, "1", NOW)).resolves.toBeNull();
+    const failing = supabaseWith(on("GET", "cp_contests", refused("timeout")));
+    await expect(loadRunningRound(failing.supabase, "1", NOW)).resolves.toBeNull();
   });
 });

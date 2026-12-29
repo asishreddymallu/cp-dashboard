@@ -288,6 +288,17 @@ describe("the watches", () => {
   });
 });
 
+describe("checking()", () => {
+  test("says whether any watch is checking", async () => {
+    const { time, watches } = watchesWith(scriptedRoute(WAITING, ACCEPTED));
+    expect(watches.checking()).toBe(false);
+    watches.start(PROBLEM, "copied", true);
+    expect(watches.checking()).toBe(true);
+    await time.advance(CHECK_EVERY_MS);
+    expect(watches.checking()).toBe(false);
+  });
+});
+
 describe("saving an Accepted's code to GitHub", () => {
   const SENT = { language: "cpp" as const, code: "int main() {}\n" };
   const COMMIT = "https://github.com/someone/cp-solutions/commit/0123456789abcdef0123456789abcdef01234567";

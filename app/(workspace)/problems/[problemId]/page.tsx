@@ -9,6 +9,7 @@ import { Workspace } from "@/components/workspace/workspace";
 import { WorkspaceSkeleton, WorkspaceUnavailable } from "@/components/workspace/workspace-states";
 import { PROBLEM_ID, problemFromUrl, problemPageUrl } from "@/lib/codeforces/problem-id";
 import { createClient } from "@/lib/supabase/server";
+import { loadRunningRound } from "@/lib/contests/load";
 import { loadWorkspace } from "@/lib/workspace/load";
 import { saveDraft, saveTemplate } from "./actions";
 
@@ -40,7 +41,8 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
   if (!PROBLEM_ID.test(problemId)) notFound();
   if (problemId !== asTyped) redirect(`/problems/${problemId}`);
 
-  const load = await loadWorkspace(await createClient(), problemId);
+  const supabase = await createClient();
+  const [load, round] = await Promise.all([loadWorkspace(supabase, problemId), readRound(supabase, problemId)]);
   if (!load.ok) return <WorkspaceUnavailable problemId={problemId} error={load.error} />;
 
   const { problem, statement, drafts, templates, submissions, inUpsolveQueue } = load.data;
@@ -53,7 +55,13 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
     <Workspace
       problemId={problemId}
       heading={
-        <ProblemHeading problemId={problemId} problem={problem} statement={statement} inUpsolveQueue={inUpsolveQueue} />
+        <ProblemHeading
+          problemId={problemId}
+          problem={problem}
+          statement={statement}
+          inUpsolveQueue={inUpsolveQueue}
+          round={round}
+        />
       }
       statement={<StatementPane statement={statement} codeforcesUrl={codeforcesUrl} />}
       submissions={<SubmissionsList problemId={problemId} submissions={submissions} />}
@@ -64,4 +72,13 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
       actions={{ saveDraft, saveTemplate }}
     />
   );
+}
+
+/** The problem's round while it runs, for the time left in the heading, with the clock it was read at. */
+async function readRound(supabase: Awaited<ReturnType<typeof createClient>>, problemId: string) {
+  const contestId = /^\d+/.exec(problemId)?.[0];
+  // Read once the request has started (createClient() waits for it), never while prerendering.
+  const serverNow = Date.now();
+  const round = contestId ? await loadRunningRound(supabase, contestId, serverNow) : null;
+  return round ? { round, serverNow } : null;
 }

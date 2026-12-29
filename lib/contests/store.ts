@@ -1,0 +1,328 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { CF_PLATFORM, CONTEST_KINDS, type ProblemRow } from "@/lib/codeforces/rows";
+import { supabaseReason } from "@/lib/supabase/reason";
+import type { CachedStandings, ContestInfo, ContestSubmission, ProblemInfo, StoredLine } from "./live-view";
+
+/** Your friends as cached in cp_friend_lists. */
+export interface FriendList {
+  source: "api" | "env";
+  friends: { handle: string; rating: number | null }[];
+  /** ISO time. */
+  fetchedAt: string;
+}
+
+export interface StandingsToSave {
+  phase: string;
+  problems: CachedStandings["problems"];
+  rows: StoredLine[];
+  /** ISO time. */
+  fetchedAt: string;
+}
+
+/**
+ * What the contest view reads and writes. Reads work with the signed-in
+ * session (RLS lets the owner read); writes need the secret key.
+ */
+export interface ContestStore {
+  readHandle(): Promise<string | null>;
+  readContest(contestId: string): Promise<(ContestInfo & { registered: boolean | null }) | null>;
+  /** Registered, or submitted to it as a contestant (cp_my_contests). */
+  readTakingPart(contestId: string): Promise<boolean>;
+  readProblems(contestId: string): Promise<ProblemInfo[]>;
+  /** Your contestant submissions to the round. */
+  readSubmissions(contestId: string): Promise<ContestSubmission[]>;
+  readStandings(contestId: string): Promise<CachedStandings | null>;
+  /** Takes the round's fetch lease until `until` when no fetch holds it at `now`; false when one does. */
+  claimStandings(contestId: string, now: string, until: string): Promise<boolean>;
+  saveStandings(contestId: string, standings: StandingsToSave): Promise<void>;
+  /** Gives the lease back after a failed fetch, keeping the last table and saying why. */
+  releaseStandings(contestId: string, error: string): Promise<void>;
+  /** Adds the round's problems the problemset hasn't brought yet. */
+  insertProblems(rows: readonly ProblemRow[]): Promise<void>;
+  readFriendList(): Promise<FriendList | null>;
+  saveFriendList(list: FriendList): Promise<void>;
+  /** Your rating after your latest rated round; null while unrated. */
+  readMyRating(): Promise<number | null>;
+  /** Finished rounds you took part in that ended after `since`, whose table isn't final yet. */
+  listUnfinalisedRounds(since: string): Promise<string[]>;
+}
+
+const contestRowsSchema = z.array(
+  z.object({
+    contest_id: z.string(),
+    name: z.string(),
+    kind: z.enum(CONTEST_KINDS).nullable(),
+    start_at: z.string().nullable(),
+    duration_s: z.number().int(),
+    phase: z.string(),
+    registered: z.boolean().nullable(),
+  }),
+);
+const idRowsSchema = z.array(z.object({ contest_id: z.string() }));
+const problemRowsSchema = z.array(
+  z.object({ problem_id: z.string(), problem_index: z.string(), name: z.string(), points: z.number().nullable() }),
+);
+const submissionRowsSchema = z.array(
+  z.object({
+    problem_id: z.string(),
+    verdict: z.string(),
+    judged_on_pretests: z.boolean(),
+    submitted_at: z.string(),
+  }),
+);
+const cellSchema = z.object({
+  points: z.number(),
+  rejected: z.number().int(),
+  preliminary: z.boolean(),
+  time: z.number().int().nullable(),
+});
+const standingsRowsSchema = z.array(
+  z.object({
+    phase: z.string().nullable(),
+    problems: z.array(z.object({ index: z.string(), name: z.string(), points: z.number().nullable() })),
+    rows: z.array(
+      z.object({
+        handles: z.array(z.string()),
+        rank: z.number().int(),
+        points: z.number(),
+        penalty: z.number().int(),
+        yours: z.boolean(),
+        results: z.array(cellSchema),
+      }),
+    ),
+    fetched_at: z.string().nullable(),
+    last_error: z.string().nullable(),
+  }),
+);
+const friendRowsSchema = z.array(
+  z.object({
+    source: z.enum(["api", "env"]),
+    friends: z.array(z.object({ handle: z.string(), rating: z.number().int().nullable() })),
+    fetched_at: z.string(),
+  }),
+);
+const handleRowsSchema = z.array(z.object({ handle: z.string() }));
+const ratingRowsSchema = z.array(z.object({ new_rating: z.number().int() }));
+const phaseRowsSchema = z.array(z.object({ contest_id: z.string(), phase: z.string().nullable() }));
+/** A round's problems and your submissions to it: a round has a dozen problems, and you a few dozen submissions. */
+const ROUND_LIMIT = 200;
+
+export function createSupabaseContestStore(supabase: SupabaseClient): ContestStore {
+  async function rows<T>(what: string, schema: z.ZodType<T>, query: PromiseLike<{ data: unknown; error: { message: string } | null; status: number }>): Promise<T> {
+    const { data, error, status } = await query;
+    if (error) throw new Error(`Supabase couldn't read ${what}: ${supabaseReason(error, status)}`);
+    const parsed = schema.safeParse(data);
+    if (!parsed.success) throw new Error(`Supabase returned ${what} in an unexpected shape.`);
+    return parsed.data;
+  }
+
+  async function write(action: string, query: PromiseLike<{ error: { message: string } | null; status: number }>): Promise<void> {
+    const { error, status } = await query;
+    if (error) throw new Error(`Supabase couldn't ${action}: ${supabaseReason(error, status)}`);
+  }
+
+  const standings = () => supabase.from("cp_contest_standings");
+
+  return {
+    async readHandle() {
+      const found = await rows("the Codeforces account", handleRowsSchema, supabase.from("cp_accounts").select("handle").eq("platform", CF_PLATFORM));
+      return found[0]?.handle ?? null;
+    },
+
+    async readContest(contestId) {
+      const [row] = await rows(
+        "the round",
+        contestRowsSchema,
+        supabase
+          .from("cp_contests")
+          .select("contest_id, name, kind, start_at, duration_s, phase, registered")
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId),
+      );
+      if (!row?.start_at) return null;
+      return {
+        contestId: row.contest_id,
+        name: row.name,
+        kind: row.kind,
+        startAt: Date.parse(row.start_at),
+        durationS: row.duration_s,
+        phase: row.phase,
+        registered: row.registered,
+      };
+    },
+
+    async readTakingPart(contestId) {
+      const found = await rows(
+        "your rounds",
+        idRowsSchema,
+        supabase.from("cp_my_contests").select("contest_id").eq("platform", CF_PLATFORM).eq("contest_id", contestId),
+      );
+      return found.length > 0;
+    },
+
+    async readProblems(contestId) {
+      const found = await rows(
+        "the round's problems",
+        problemRowsSchema,
+        supabase
+          .from("cp_problems")
+          .select("problem_id, problem_index, name, points")
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId)
+          .limit(ROUND_LIMIT),
+      );
+      return found.map((row) => ({ problemId: row.problem_id, index: row.problem_index, name: row.name, points: row.points }));
+    },
+
+    async readSubmissions(contestId) {
+      const found = await rows(
+        "your submissions to the round",
+        submissionRowsSchema,
+        supabase
+          .from("cp_submissions")
+          .select("problem_id, verdict, judged_on_pretests, submitted_at")
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId)
+          .eq("in_contest", true)
+          .order("submitted_at", { ascending: true })
+          .limit(ROUND_LIMIT),
+      );
+      return found.map((row) => ({
+        problemId: row.problem_id,
+        verdict: row.verdict,
+        judgedOnPretests: row.judged_on_pretests,
+        submittedAt: row.submitted_at,
+      }));
+    },
+
+    async readStandings(contestId) {
+      const [row] = await rows(
+        "the round's standings",
+        standingsRowsSchema,
+        standings()
+          .select("phase, problems, rows, fetched_at, last_error")
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId),
+      );
+      if (!row) return null;
+      return { phase: row.phase, problems: row.problems, rows: row.rows, fetchedAt: row.fetched_at, lastError: row.last_error };
+    },
+
+    async claimStandings(contestId, now, until) {
+      await write(
+        "make room for the round's standings",
+        standings().upsert({ platform: CF_PLATFORM, contest_id: contestId }, { onConflict: "platform,contest_id", ignoreDuplicates: true }),
+      );
+      const claimed = await rows(
+        "the standings lease",
+        idRowsSchema,
+        standings()
+          .update({ fetching_until: until })
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId)
+          // Quoted: a timestamp's ":" and "." are reserved inside or=(…).
+          .or(`fetching_until.is.null,fetching_until.lt."${now}"`)
+          .select("contest_id"),
+      );
+      return claimed.length > 0;
+    },
+
+    async saveStandings(contestId, table) {
+      await write(
+        "save the round's standings",
+        standings()
+          .update({
+            phase: table.phase,
+            problems: table.problems,
+            rows: table.rows,
+            fetched_at: table.fetchedAt,
+            fetching_until: null,
+            last_error: null,
+          })
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId),
+      );
+    },
+
+    async releaseStandings(contestId, error) {
+      await write(
+        "give the standings lease back",
+        standings()
+          .update({ fetching_until: null, last_error: error.slice(0, 300) })
+          .eq("platform", CF_PLATFORM)
+          .eq("contest_id", contestId),
+      );
+    },
+
+    async insertProblems(problemRows) {
+      if (problemRows.length === 0) return;
+      await write(
+        "add the round's problems",
+        supabase.from("cp_problems").upsert([...problemRows], { onConflict: "platform,problem_id", ignoreDuplicates: true }),
+      );
+    },
+
+    async readFriendList() {
+      const [row] = await rows(
+        "your friends",
+        friendRowsSchema,
+        supabase.from("cp_friend_lists").select("source, friends, fetched_at").eq("platform", CF_PLATFORM),
+      );
+      return row ? { source: row.source, friends: row.friends, fetchedAt: row.fetched_at } : null;
+    },
+
+    async saveFriendList(list) {
+      await write(
+        "keep your friends",
+        supabase
+          .from("cp_friend_lists")
+          .upsert(
+            { platform: CF_PLATFORM, source: list.source, friends: list.friends, fetched_at: list.fetchedAt },
+            { onConflict: "platform" },
+          ),
+      );
+    },
+
+    async readMyRating() {
+      const [row] = await rows(
+        "your rating",
+        ratingRowsSchema,
+        supabase
+          .from("cp_rating_changes")
+          .select("new_rating")
+          .eq("platform", CF_PLATFORM)
+          .order("rated_at", { ascending: false })
+          .limit(1),
+      );
+      return row?.new_rating ?? null;
+    },
+
+    async listUnfinalisedRounds(since) {
+      const finished = await rows(
+        "your finished rounds",
+        idRowsSchema,
+        supabase
+          .from("cp_my_contests")
+          .select("contest_id")
+          .eq("platform", CF_PLATFORM)
+          .eq("phase", "FINISHED")
+          .gt("end_at", since),
+      );
+      if (finished.length === 0) return [];
+      const tables = await rows(
+        "their standings",
+        phaseRowsSchema,
+        standings()
+          .select("contest_id, phase")
+          .eq("platform", CF_PLATFORM)
+          .in(
+            "contest_id",
+            finished.map((row) => row.contest_id),
+          ),
+      );
+      const final = new Set(tables.filter((row) => row.phase === "FINISHED").map((row) => row.contest_id));
+      return finished.map((row) => row.contest_id).filter((id) => !final.has(id));
+    },
+  };
+}

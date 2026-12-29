@@ -1,0 +1,171 @@
+import { CodeforcesApiError, type CodeforcesClient, type CfStandingsRow } from "@/lib/codeforces/api";
+import { toProblemRow } from "@/lib/codeforces/rows";
+import { DAY_MS } from "@/lib/date";
+import { MAX_FRIEND_HANDLES } from "@/lib/env";
+import type { StoredLine } from "./live-view";
+import type { ContestStore, FriendList } from "./store";
+
+/** A round's standings are read from Codeforces at most this often, whoever asks. */
+export const STANDINGS_EVERY_MS = 5 * 60_000;
+/** A fetch's lease: longer than a big round's 35 MB standings take to read. */
+export const STANDINGS_LEASE_MS = 90_000;
+/** Your friends are read again after this long. */
+export const FRIENDS_EVERY_MS = DAY_MS;
+/** The sync reads a finished round's final standings for this long after its end. */
+export const FINALIZE_WITHIN_MS = 3 * DAY_MS;
+
+/** Where your friends come from: user.friends needs your API key; CF_FRIEND_HANDLES lists them otherwise. */
+export interface FriendsSetup {
+  /** CF_API_KEY and CF_API_SECRET are both set. */
+  keyed: boolean;
+  envHandles: readonly string[];
+}
+
+export interface StandingsDeps {
+  store: ContestStore;
+  client: Pick<CodeforcesClient, "contestStandings" | "userFriends" | "userInfo">;
+  /** Your Codeforces handle. */
+  handle: string;
+  friends: FriendsSetup;
+  now?: () => number;
+}
+
+/** "api" with a key, "env" with CF_FRIEND_HANDLES, "none" with neither. */
+export function friendsFrom(setup: FriendsSetup): "api" | "env" | "none" {
+  if (setup.keyed) return "api";
+  return setup.envHandles.length > 0 ? "env" : "none";
+}
+
+/**
+ * Your friends, with their ratings: from the daily cache while it's fresh and
+ * from the same place, else read again (user.friends, or CF_FRIEND_HANDLES as
+ * set now), with their ratings in one user.info request. A failed read keeps
+ * the last list. Null when you have no friends set up.
+ */
+export async function loadFriends(deps: StandingsDeps): Promise<FriendList | null> {
+  const now = (deps.now ?? Date.now)();
+  const source = friendsFrom(deps.friends);
+  if (source === "none") return null;
+
+  const cached = await deps.store.readFriendList();
+  const sameEnv = source !== "env" || sameHandles(cached?.friends.map((friend) => friend.handle) ?? [], deps.friends.envHandles);
+  if (cached && cached.source === source && sameEnv && now - Date.parse(cached.fetchedAt) < FRIENDS_EVERY_MS) return cached;
+
+  try {
+    const handles = (source === "api" ? await deps.client.userFriends() : [...deps.friends.envHandles]).slice(
+      0,
+      MAX_FRIEND_HANDLES,
+    );
+    const ratings = await ratingsOf(handles, deps);
+    const list: FriendList = {
+      source,
+      friends: handles.map((handle) => ({ handle, rating: ratings.get(handle.toLowerCase()) ?? null })),
+      fetchedAt: new Date(now).toISOString(),
+    };
+    await deps.store.saveFriendList(list);
+    return list;
+  } catch (error: unknown) {
+    console.error("[contests] couldn't read your friends:", describe(error));
+    return cached;
+  }
+}
+
+/** The handles' ratings by handle (lower case); empty, and logged, when user.info refuses (say, a handle that doesn't exist). */
+async function ratingsOf(handles: readonly string[], deps: StandingsDeps): Promise<Map<string, number>> {
+  try {
+    const users = await deps.client.userInfo(handles);
+    return new Map(users.flatMap((user) => (user.rating === undefined ? [] : [[user.handle.toLowerCase(), user.rating] as const])));
+  } catch (error: unknown) {
+    console.error("[contests] couldn't read your friends' ratings:", describe(error));
+    return new Map();
+  }
+}
+
+/**
+ * Reads the round's standings from Codeforces when they're due: the round has
+ * started, its table isn't final, and the last read is 5 minutes old. Only
+ * one request at a time does it (a lease), and it keeps your line and your
+ * friends' lines; the round's problems go into cp_problems. Every failure is
+ * kept with the table, so a failed read never stops the view.
+ */
+export async function refreshStandings(contestId: string, startAt: number, deps: StandingsDeps): Promise<void> {
+  const now = (deps.now ?? Date.now)();
+  if (now < startAt) return;
+  const cached = await deps.store.readStandings(contestId);
+  if (cached?.phase === "FINISHED") return;
+  if (cached?.fetchedAt && now - Date.parse(cached.fetchedAt) < STANDINGS_EVERY_MS) return;
+  if (!(await deps.store.claimStandings(contestId, iso(now), iso(now + STANDINGS_LEASE_MS)))) return;
+
+  try {
+    const friends = await loadFriends(deps);
+    const handles = [deps.handle, ...(friends?.friends.map((friend) => friend.handle) ?? [])];
+    const standings = await deps.client.contestStandings(Number(contestId), handles);
+    await deps.store.insertProblems(standings.problems.map((problem) => toProblemRow(problem)));
+    await deps.store.saveStandings(contestId, {
+      phase: standings.contest.phase,
+      problems: standings.problems.map((problem) => ({ index: problem.index, name: problem.name, points: problem.points ?? null })),
+      rows: standings.rows.map((row) => lineOf(row, deps.handle)),
+      fetchedAt: iso((deps.now ?? Date.now)()),
+    });
+  } catch (error: unknown) {
+    const reason = describe(error);
+    console.error(`[contests] couldn't read round ${contestId}'s standings:`, reason);
+    await deps.store.releaseStandings(contestId, reason).catch((releaseError: unknown) => {
+      // Harmless: the lease runs out on its own after STANDINGS_LEASE_MS.
+      console.error(`[contests] couldn't give round ${contestId}'s standings lease back:`, describe(releaseError));
+    });
+  }
+}
+
+/**
+ * After a run, the sync reads one finished round's final standings: a round
+ * you took part in that ended in the last 3 days and whose table isn't final
+ * yet, so the Last round card and /contests/<id> keep the final table though
+ * no contest view was open when the system tests ended. One round a run, as
+ * a big round's standings are tens of megabytes. Only logs its failures.
+ */
+export async function finalizeOneRound(deps: StandingsDeps): Promise<void> {
+  const now = (deps.now ?? Date.now)();
+  try {
+    const [contestId] = await deps.store.listUnfinalisedRounds(iso(now - FINALIZE_WITHIN_MS));
+    if (contestId === undefined) return;
+    const contest = await deps.store.readContest(contestId);
+    if (contest === null) return;
+    await refreshStandings(contestId, contest.startAt, deps);
+  } catch (error: unknown) {
+    console.error("[contests] couldn't finalise a round's standings:", describe(error));
+  }
+}
+
+/** A standings line as cp_contest_standings keeps it. */
+function lineOf(row: CfStandingsRow, handle: string): StoredLine {
+  const handles = row.party.members.map((member) => member.handle);
+  return {
+    handles,
+    rank: row.rank,
+    points: row.points,
+    penalty: row.penalty,
+    yours: handles.some((member) => member.toLowerCase() === handle.toLowerCase()),
+    results: row.problemResults.map((result) => ({
+      points: result.points,
+      rejected: result.rejectedAttemptCount,
+      preliminary: result.type === "PRELIMINARY",
+      time: result.bestSubmissionTimeSeconds ?? null,
+    })),
+  };
+}
+
+function sameHandles(a: readonly string[], b: readonly string[]): boolean {
+  const key = (handles: readonly string[]) => [...handles].map((handle) => handle.toLowerCase()).sort().join(" ");
+  return key(a) === key(b);
+}
+
+function describe(error: unknown): string {
+  if (error instanceof CodeforcesApiError) return `Codeforces ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
+}
+
+function iso(ms: number): string {
+  return new Date(ms).toISOString();
+}
+

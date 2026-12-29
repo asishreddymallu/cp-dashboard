@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CF_PLATFORM, CONTEST_KINDS, type ContestKind } from "@/lib/codeforces/rows";
 import { DAY_MS } from "@/lib/date";
 import { supabaseReason } from "@/lib/supabase/reason";
-import { contestState } from "./format";
+import { contestEnd, contestState } from "./format";
 
 /** The calendar reaches this far ahead… */
 export const CALENDAR_AHEAD_MS = 14 * DAY_MS;
@@ -106,4 +106,30 @@ export function pickBanner(contests: readonly ContestSummary[], now: number): Ba
 function failure(reason: string): CalendarLoad {
   console.error("[contests] reading the contest calendar failed:", reason);
   return { ok: false, error: `Couldn't read the contests: ${reason}` };
+}
+
+/** The round a problem belongs to, while it runs: the workspace shows the time left. */
+export interface RunningRound {
+  name: string;
+  /** Epoch ms. */
+  endAt: number;
+}
+
+const roundRowsSchema = z.array(z.object({ name: z.string(), start_at: z.string().nullable(), duration_s: z.number().int() }));
+
+/** Round `contestId` if it's running at `now`; null otherwise, or when it can't be read (logged). */
+export async function loadRunningRound(supabase: SupabaseClient, contestId: string, now: number): Promise<RunningRound | null> {
+  const { data, error, status } = await supabase
+    .from("cp_contests")
+    .select("name, start_at, duration_s")
+    .eq("platform", CF_PLATFORM)
+    .eq("contest_id", contestId);
+  if (error) {
+    console.error(`[contests] reading round ${contestId} failed:`, supabaseReason(error, status));
+    return null;
+  }
+  const [row] = roundRowsSchema.safeParse(data).data ?? [];
+  if (!row?.start_at) return null;
+  const round = { startAt: Date.parse(row.start_at), durationS: row.duration_s };
+  return contestState(round, now) === "running" ? { name: row.name, endAt: contestEnd(round) } : null;
 }

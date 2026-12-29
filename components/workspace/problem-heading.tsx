@@ -1,4 +1,6 @@
+import { Countdown } from "@/components/contests/countdown";
 import { RatingChip } from "@/components/ui/rating-chip";
+import type { RunningRound } from "@/lib/contests/load";
 import { formatMemoryLimit, formatTimeLimit, nameFromTitle } from "@/lib/workspace/format";
 import type { WorkspaceProblem, WorkspaceStatement } from "@/lib/workspace/load";
 
@@ -10,6 +12,8 @@ interface ProblemHeadingProps {
   statement: WorkspaceStatement | null;
   /** Tried and not solved yet: the problem is on Today's upsolve queue. */
   inUpsolveQueue?: boolean;
+  /** The problem's round, while it runs, and the server's clock: the time left shows. */
+  round?: { round: RunningRound; serverNow: number } | null;
 }
 
 /**
@@ -17,7 +21,7 @@ interface ProblemHeadingProps {
  * underneath, and whether it's in the upsolve queue (the workspace mockup).
  * The name comes from the sync, else from the captured statement.
  */
-export function ProblemHeading({ problemId, problem, statement, inUpsolveQueue = false }: ProblemHeadingProps) {
+export function ProblemHeading({ problemId, problem, statement, inUpsolveQueue = false, round = null }: ProblemHeadingProps) {
   const name = problem?.name ?? (statement ? nameFromTitle(statement.title) : null);
   const rating = problem?.rating ?? null;
   const timeLimitMs = statement?.timeLimitMs ?? null;
@@ -39,6 +43,12 @@ export function ProblemHeading({ problemId, problem, statement, inUpsolveQueue =
         {rating === null ? null : <RatingChip rating={rating} />}
       </div>
       {facts.length > 0 ? <p className="text-xs text-text-muted">{facts.join(" · ")}</p> : null}
+      {round ? (
+        <p className="text-xs text-text-muted">
+          {round.round.name} ·{" "}
+          <Countdown to={round.round.endAt} serverNow={round.serverNow} className="text-accent" /> left
+        </p>
+      ) : null}
     </div>
   );
 }

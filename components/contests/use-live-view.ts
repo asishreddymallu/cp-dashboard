@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { isWatchChecking } from "@/components/workspace/use-verdict-watch";
+import { nextPollIn } from "@/lib/contests/polling";
+import type { LiveView } from "@/lib/contests/live-protocol";
+import { requestLive } from "@/lib/contests/live-request";
+
+/** A poll the network leaves hanging ends after this, and counts as one that failed. */
+const POLL_TIMEOUT_MS = 65_000;
+
+export interface LiveViewState {
+  view: LiveView;
+  /** Why the last poll failed, while it's the latest word. */
+  error: string | null;
+}
+
+/**
+ * The contest view, kept up to date: a poll every 30 s while the round runs
+ * and the tab is visible, every 60 s after its end until the system tests
+ * are done, held while a verdict watch is checking (it covers your
+ * submission meanwhile). The friends' standings come with a poll at most
+ * every 5 minutes (the server's rule).
+ */
+export function useLiveView(initial: LiveView): LiveViewState {
+  const [state, setState] = useState<LiveViewState>({ view: initial, error: null });
+  const latest = useRef(initial);
+  useEffect(() => {
+    latest.current = state.view;
+  }, [state.view]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+
+    async function poll() {
+      timer = null;
+      if (stopped) return;
+      const view = latest.current;
+      const visible = document.visibilityState === "visible";
+      if (visible && !isWatchChecking()) {
+        try {
+          const reply = await requestLive(view.contestId, fetch, AbortSignal.timeout(POLL_TIMEOUT_MS));
+          if (stopped) return;
+          setState(reply.ok ? { view: reply.view, error: null } : { view, error: reply.error });
+          if (reply.ok) latest.current = reply.view;
+        } catch {
+          if (!stopped) setState({ view, error: "Couldn't reach the dashboard." });
+        }
+      }
+      schedule();
+    }
+
+    function schedule() {
+      const wait = nextPollIn(latest.current, Date.now());
+      if (wait !== null && !stopped) timer = setTimeout(() => void poll(), wait);
+    }
+
+    // Coming back to the tab polls at once, so the view catches up.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || timer === null) return;
+      clearTimeout(timer);
+      void poll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    schedule();
+    return () => {
+      stopped = true;
+      if (timer !== null) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [initial.contestId]);
+
+  return state;
+}
+

@@ -68,6 +68,8 @@ export interface VerdictWatches {
   resume(problemId: string): void;
   /** Checks every running watch at once, unless one just was: for coming back to the tab. */
   checkSoon(): void;
+  /** Whether any watch is checking: the contest view holds its polls meanwhile, so the two don't stack up. */
+  checking(): boolean;
 }
 
 const browserTimers: Timers = {
@@ -263,6 +265,9 @@ export function createVerdictWatches({
       get(problemId);
       if (!scheduled.has(problemId) && !inFlight.has(problemId)) schedule(problemId);
       scheduleSave(problemId);
+    },
+    checking() {
+      return [...watches.values()].some((watch) => watch?.phase === "checking");
     },
     checkSoon() {
       for (const [problemId, watch] of watches) {
