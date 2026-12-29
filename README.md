@@ -269,7 +269,7 @@ Your friends come from Codeforces' `user.friends`, which needs your API key, rea
 | `CF_API_KEY` | The key |
 | `CF_API_SECRET` | The secret. It signs each request and is never sent itself; `npm run build` fails if its name turns up in a browser bundle. |
 
-2. **Without a key:** set `CF_FRIEND_HANDLES` to handles separated by commas or spaces, such as `tourist, Benq`. Up to 100; anything that isn't a Codeforces handle is skipped.
+2. **Without a key:** set `CF_FRIEND_HANDLES` to handles separated by commas or spaces, such as `tourist, Benq`. Up to 100; anything that isn't a Codeforces handle is skipped. A list you edit in the app's settings comes later.
 
 With neither set, the table shows only your own line, and says how to add friends. Function logs: `[contests]`.
 

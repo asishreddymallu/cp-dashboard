@@ -97,7 +97,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
 | 2 | AtCoder sync and analytics; LeetCode sync, direct LeetCode submit; AtCoder and LeetCode contests on the calendar and in live contest mode; one combined activity heatmap |
 | 3 | Post-contest report (rating change, minutes per problem, what to upsolve); spaced-repetition revision list for problems you struggled with; notes per problem |
 | 4 | Virtual contests with a performance estimate; topic ladders (e.g. 30 DP problems 1400 to 1900); weekly review email or page |
-| Optional | Tiny Firefox add-on as plumbing for true one-click Codeforces submit and register; friends and rivals comparison |
+| Optional | Tiny Firefox add-on as plumbing for true one-click Codeforces submit and register; friends and rivals comparison; a friends list you edit in the app's settings, replacing `CF_FRIEND_HANDLES` |
 
 Send more feature ideas any time: each one gets slotted into a version here before it’s built.
 
@@ -254,7 +254,7 @@ Submit and verdicts (resolved in milestone 6):
 
 Contests (resolved in milestone 7):
 - **Standings.** Codeforces serves a regular round's `contest.standings` only to anonymous requests with no extra parameters, so `handles=` and `showUnofficial` are refused. The whole table comes every time (7 MB and 7,910 rows for a Div. 3 round in December 2026; more for a Div. 2), so the server reads it at most once per 5 minutes per round, under a 90-second lease that several open tabs share, and keeps only your line and your friends'. Replies over 64 MB aren't read. Virtual and unofficial participants aren't in that table, so they never show.
-- **Friends.** `user.friends` needs your API key (`CF_API_KEY` and `CF_API_SECRET`, signed with SHA-512 as Codeforces asks), and the list is cached for a day. Without the key, `CF_FRIEND_HANDLES` lists handles instead. Their ratings come from one `user.info` request, for the rank colours.
+- **Friends.** `user.friends` needs your API key (`CF_API_KEY` and `CF_API_SECRET`, signed with SHA-512 as Codeforces asks), and the list is cached for a day. Without the key, `CF_FRIEND_HANDLES` lists handles instead, for now: a friends list you edit in the app's settings comes later and replaces it. Their ratings come from one `user.info` request, for the rank colours.
 - **Polling.** The contest view and Today's live panel ask `POST /api/contests/live` every 30 s while the tab is visible, and every 60 s after the end until the system tests are done (4 hours at most). A poll waits while a verdict watch is checking. Each poll saves your newest round submissions and refreshes the standings when they're 5 minutes old.
 - **Rate limit.** Every Codeforces request from the sync, the watch and the live route first takes the shared 2-second slot in Postgres, so separate functions can't burst past the limit together.
 - **Registration.** Read by the userscript from codeforces.com/contests while you're signed in: a row whose last column says "Registration completed" is registered, one with a Register link isn't.
