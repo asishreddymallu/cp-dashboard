@@ -32,6 +32,14 @@ describe("ProblemHeading", () => {
     expect(textIn(html, "p")).toBe("binary search · math · 2 s · 256 MB");
   });
 
+  test("says when the problem is in the upsolve queue", () => {
+    const html = renderHtml(
+      <ProblemHeading problemId="1985F" problem={PROBLEM} statement={STATEMENT} inUpsolveQueue />,
+    );
+
+    expect(textIn(html, "p")).toBe("binary search · math · 2 s · 256 MB · in your upsolve queue");
+  });
+
   test("takes the name from the captured statement before a sync brings the problem in", () => {
     const html = renderHtml(<ProblemHeading problemId="1985F" problem={null} statement={STATEMENT} />);
 

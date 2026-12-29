@@ -15,6 +15,8 @@ const CP_TABLES = [
   "cp_statements",
   "cp_drafts",
   "cp_templates",
+  "cp_solutions",
+  "cp_upsolve_dismissals",
 ] as const;
 /** A column each table has, for the UPDATE check: templates belong to no platform. */
 const columnOf = (table: (typeof CP_TABLES)[number]) => (table === "cp_templates" ? "language" : "platform");
@@ -25,6 +27,7 @@ const CP_VIEWS = [
   "cp_tag_rating_stats",
   "cp_solved_by_rating",
   "cp_daily_accepted",
+  "cp_upsolve_queue",
 ] as const;
 const CP_RELATIONS = [...CP_TABLES, ...CP_VIEWS];
 
@@ -38,7 +41,11 @@ const SEED = `
     ('cf', '4A', '4', 'A', 'Watermelon', 800, '{brute force,math}', 300000,
      'https://codeforces.com/contest/4/problem/A'),
     ('cf', '1985F', '1985', 'F', 'Final Boss', 1500, '{binary search}', 20000,
-     'https://codeforces.com/contest/1985/problem/F');
+     'https://codeforces.com/contest/1985/problem/F'),
+    ('cf', '2227A', '2227', 'A', 'Lucky Tickets', 1000, '{greedy}', 9000,
+     'https://codeforces.com/contest/2227/problem/A'),
+    ('cf', '2227B', '2227', 'B', 'Two Piles', 1300, '{math}', 5000,
+     'https://codeforces.com/contest/2227/problem/B');
 
   insert into public.cp_submissions
     (platform, submission_id, problem_id, contest_id, verdict, time_ms, memory_kb, language,
@@ -51,7 +58,9 @@ const SEED = `
     -- 10:30 IST on 25 Dec: 4A again, the same India day
     ('cf', 103, '4A', '4', 'OK', 30, 100, 'C++20', '2026-12-25T05:00:00Z', false, 'PRACTICE', 20),
     -- 17:30 IST on 23 Dec, in a contest
-    ('cf', 104, '1985F', '1985', 'OK', 200, 2000, 'C++20', '2026-12-23T12:00:00Z', true, 'CONTESTANT', 40);
+    ('cf', 104, '1985F', '1985', 'OK', 200, 2000, 'C++20', '2026-12-23T12:00:00Z', true, 'CONTESTANT', 40),
+    -- Yesterday, rejected: 2227A is in the upsolve queue (its window counts back from now)
+    ('cf', 105, '2227A', '2227', 'WRONG_ANSWER', 15, 100, 'C++20', now() - interval '1 day', false, 'PRACTICE', 1);
 
   insert into public.cp_contests (platform, contest_id, name, phase, start_at, duration_s)
   values ('cf', '1985', 'Codeforces Round 952 (Div. 4)', 'FINISHED', '2024-06-11T14:35:00Z', 8400);
@@ -72,6 +81,11 @@ const SEED = `
   values ('cf', '4A', 'cpp', 'int main() {}');
 
   insert into public.cp_templates (language, code) values ('cpp', '#include <bits/stdc++.h>');
+
+  insert into public.cp_solutions (platform, submission_id, problem_id, language, code)
+  values ('cf', 102, '4A', 'cpp', 'int main() {}');
+
+  insert into public.cp_upsolve_dismissals (platform, problem_id) values ('cf', '2227B');
 `;
 
 let db: PGlite;
@@ -137,7 +151,7 @@ describe("reading as each API role", () => {
       return rows[0]?.n;
     });
     expect(seen).toBe(0);
-    expect(await countAs(db, "authenticated", OWNER, "cp_submissions")).toBe(4);
+    expect(await countAs(db, "authenticated", OWNER, "cp_submissions")).toBe(5);
   });
 
   it("keeps app_owner away from both API roles", async () => {

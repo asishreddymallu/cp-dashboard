@@ -41,6 +41,7 @@ function submission(id: number, verdict = "OK"): SubmissionRow {
     in_contest: false,
     participant_type: "PRACTICE",
     passed_test_count: 10,
+    judged_on_pretests: false,
   };
 }
 

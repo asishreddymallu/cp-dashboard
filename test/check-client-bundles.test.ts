@@ -26,7 +26,13 @@ function output(file: string, text: string): void {
 
 describe("SECRET_NAMES", () => {
   it("covers every secret the server holds, the workspace's included", () => {
-    expect(SECRET_NAMES).toEqual(["SUPABASE_SECRET_KEY", "CRON_SECRET", "STATEMENT_CAPTURE_TOKEN", "VERCEL_OIDC_TOKEN"]);
+    expect(SECRET_NAMES).toEqual([
+      "SUPABASE_SECRET_KEY",
+      "CRON_SECRET",
+      "STATEMENT_CAPTURE_TOKEN",
+      "VERCEL_OIDC_TOKEN",
+      "GITHUB_SOLUTIONS_TOKEN",
+    ]);
   });
 });
 

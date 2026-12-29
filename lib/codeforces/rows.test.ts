@@ -101,7 +101,13 @@ describe("toSubmissionRow", () => {
       in_contest: true,
       participant_type: "CONTESTANT",
       passed_test_count: 7,
+      judged_on_pretests: false,
     });
+  });
+
+  it("marks a verdict judged on pretests only, so its Accepted isn't final yet", () => {
+    expect(toSubmissionRow({ ...NEWEST, testset: "PRETESTS" }).judged_on_pretests).toBe(true);
+    expect(toSubmissionRow({ ...NEWEST, testset: undefined }).judged_on_pretests).toBe(false);
   });
 
   it("maps a practice submission", () => {

@@ -158,7 +158,7 @@ Vercel's function logs have the details on lines starting `[sync]`. A second job
 
 ### Env vars
 
-Two more server-only variables. Drafts, templates, statements and the verdicts the watch saves are written with `SUPABASE_SECRET_KEY`, as the sync is.
+Two more server-only variables (and two for "Solutions on GitHub" below). Drafts, templates, statements and the verdicts the watch saves are written with `SUPABASE_SECRET_KEY`, as the sync is.
 
 | Name | Value |
 | --- | --- |
@@ -204,6 +204,43 @@ The script reads the page as Codeforces sent it, so the maths is still TeX, and 
 3. Delete the secret in Vercel after the check: it opens every preview of the project.
 
 Function logs: `[run]` for runs, `[statements]` for captures, `[watch]` for verdict checks, `[drafts]` and `[workspace]` for saves and reads.
+
+## Solutions on GitHub
+
+Every Accepted you submit from the workspace is committed to a private repo of your own, one file per problem and language: `codeforces/2227/A.cpp`, `codeforces/2000/G2.py`, or `codeforces/gym/102035/A.cpp`. Each file starts with a few comment lines: the problem's name and link, its rating and tags, the submission's link, time, memory, language and date. Solving a problem again overwrites its file, and git keeps the old versions.
+
+- **What's committed** is the code in the editor when you pressed Submit, the same code the userscript filled in. Codeforces' API never returns source code, so if you change the code on Codeforces before clicking Submit, the repo gets the dashboard's version. The header says "as sent from the dashboard". If Codeforces judged a different language from the one you submitted from the workspace, nothing is saved.
+- **How it gets there.** Once the verdict bar shows an Accepted, the page sends the code to `POST /api/solutions` (owner only). The server keeps the code in `cp_solutions` at once, then commits it. The bar then shows **Saved to GitHub ↗** and, if the problem was on the upsolve queue, "cleared from upsolve". If the watch stops after ten minutes while the submission is still being judged, the page sends the code anyway: it waits on the server, and goes to GitHub if the verdict turns out Accepted.
+- **Checks.** Before committing, the server checks the submission: to the same problem, Accepted, in the language the workspace sent. Until the verdict is in the database (the watch couldn't save it, or it's still being judged), the code waits for the next sync to bring it. A solution whose verdict hasn't come in a day later is given up on.
+- **When it can't commit**, the code waits in `cp_solutions` and each sync commits up to three waiting solutions, the least-tried first, so nothing waits behind others for long. That covers GitHub being down, the token being missing, malformed or expired, a public repo (nothing is ever committed to one: Codeforces forbids publishing code during a round), and an Accepted on pretests in a live round, which waits for the system tests (if those fail it, it's never committed). The bar says which, with Retry where retrying can help. A save the page couldn't get through is kept in the tab through a reload, which sends it again.
+- **Never twice.** A short lease on each row stops two tabs, or a tab and the sync, from committing the same submission. A file whose header already names the submission is recorded with the commit that named it, not committed again, and an older Accepted never overwrites a newer one.
+- **Submissions made on Codeforces itself** have no code here, so they're skipped. In the workspace's Submissions tab, an Accepted shows **GitHub ↗** when its code is saved, "Not on GitHub yet" while it waits, and "—" when it wasn't submitted from the dashboard.
+
+### Setting it up
+
+1. **The repo.** On GitHub, create a new repository named `cp-solutions`, **Private**, with a README so it has a branch.
+2. **The token.** GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token:
+   - Name: `cp-dashboard solutions`. Expiration: 366 days, with a calendar reminder to replace it.
+   - Repository access: **Only select repositories** → `cp-solutions`.
+   - Permissions → Repository permissions → **Contents: Read and write**. GitHub adds Metadata: Read-only by itself. Nothing else.
+3. **The variables**, in Vercel (Production and Preview, the token marked Sensitive) and in `.env.local`. Then redeploy:
+
+| Name | Value |
+| --- | --- |
+| `GITHUB_SOLUTIONS_TOKEN` | The token, `github_pat_…`. A classic `ghp_` token is refused: it can reach every repo you have. |
+| `GITHUB_SOLUTIONS_REPO` | `owner/name`, such as `asishreddymallu/cp-solutions` |
+
+Until both are set and usable, Accepted code waits in Supabase, and the first sync after you set them commits it; the bar says which variable is missing or malformed, and the `[solutions]` log names it too (never its value). When the token expires, the bar and the Submissions tab say "Not on GitHub yet", and a new token clears the backlog over the next few syncs, three a sync.
+
+Function logs: `[solutions]`.
+
+## Upsolve queue
+
+Today lists the problems you tried and haven't solved, newest attempt first. "Tried" means at least one judged submission: compile errors, skipped submissions and ones still being tested don't count. Each row shows when you last tried and how many wrong attempts you made (or, for a single one, what went wrong), the rating, **Solve** (opens the workspace) and **Dismiss**.
+
+- A problem leaves the queue when you get an Accepted, when its last attempt is 60 days old, or when you dismiss it. A dismissed problem comes back with your next wrong attempt on it. Undo is there for five seconds after Dismiss.
+- Seven rows show; **Show all** opens the rest.
+- The queue is the view `cp_upsolve_queue`, computed from your submissions, so nothing needs updating. Dismissals are rows in `cp_upsolve_dismissals`. Contest problems you didn't submit at all join in milestone 7.
 
 ## Health checks
 

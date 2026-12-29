@@ -43,7 +43,7 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
   const load = await loadWorkspace(await createClient(), problemId);
   if (!load.ok) return <WorkspaceUnavailable problemId={problemId} error={load.error} />;
 
-  const { problem, statement, drafts, templates, submissions } = load.data;
+  const { problem, statement, drafts, templates, submissions, inUpsolveQueue } = load.data;
   // Links from the database are used only when they point at a Codeforces problem.
   const codeforcesUrl =
     [problem?.url, statement?.sourceUrl].find((url) => url !== undefined && problemFromUrl(url) !== null) ??
@@ -52,7 +52,9 @@ async function ProblemWorkspace({ params }: WorkspacePageProps) {
   return (
     <Workspace
       problemId={problemId}
-      heading={<ProblemHeading problemId={problemId} problem={problem} statement={statement} />}
+      heading={
+        <ProblemHeading problemId={problemId} problem={problem} statement={statement} inUpsolveQueue={inUpsolveQueue} />
+      }
       statement={<StatementPane statement={statement} codeforcesUrl={codeforcesUrl} />}
       submissions={<SubmissionsList problemId={problemId} submissions={submissions} />}
       samples={statement?.samples ?? []}

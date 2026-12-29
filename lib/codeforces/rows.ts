@@ -38,6 +38,8 @@ export interface SubmissionRow {
   in_contest: boolean;
   participant_type: string;
   passed_test_count: number;
+  /** Judged on pretests only (a live round): an OK is "pretests passed", not final. */
+  judged_on_pretests: boolean;
 }
 
 /** No `registered`: the API can't tell, so a sync never overwrites it. */
@@ -147,6 +149,7 @@ export function toSubmissionRow(submission: CfSubmission): SubmissionRow {
     in_contest: LIVE_CONTEST_PARTICIPANTS.has(participantType),
     participant_type: participantType,
     passed_test_count: submission.passedTestCount,
+    judged_on_pretests: submission.testset === "PRETESTS",
   };
 }
 

@@ -39,6 +39,8 @@ export interface WorkspaceSubmission {
   timeMs: number | null;
   memoryKb: number | null;
   passedTestCount: number | null;
+  /** Its code in the solutions repo (milestone 6b); null when the workspace never sent any. */
+  solution: { status: "pending" | "committed" | "skipped"; url: string | null } | null;
 }
 
 export interface WorkspaceData {
@@ -50,6 +52,8 @@ export interface WorkspaceData {
   templates: Partial<Record<LanguageId, string>>;
   /** Newest first. */
   submissions: WorkspaceSubmission[];
+  /** Tried and not solved yet: the problem is in the upsolve queue on Today. */
+  inUpsolveQueue: boolean;
 }
 
 export type WorkspaceLoad = { ok: true; data: WorkspaceData } | { ok: false; error: string };
@@ -98,6 +102,14 @@ const submissionRowsSchema = z.array(
     passed_test_count: z.number().int().nullable(),
   }),
 );
+const solutionRowsSchema = z.array(
+  z.object({
+    submission_id: z.number().int(),
+    status: z.enum(["pending", "committed", "skipped"]),
+    commit_url: z.string().nullable(),
+  }),
+);
+const upsolveRowsSchema = z.array(z.object({ problem_id: z.string() }));
 const recentDraftRowsSchema = z.array(
   z.object({ problem_id: z.string(), language: z.string(), updated_at: z.string() }),
 );
@@ -120,7 +132,7 @@ type Rows<T> = { ok: true; rows: T } | { ok: false; error: string };
  * match PROBLEM_ID.
  */
 export async function loadWorkspace(supabase: SupabaseClient, problemId: string): Promise<WorkspaceLoad> {
-  const [problem, statement, drafts, templates, submissions] = await Promise.all([
+  const [problem, statement, drafts, templates, submissions, solutions, upsolve] = await Promise.all([
     supabase
       .from("cp_problems")
       .select("problem_id, name, rating, tags, url")
@@ -142,6 +154,12 @@ export async function loadWorkspace(supabase: SupabaseClient, problemId: string)
       .eq("problem_id", problemId)
       .order("submitted_at", { ascending: false })
       .limit(SUBMISSIONS_LIMIT),
+    supabase
+      .from("cp_solutions")
+      .select("submission_id, status, commit_url")
+      .eq("platform", CF_PLATFORM)
+      .eq("problem_id", problemId),
+    supabase.from("cp_upsolve_queue").select("problem_id").eq("platform", CF_PLATFORM).eq("problem_id", problemId),
   ]);
 
   const problemRows = rowsFrom("the problem", problem, problemRowsSchema);
@@ -154,7 +172,16 @@ export async function loadWorkspace(supabase: SupabaseClient, problemId: string)
   if (!templateRows.ok) return templateRows;
   const submissionRows = rowsFrom("your submissions", submissions, submissionRowsSchema);
   if (!submissionRows.ok) return submissionRows;
+  // Extras only (the Submissions tab's GitHub cell, the heading's upsolve note):
+  // when they can't be read, the workspace opens without them. rowsFrom logs why.
+  const solutionRows = rowsFrom("your saved solutions", solutions, solutionRowsSchema);
+  const upsolveRows = rowsFrom("the upsolve queue", upsolve, upsolveRowsSchema);
 
+  const solutionOf = new Map(
+    (solutionRows.ok ? solutionRows.rows : []).map(
+      (row) => [row.submission_id, { status: row.status, url: row.commit_url }] as const,
+    ),
+  );
   const [problemRow] = problemRows.rows;
   const [statementRow] = statementRows.rows;
   return {
@@ -189,7 +216,9 @@ export async function loadWorkspace(supabase: SupabaseClient, problemId: string)
         timeMs: row.time_ms,
         memoryKb: row.memory_kb,
         passedTestCount: row.passed_test_count,
+        solution: solutionOf.get(row.submission_id) ?? null,
       })),
+      inUpsolveQueue: upsolveRows.ok && upsolveRows.rows.length > 0,
     },
   };
 }

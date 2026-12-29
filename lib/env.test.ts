@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   readCaptureToken,
   readCronSecret,
+  gitHubSolutionsProblem,
+  readGitHubSolutionsEnv,
   readJudge0Env,
   readLeetCodeEnv,
   readOwnerUserId,
@@ -176,5 +178,62 @@ describe("readCronSecret", () => {
     ["31 characters", { CRON_SECRET: secret.slice(1) }],
   ])("returns null when %s, which refuses every request", (_case, env) => {
     expect(readCronSecret(env)).toBeNull();
+  });
+});
+
+describe("readGitHubSolutionsEnv", () => {
+  const TOKEN = "github_pat_11ABCDEFG0_abcdefghijklmnopqrstuvwxyz0123456789";
+
+  test("returns the fine-grained token and the repo's owner and name, trimmed", () => {
+    const env = { GITHUB_SOLUTIONS_TOKEN: ` ${TOKEN} `, GITHUB_SOLUTIONS_REPO: " someone/cp-solutions " };
+
+    expect(readGitHubSolutionsEnv(env)).toEqual({ token: TOKEN, owner: "someone", repo: "cp-solutions" });
+  });
+
+  test("returns null when either is missing", () => {
+    expect(readGitHubSolutionsEnv({})).toBeNull();
+    expect(readGitHubSolutionsEnv({ GITHUB_SOLUTIONS_TOKEN: TOKEN })).toBeNull();
+    expect(readGitHubSolutionsEnv({ GITHUB_SOLUTIONS_REPO: "someone/cp-solutions" })).toBeNull();
+  });
+
+  test("takes only a fine-grained token, never a classic one with wider reach", () => {
+    const env = { GITHUB_SOLUTIONS_TOKEN: "ghp_abcdefghijklmnopqrstuvwxyz0123456789", GITHUB_SOLUTIONS_REPO: "a/b" };
+    expect(readGitHubSolutionsEnv(env)).toBeNull();
+  });
+
+  test.each(["cp-solutions", "someone/", "/cp-solutions", "a/b/c", "some one/x", "a/.."])(
+    "refuses %s as a repo",
+    (repo) => {
+      expect(readGitHubSolutionsEnv({ GITHUB_SOLUTIONS_TOKEN: TOKEN, GITHUB_SOLUTIONS_REPO: repo })).toBeNull();
+    },
+  );
+});
+
+describe("gitHubSolutionsProblem", () => {
+  const TOKEN = "github_pat_11ABCDEFG0_abcdefghijklmnopqrstuvwxyz0123456789";
+
+  test("is null when both are usable", () => {
+    expect(gitHubSolutionsProblem({ GITHUB_SOLUTIONS_TOKEN: TOKEN, GITHUB_SOLUTIONS_REPO: "someone/cp-solutions" })).toBeNull();
+  });
+
+  test("asks for both when neither is set", () => {
+    expect(gitHubSolutionsProblem({})).toBe("set GITHUB_SOLUTIONS_TOKEN and GITHUB_SOLUTIONS_REPO");
+  });
+
+  test("names what's malformed, never the value", () => {
+    const classic = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    const problem = gitHubSolutionsProblem({
+      GITHUB_SOLUTIONS_TOKEN: classic,
+      GITHUB_SOLUTIONS_REPO: "https://github.com/someone/cp-solutions",
+    });
+    expect(problem).toBe(
+      "GITHUB_SOLUTIONS_TOKEN isn't a fine-grained token (github_pat_…); GITHUB_SOLUTIONS_REPO isn't owner/name, such as someone/cp-solutions",
+    );
+    expect(problem).not.toContain(classic);
+  });
+
+  test("names the one that's missing", () => {
+    expect(gitHubSolutionsProblem({ GITHUB_SOLUTIONS_TOKEN: TOKEN })).toBe("set GITHUB_SOLUTIONS_REPO");
+    expect(gitHubSolutionsProblem({ GITHUB_SOLUTIONS_REPO: "a/b" })).toBe("set GITHUB_SOLUTIONS_TOKEN");
   });
 });

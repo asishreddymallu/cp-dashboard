@@ -1,9 +1,12 @@
+import { isValidElement, type ReactNode } from "react";
 import { describe, expect, test } from "vitest";
 import type { WatchedSubmission } from "@/lib/codeforces/watch-protocol";
 import {
   applyReply,
+  applySolutionReply,
   refuseOrNote,
   refuseSubmit,
+  startSaving,
   startWatch,
   stopChecking,
   type WatchState,
@@ -138,3 +141,89 @@ describe("VerdictBar", () => {
     expect(html.match(/role="status"/g)).toHaveLength(1);
   });
 });
+
+describe("VerdictBar on GitHub and the upsolve queue", () => {
+  const SENT = { language: "cpp" as const, code: "int main() {}\n" };
+  const COMMIT = "https://github.com/someone/cp-solutions/commit/0123456789abcdef0123456789abcdef01234567";
+
+  function accepted(): WatchState {
+    return applyReply(
+      startWatch("2305C", PRESS, "filled", true, SENT),
+      { ok: true, handle: "Asish_Uchiha", since: PRESS / 1000 - 5, submission: seen({ verdict: "OK" }), saved: true },
+      PRESS + 3_000,
+    );
+  }
+
+  test("promises the mockup's line while waiting", () => {
+    const waiting = applyReply(
+      startWatch("2305C", PRESS, "filled", true, SENT),
+      { ok: true, handle: "Asish_Uchiha", since: PRESS / 1000 - 5, submission: null, saved: false },
+      PRESS + 500,
+    );
+    expect(visibleTextOf(bar(waiting))).toContain("On Accepted: saved to GitHub, cleared from upsolve");
+  });
+
+  test("links the commit in a new tab and says the queue was cleared", () => {
+    const saved = applySolutionReply(startSaving(accepted()), {
+      ok: true,
+      solution: { status: "committed", url: COMMIT, path: "codeforces/2305/C.cpp" },
+      clearedFromUpsolve: true,
+    });
+    const html = bar(saved);
+    const link = html.match(/<a[^>]*github\.com[^>]*>/)?.[0] ?? "";
+
+    expect(link).toContain(`href="${COMMIT}"`);
+    expect(link).toContain('target="_blank"');
+    expect(visibleTextOf(html)).toContain("Saved to GitHub ↗·cleared from upsolve");
+    expect(spokenTextOf(html)).toContain("Saved to GitHub  (opens in a new tab)");
+  });
+
+  test("offers Retry when the save didn't get through, and its button calls back", () => {
+    let retried = 0;
+    let checkedAgain = 0;
+    const failed = applySolutionReply(startSaving(accepted()), {
+      ok: false,
+      error: "Supabase couldn't keep the solution: timeout",
+      retryable: false,
+    });
+    const element = (
+      <VerdictBar watch={failed} onCheckAgain={() => (checkedAgain += 1)} onRetrySave={() => (retried += 1)} />
+    );
+    const html = renderHtml(element);
+
+    expect(visibleTextOf(html)).toContain("Not saved to GitHub: Supabase couldn't keep the solution: timeout");
+    expect(html).toMatch(/<button[^>]*>Retry<\/button>/);
+    const retry = buttonCalled("Retry", expand(element));
+    expect(retry).toBeInstanceOf(Function);
+    retry?.();
+    expect([retried, checkedAgain]).toEqual([1, 0]);
+  });
+});
+
+/** The bar's own components, which use no hooks, so a test can call them to see what they render. */
+const OWN_COMPONENTS = new Set(["VerdictBar", "BarContent", "SolutionNote"]);
+
+/** The element tree `node` renders, the bar's own components called through to the elements they return. */
+function expand(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(expand);
+  if (!isValidElement<Record<string, unknown>>(node)) return node;
+  const { type, props } = node;
+  if (typeof type === "function" && OWN_COMPONENTS.has(type.name)) {
+    return expand((type as (props: Record<string, unknown>) => ReactNode)(props));
+  }
+  return { ...node, props: { ...props, children: expand(props.children as ReactNode) } } as ReactNode;
+}
+
+/** The click handler of the `<button>` labelled `label` in an expanded tree. */
+function buttonCalled(label: string, node: ReactNode): (() => void) | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = buttonCalled(label, child as ReactNode);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) return undefined;
+  if (node.type === "button" && node.props.children === label) return node.props.onClick;
+  return buttonCalled(label, node.props.children);
+}
