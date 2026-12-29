@@ -271,6 +271,16 @@ describe("the userscript on Codeforces' contests page", () => {
     expect(page.logs.at(-1)).toMatch(/no round on this page says whether you're registered/);
   });
 
+  it("leaves a round whose registration has closed alone, so the answer read before stands", async () => {
+    // As the real page showed Good Bye 2026 after its start, signed in: closed for everyone, registered or not.
+    const closed: ContestRowFake = { id: "2301", text: "Good Bye 2026 … Registration closed x30472" };
+    const page = open("https://codeforces.com/contests", { token: "secret-token" }, { signedIn: true, rows: [closed] });
+    await page.done;
+
+    expect(page.requests).toEqual([]);
+    expect(page.logs.at(-1)).toMatch(/no round on this page says whether you're registered/);
+  });
+
   it("says why when the dashboard refuses", async () => {
     const page = open(
       "https://codeforces.com/contests",
