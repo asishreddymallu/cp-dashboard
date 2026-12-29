@@ -72,6 +72,27 @@ describe("writeFile", () => {
   });
 });
 
+describe("lastCommit", () => {
+  it("finds the newest commit that touched the file", async () => {
+    const fetchFn = fakeFetch(() =>
+      jsonResponse([{ sha: SHA, html_url: `https://github.com/someone/cp-solutions/commit/${SHA}` }]),
+    );
+
+    await expect(repo(fetchFn).lastCommit("codeforces/2227/A.cpp")).resolves.toEqual({
+      sha: SHA,
+      url: `https://github.com/someone/cp-solutions/commit/${SHA}`,
+    });
+    expect(fetchFn.calls[0]?.url).toBe(
+      "https://api.github.com/repos/someone/cp-solutions/commits?path=codeforces%2F2227%2FA.cpp&per_page=1",
+    );
+  });
+
+  it("answers null when no commit touched it", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse([]));
+    await expect(repo(fetchFn).lastCommit("codeforces/2227/A.cpp")).resolves.toBeNull();
+  });
+});
+
 describe("failures", () => {
   it.each([
     [401, "Bad credentials", false, /GitHub refused GITHUB_SOLUTIONS_TOKEN \(HTTP 401\)/],

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   commitMessage,
-  fileRecordsSubmission,
   languageMatches,
+  recordedSubmissionId,
   solutionFile,
   solutionPath,
   type SolutionDetails,
@@ -78,12 +78,16 @@ describe("solutionFile", () => {
   });
 });
 
-describe("fileRecordsSubmission", () => {
-  it("tells whether a file already holds this submission's code", () => {
-    const file = solutionFile(DETAILS);
-    expect(fileRecordsSubmission(file, "2227A", 403938014)).toBe(true);
-    expect(fileRecordsSubmission(file, "2227A", 403938015)).toBe(false);
-    expect(fileRecordsSubmission(file.replace("// Accepted", "// x"), "2227A", 403938014)).toBe(false);
+describe("recordedSubmissionId", () => {
+  it("reads which submission a file holds from its header", () => {
+    expect(recordedSubmissionId(solutionFile(DETAILS))).toBe(403938014);
+    expect(recordedSubmissionId(solutionFile({ ...DETAILS, language: "python" }))).toBe(403938014);
+    expect(recordedSubmissionId(solutionFile({ ...DETAILS, problemId: "102035A" }))).toBe(403938014);
+  });
+
+  it("is null for a file the dashboard didn't write", () => {
+    expect(recordedSubmissionId("int main() {}\n")).toBeNull();
+    expect(recordedSubmissionId(solutionFile(DETAILS).replace("// Accepted", "// x"))).toBeNull();
   });
 });
 

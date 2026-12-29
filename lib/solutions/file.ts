@@ -7,6 +7,8 @@ const FIRST_GYM_CONTEST = 100_000;
 const ID_PARTS = /^(\d+)([A-Z][A-Z0-9]*)$/;
 /** Line breaks and other control characters, which would end a header line early. */
 const CONTROL = /[\u0000-\u001f\u007f\u2028\u2029]+/g;
+/** A header's Accepted line, in either language's comments. */
+const RECORDED = /^(?:\/\/|#) Accepted: https:\/\/codeforces\.com\/(?:contest|gym)\/\d+\/submission\/(\d+)$/;
 
 const EXTENSIONS: Readonly<Record<LanguageId, string>> = { cpp: "cpp", python: "py" };
 const COMMENT: Readonly<Record<LanguageId, string>> = { cpp: "//", python: "#" };
@@ -72,14 +74,17 @@ export function solutionFile(details: SolutionDetails): string {
 }
 
 /**
- * Whether a file in the repo is already this submission's: its header names
- * the submission. A commit whose record was lost is then recorded, not made again.
+ * The submission whose code a file in the repo holds, from its header; null
+ * for a file this dashboard didn't write. A commit whose record was lost is
+ * then recorded rather than made again, and an older Accepted never
+ * overwrites a newer one.
  */
-export function fileRecordsSubmission(text: string, problemId: string, submissionId: number): boolean {
-  const line = acceptedLine(problemId, submissionId);
-  return text
-    .split("\n", 6)
-    .some((header) => Object.values(COMMENT).some((prefix) => header === `${prefix} ${line}`));
+export function recordedSubmissionId(text: string): number | null {
+  for (const line of text.split("\n", 6)) {
+    const match = RECORDED.exec(line);
+    if (match) return Number(match[1]);
+  }
+  return null;
 }
 
 export function commitMessage(details: Pick<SolutionDetails, "problemId" | "name" | "rating" | "submissionId">): string {

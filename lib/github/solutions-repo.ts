@@ -27,6 +27,8 @@ export interface SolutionsRepo {
   readFile(path: string): Promise<RepoFile | null>;
   /** Creates or overwrites the file in one commit; `replacing` is the blob sha it overwrites. */
   writeFile(path: string, text: string, message: string, replacing: string | null): Promise<Commit>;
+  /** The newest commit that touched `path`, or null when none has. */
+  lastCommit(path: string): Promise<Commit | null>;
 }
 
 /** A failed GitHub call. `retryable` says whether a later try may succeed where this one didn't. */
@@ -56,14 +58,18 @@ const fileSchema = z.object({
 const writeSchema = z.object({
   commit: z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), html_url: z.url() }),
 });
+const commitsSchema = z.array(z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), html_url: z.url() }));
 const messageSchema = z.object({ message: z.string() });
 
 export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRepo {
   const fetchFn = options.fetch ?? fetch;
   const repoName = `${options.owner}/${options.repo}`;
 
-  async function call(method: "GET" | "PUT", path: string, body?: object): Promise<{ status: number; data: unknown }> {
-    const url = `${API_BASE}/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}/contents/${encodePath(path)}`;
+  const repoUrl = `${API_BASE}/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}`;
+
+  /** One call to the repo's API at `endpoint` (after /repos/owner/name). GET's 404 is an answer, not a failure. */
+  async function call(method: "GET" | "PUT", endpoint: string, body?: object): Promise<{ status: number; data: unknown }> {
+    const url = `${repoUrl}/${endpoint}`;
     let response: Response;
     try {
       response = await fetchFn(url, {
@@ -110,7 +116,7 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
 
   return {
     async readFile(path) {
-      const { status, data } = await call("GET", path);
+      const { status, data } = await call("GET", `contents/${encodePath(path)}`);
       if (status === 404) return null;
       if (Array.isArray(data)) throw new GitHubApiError(`${path} in ${repoName} isn't a file`, false);
       const file = fileSchema.safeParse(data);
@@ -124,10 +130,22 @@ export function createSolutionsRepo(options: SolutionsRepoOptions): SolutionsRep
         content: Buffer.from(text, "utf8").toString("base64"),
         ...(replacing === null ? {} : { sha: replacing }),
       };
-      const { data } = await call("PUT", path, body);
+      const { data } = await call("PUT", `contents/${encodePath(path)}`, body);
       const written = writeSchema.safeParse(data);
       if (!written.success) throw new GitHubApiError(`GitHub sent an unexpected reply for ${path}`, false);
       return { sha: written.data.commit.sha, url: written.data.commit.html_url };
+    },
+
+    async lastCommit(path) {
+      const query = new URLSearchParams({ path, per_page: "1" });
+      const { status, data } = await call("GET", `commits?${query.toString()}`);
+      if (status === 404) throw new GitHubApiError(`${repoName} wasn't found, or the token can't see it (HTTP 404)`, false);
+      const commits = commitsSchema.safeParse(data);
+      if (!commits.success) {
+        throw new GitHubApiError(`GitHub sent an unexpected reply for the commits to ${path}`, false);
+      }
+      const [newest] = commits.data;
+      return newest ? { sha: newest.sha, url: newest.html_url } : null;
     },
   };
 }
