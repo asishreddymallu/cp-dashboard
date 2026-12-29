@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { CrossIcon } from "@/components/ui/icons";
-import { contestFacts, contestState, formatStart, registerUrl } from "@/lib/contests/format";
-import type { CalendarLoad, ContestSummary } from "@/lib/contests/load";
+import { contestEnd, contestFacts, contestState, formatStart, registerUrl } from "@/lib/contests/format";
+import { BANNER_AHEAD_MS, type CalendarLoad, type ContestSummary } from "@/lib/contests/load";
+import { Countdown } from "./countdown";
 
 /** Rows settle in 30 ms apart (craft rules), at most this many steps. */
 const STAGGER_MS = 30;
@@ -21,8 +22,11 @@ interface ContestRowsProps {
 
 /**
  * Codeforces rounds as rows (the Today mockup's Upcoming list): the platform,
- * the name with its division, rules and length, the start in India, and the
- * one thing to do: Register on Codeforces, or open a running round's view.
+ * the name with, under it, the start in India (with a countdown within 24 h),
+ * the division, rules and length, and the one thing to do: Register on
+ * Codeforces, or open a running round's view. The start lives in the text
+ * under the name at every width, never in a column a breakpoint can hide; a
+ * long name wraps.
  */
 export function ContestRows({ contests, now }: ContestRowsProps) {
   return (
@@ -37,22 +41,19 @@ export function ContestRows({ contests, now }: ContestRowsProps) {
           >
             <span className="w-9 shrink-0 font-mono text-xs text-text-muted">CF</span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate font-medium">{contest.name}</span>
+              <span className="font-medium break-words">{contest.name}</span>
               <span className="text-meta text-text-muted">
+                <Timing contest={contest} now={now} running={running} />
+                {" · "}
                 {contestFacts(contest.name, contest.kind, contest.durationS)}
                 {contest.registered === true ? " · registered" : ""}
               </span>
             </div>
-            <span className="hidden shrink-0 font-mono text-meta text-text-muted sm:inline">
-              {running ? "Running" : formatStart(contest.startAt, now)}
-            </span>
             {running ? (
               <Link href={`/contests/${contest.contestId}`} className={SECONDARY}>
                 Open<span className="sr-only"> {contest.name}</span>
               </Link>
-            ) : contest.registered === true ? (
-              <span className="shrink-0 text-meta text-text-muted sm:hidden">{formatStart(contest.startAt, now)}</span>
-            ) : (
+            ) : contest.registered === true ? null : (
               <a href={registerUrl(contest.contestId)} target="_blank" rel="noopener noreferrer" className={SECONDARY}>
                 Register<span className="sr-only"> for {contest.name} on Codeforces (opens in a new tab)</span>
               </a>
@@ -61,6 +62,30 @@ export function ContestRows({ contests, now }: ContestRowsProps) {
         );
       })}
     </ul>
+  );
+}
+
+/** "Today, 20:05 IST · starts in 01:42:10" (the countdown only within 24 h), or "Running now · ends in 01:00:00". */
+function Timing({ contest, now, running }: { contest: ContestSummary; now: number; running: boolean }) {
+  if (running) {
+    return (
+      <>
+        Running now · ends in{" "}
+        <Countdown to={contestEnd(contest)} serverNow={now} refreshAtZero className="text-accent" />
+      </>
+    );
+  }
+  const soon = contest.startAt - now <= BANNER_AHEAD_MS;
+  return (
+    <>
+      {formatStart(contest.startAt, now)} IST
+      {soon ? (
+        <>
+          {" · starts in "}
+          <Countdown to={contest.startAt} serverNow={now} refreshAtZero className="text-accent" />
+        </>
+      ) : null}
+    </>
   );
 }
 

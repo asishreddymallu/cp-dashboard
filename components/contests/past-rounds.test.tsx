@@ -90,10 +90,12 @@ describe("LastRoundCard", () => {
     expect(html).toContain('href="/contests/2306"');
   });
 
-  test("says when no standings were read for the round", () => {
+  test("says the final standings aren't read yet, and how they come", () => {
     const html = renderHtml(<LastRoundCard round={round()} standings={null} kind="CF" now={NOW} />);
 
-    expect(textOf(html)).toContain("No standings were read for this round.");
+    expect(textOf(html)).toContain(
+      "The final standings aren't read yet: open the contest view to read them now, or the next sync brings them.",
+    );
   });
 });
 

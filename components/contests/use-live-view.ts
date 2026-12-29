@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { isWatchChecking } from "@/components/workspace/use-verdict-watch";
-import { firstPollIn, nextPollIn } from "@/lib/contests/polling";
+import { firstPollIn, pollWait } from "@/lib/contests/polling";
 import type { LiveView } from "@/lib/contests/live-protocol";
 import { requestLive } from "@/lib/contests/live-request";
 
@@ -13,6 +13,8 @@ export interface LiveViewState {
   view: LiveView;
   /** Why the last poll failed, while it's the latest word. */
   error: string | null;
+  /** A poll is under way, or the first read is still due: the page says it's reading rather than that nothing's there. */
+  reading: boolean;
 }
 
 /**
@@ -21,10 +23,13 @@ export interface LiveViewState {
  * yet, then every 30 s while it runs and the tab is visible, every 60 s after
  * its end until the system tests are done, held while a verdict watch is
  * checking (it covers your submission meanwhile). The friends' standings come
- * with a poll at most every 5 minutes (the server's rule).
+ * with a poll at most every 5 minutes (the server's rule). A finished round
+ * you were in gets one read when the view opens, if its problems or final
+ * table aren't there yet. `serverNow` is the clock the page was rendered at.
  */
-export function useLiveView(initial: LiveView): LiveViewState {
-  const [state, setState] = useState<LiveViewState>({ view: initial, error: null });
+export function useLiveView(initial: LiveView, serverNow: number): LiveViewState {
+  const [state, setState] = useState<Pick<LiveViewState, "view" | "error">>({ view: initial, error: null });
+  const [reading, setReading] = useState(() => firstPollIn(initial, serverNow) === 0);
   const latest = useRef(initial);
   useEffect(() => {
     latest.current = state.view;
@@ -33,6 +38,8 @@ export function useLiveView(initial: LiveView): LiveViewState {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
+    // A first read the view is owed at once stays owed until a poll really goes out.
+    let readOwed = firstPollIn(latest.current, Date.now()) === 0;
 
     async function poll() {
       timer = null;
@@ -40,6 +47,8 @@ export function useLiveView(initial: LiveView): LiveViewState {
       const view = latest.current;
       const visible = document.visibilityState === "visible";
       if (visible && !isWatchChecking()) {
+        readOwed = false;
+        setReading(true);
         try {
           const reply = await requestLive(view.contestId, fetch, AbortSignal.timeout(POLL_TIMEOUT_MS));
           if (stopped) return;
@@ -47,12 +56,14 @@ export function useLiveView(initial: LiveView): LiveViewState {
           if (reply.ok) latest.current = reply.view;
         } catch {
           if (!stopped) setState({ view, error: "Couldn't reach the dashboard." });
+        } finally {
+          if (!stopped) setReading(false);
         }
       }
-      schedule();
+      schedule(pollWait(latest.current, Date.now(), readOwed));
     }
 
-    function schedule(wait = nextPollIn(latest.current, Date.now())) {
+    function schedule(wait: number | null) {
       if (wait !== null && !stopped) timer = setTimeout(() => void poll(), wait);
     }
 
@@ -71,6 +82,6 @@ export function useLiveView(initial: LiveView): LiveViewState {
     };
   }, [initial.contestId]);
 
-  return state;
+  return { ...state, reading };
 }
 

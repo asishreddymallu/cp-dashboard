@@ -70,7 +70,9 @@ export function LastRoundCard({ round, standings, kind, now }: LastRoundCardProp
       {standings ? (
         <FriendsStandings table={standings} kind={kind} serverNow={now} />
       ) : (
-        <p className="px-5 py-4 text-text-muted">No standings were read for this round.</p>
+        <p className="px-5 py-4 text-text-muted">
+          The final standings aren&apos;t read yet: open the contest view to read them now, or the next sync brings them.
+        </p>
       )}
     </Card>
   );

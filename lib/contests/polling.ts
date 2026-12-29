@@ -14,6 +14,9 @@ export const POLL_UPCOMING_MAX_MS = 60 * 60_000;
 
 type PollTimes = Pick<LiveView, "startAt" | "durationS" | "phase">;
 
+/** What the poll schedule reads of a view. */
+export type PollView = PollTimes & Pick<LiveView, "takingPart" | "problems" | "standings">;
+
 /**
  * How long until the contest view's next poll, or null when there's nothing
  * left to follow. A view opened before the round asks just after its start,
@@ -31,9 +34,23 @@ export function nextPollIn(view: PollTimes, now: number): number | null {
 /**
  * The first poll after the view opens: at once for a running round you
  * aren't in yet, as opening its view makes it yours (the server records it)
- * and brings its problems and standings; otherwise as nextPollIn.
+ * and brings its problems and standings; at once for a round that's over,
+ * that you were in, whose problems or final table the view doesn't have yet
+ * (the server reads them, which a finished round's view otherwise never
+ * asks for); otherwise as nextPollIn.
  */
-export function firstPollIn(view: PollTimes & Pick<LiveView, "takingPart">, now: number): number | null {
-  if (!view.takingPart && contestState(view, now) === "running") return 0;
+export function firstPollIn(view: PollView, now: number): number | null {
+  const state = contestState(view, now);
+  if (state === "running" && !view.takingPart) return 0;
+  if (state === "over" && view.takingPart && (view.problems.length === 0 || view.standings?.final !== true)) return 0;
   return nextPollIn(view, now);
+}
+
+/**
+ * How long until the next poll once one has gone: nextPollIn's wait, or while
+ * a first read is still owed (the tab was hidden or a verdict watch was
+ * checking when it came due) a retry every 30 s.
+ */
+export function pollWait(view: PollView, now: number, readOwed: boolean): number | null {
+  return nextPollIn(view, now) ?? (readOwed ? POLL_RUNNING_MS : null);
 }

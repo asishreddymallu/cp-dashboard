@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { WarnIcon } from "@/components/ui/icons";
 import { VerdictChip } from "@/components/ui/verdict-chip";
+import { problemsEmptyText, standingsEmptyText } from "@/lib/contests/empty-states";
 import { contestEnd, contestFacts, contestState, formatStart } from "@/lib/contests/format";
 import type { LiveProblem, LiveView } from "@/lib/contests/live-protocol";
 import { Countdown, useSecondClock } from "./countdown";
@@ -26,7 +27,8 @@ const SECONDARY =
  * to the round's submit page), and your and your friends' standings.
  */
 export function LiveContest({ initial, serverNow }: LiveContestProps) {
-  const { view, error } = useLiveView(initial);
+  const { view, error, reading } = useLiveView(initial, serverNow);
+  const state = contestState(view, useSecondClock(serverNow));
   return (
     <>
       <RoundHeader view={view} serverNow={serverNow} />
@@ -34,9 +36,7 @@ export function LiveContest({ initial, serverNow }: LiveContestProps) {
       <div role="status">{error ? <PollError error={error} /> : null}</div>
       <Card title="Problems" meta={view.kind === "CF" ? "Points as the round scores them" : undefined}>
         {view.problems.length === 0 ? (
-          <p className="px-5 py-4 text-text-muted">
-            The problems show once the round starts and Codeforces lists them.
-          </p>
+          <p className="px-5 py-4 text-text-muted">{problemsEmptyText(state, reading)}</p>
         ) : (
           <ul>
             {view.problems.map((problem) => (
@@ -49,11 +49,7 @@ export function LiveContest({ initial, serverNow }: LiveContestProps) {
         {view.standings ? (
           <FriendsStandings table={view.standings} kind={view.kind} serverNow={serverNow} />
         ) : (
-          <p className="px-5 py-4 text-text-muted">
-            {view.takingPart
-              ? "The standings show once the round starts."
-              : "The standings show for rounds you take part in: register on Codeforces, submit to it, or open this view while it runs."}
-          </p>
+          <p className="px-5 py-4 text-text-muted">{standingsEmptyText(view.takingPart, state, reading)}</p>
         )}
       </Card>
     </>
@@ -66,7 +62,7 @@ export function LiveContest({ initial, serverNow }: LiveContestProps) {
  * way into the contest view.
  */
 export function LivePanel({ initial, serverNow }: LiveContestProps) {
-  const { view, error } = useLiveView(initial);
+  const { view, error } = useLiveView(initial, serverNow);
   const yours = view.standings?.lines.find((line) => line.yours);
   return (
     <section

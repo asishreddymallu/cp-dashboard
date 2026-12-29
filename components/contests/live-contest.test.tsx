@@ -136,6 +136,34 @@ describe("LiveContest", () => {
     expect(finished).toContain("Round overFinished");
   });
 
+  describe("a finished round with nothing read yet", () => {
+    const bare: Partial<LiveView> = { startAt: NOW - 4 * 3_600_000, phase: "FINISHED", problems: [], standings: null };
+
+    test("says it's reading the problems and standings from Codeforces, not that the round hasn't started", () => {
+      const text = textOf(renderHtml(<LiveContest initial={view(bare)} serverNow={NOW} />));
+
+      expect(text).toContain("Reading the round's problems from Codeforces…");
+      expect(text).toContain("Reading the standings from Codeforces…");
+      expect(text).not.toContain("once the round starts");
+    });
+
+    test("tells a round you weren't in what its standings are for, and that its problems wait for the sync", () => {
+      const text = textOf(renderHtml(<LiveContest initial={view({ ...bare, takingPart: false })} serverNow={NOW} />));
+
+      expect(text).toContain("The round's problems appear after the next sync.");
+      expect(text).toContain("open this view while it runs");
+      expect(text).not.toContain("Reading");
+    });
+  });
+
+  test("doesn't claim a running round's standings wait for its start", () => {
+    const text = textOf(renderHtml(<LiveContest initial={view({ standings: null, problems: [] })} serverNow={NOW} />));
+
+    expect(text).toContain("The standings show once they have been read, within a few minutes.");
+    expect(text).toContain("The problems show once Codeforces' standings have been read, within a few minutes.");
+    expect(text).not.toContain("once the round starts");
+  });
+
   test("keeps an empty live region for poll errors", () => {
     const html = renderHtml(<LiveContest initial={view()} serverNow={NOW} />);
 

@@ -124,6 +124,30 @@ describe("liveState", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a finished round's problems and final standings the first time its view is opened", async () => {
+    store.contests.set("2301", { ...store.contests.get("2301")!, phase: "FINISHED" });
+    store.takingPart.add("2301");
+    client.contestStandings.mockResolvedValueOnce({
+      contest: { id: 2301, name: "Good Bye 2026", phase: "FINISHED", durationSeconds: 10800 },
+      problems: ["A", "B", "C"].map((index) => ({ contestId: 2301, index, name: `Problem ${index}`, points: 500, tags: [] })),
+      rows: [],
+    });
+
+    const reply = await liveState({ contestId: "2301" }, deps({ now: () => START + 10_800_000 + 2 * AFTER_END_MS }));
+
+    expect(reply).toMatchObject({
+      ok: true,
+      view: {
+        phase: "FINISHED",
+        problems: [{ index: "A" }, { index: "B" }, { index: "C" }],
+        standings: { final: true, problems: ["A", "B", "C"] },
+      },
+    });
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+    // Long after the round, your submissions are the sync's to bring.
+    expect(client.userStatus).not.toHaveBeenCalled();
+  });
+
   it("reads no standings for a round you weren't in, opened after its end", async () => {
     client.userStatus.mockResolvedValueOnce([]);
 
