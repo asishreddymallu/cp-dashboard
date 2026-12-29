@@ -35,7 +35,13 @@ const SUBMISSION = {
 
 type Replies = Partial<Record<string, () => Response>>;
 
-/** A client whose five workspace reads answer with the rows above, unless `replies` says otherwise. */
+const SOLUTION = {
+  submission_id: 8,
+  status: "committed",
+  commit_url: "https://github.com/someone/cp-solutions/commit/0123456789abcdef0123456789abcdef01234567",
+};
+
+/** A client whose seven workspace reads answer with the rows above, unless `replies` says otherwise. */
 function workspaceClient(replies: Replies = {}) {
   const answer = (table: string, rows: unknown[]) => on("GET", table, replies[table] ?? (() => jsonResponse(rows)));
   return supabaseWith(
@@ -44,6 +50,8 @@ function workspaceClient(replies: Replies = {}) {
     answer("cp_drafts", [DRAFT]),
     answer("cp_templates", [TEMPLATE]),
     answer("cp_submissions", [SUBMISSION]),
+    answer("cp_solutions", []),
+    answer("cp_upsolve_queue", [{ problem_id: "1985F" }]),
   );
 }
 
@@ -89,10 +97,35 @@ describe("loadWorkspace", () => {
             timeMs: 46,
             memoryKb: 1024,
             passedTestCount: 2,
+            solution: null,
           },
         ],
+        inUpsolveQueue: true,
       },
     });
+  });
+
+  test("marks each Accepted saved to GitHub with its commit, or still waiting", async () => {
+    const accepted = { ...SUBMISSION, submission_id: 8, verdict: "OK" };
+    const { supabase, fake } = workspaceClient({
+      cp_submissions: () => jsonResponse([accepted, { ...accepted, submission_id: 9 }, { ...accepted, submission_id: 10 }]),
+      cp_solutions: () =>
+        jsonResponse([SOLUTION, { submission_id: 9, status: "pending", commit_url: null }]),
+      cp_upsolve_queue: () => jsonResponse([]),
+    });
+
+    const load = await loadWorkspace(supabase, "1985F");
+
+    expect(load.ok && load.data.submissions.map((submission) => submission.solution)).toEqual([
+      { status: "committed", url: SOLUTION.commit_url },
+      { status: "pending", url: null },
+      null,
+    ]);
+    expect(load.ok && load.data.inUpsolveQueue).toBe(false);
+    for (const table of ["cp_solutions", "cp_upsolve_queue"]) {
+      const { params } = sentTo(fake, table);
+      expect([params.get("platform"), params.get("problem_id")]).toEqual(["eq.cf", "eq.1985F"]);
+    }
   });
 
   test("reads only this problem's rows, and its newest submissions first", async () => {

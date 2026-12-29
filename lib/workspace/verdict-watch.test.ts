@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { WatchedSubmission, WatchReply } from "@/lib/codeforces/watch-protocol";
 import {
   applyReply,
+  applySolutionReply,
   barView,
   CHECK_EVERY_MS,
   CHECK_SLOWLY_EVERY_MS,
@@ -11,15 +12,23 @@ import {
   refuseOrNote,
   refuseSubmit,
   resumableWatch,
+  retrySave,
   RETRY_AFTER_MS,
+  SAVE_RETRIES,
+  saveDelay,
+  solutionRequest,
+  startSaving,
   SLOW_AFTER_MS,
   startWatch,
   STOP_AFTER_MS,
   stopChecking,
   submitRefusal,
   watchAnnouncement,
+  wantsSave,
   watchRequest,
   withHandoff,
+  worthKeeping,
+  type SentCode,
   type WatchState,
 } from "./verdict-watch";
 
@@ -177,6 +186,7 @@ describe("the bar", () => {
       link: null,
       note: "Watching Asish_Uchiha on Codeforces",
       checkAgain: false,
+      solution: null,
     });
   });
 
@@ -220,6 +230,7 @@ describe("the bar", () => {
       link: { href: `https://codeforces.com/contest/2305/submission/${ID}`, label: `Submission ${ID}` },
       note: null,
       checkAgain: false,
+      solution: null,
     });
     expect(watchAnnouncement(accepted)).toBe("Accepted. Marked solved.");
   });
@@ -340,5 +351,129 @@ describe("resumableWatch", () => {
     expect(resumableWatch(stored(), "2305D", PRESS)).toBeNull();
     expect(resumableWatch({ problemId: PROBLEM, phase: "checking" }, PROBLEM, PRESS)).toBeNull();
     expect(resumableWatch(null, PROBLEM, PRESS)).toBeNull();
+  });
+});
+
+describe("saving an Accepted's code to GitHub", () => {
+  const SENT: SentCode = { language: "cpp", code: "int main() {}\n" };
+  const COMMIT = "https://github.com/someone/cp-solutions/commit/0123456789abcdef0123456789abcdef01234567";
+
+  /** A watch whose Submit sent code, at the verdict `verdict`. */
+  function judged(verdict = "OK", sent: SentCode | null = SENT): WatchState {
+    const started = startWatch(PROBLEM, PRESS, "filled", true, sent);
+    return applyReply(started, ok(submission({ verdict, passedTestCount: 12 }), true), PRESS + 3_000);
+  }
+
+  test("promises the mockup's line while waiting for the verdict", () => {
+    const waiting = applyReply(startWatch(PROBLEM, PRESS, "filled", true, SENT), ok(null), PRESS + 500);
+    expect(barView(waiting).solution).toEqual({
+      link: null,
+      text: "On Accepted: saved to GitHub, cleared from upsolve",
+      retry: false,
+    });
+  });
+
+  test("owes a save for an Accepted to code Submit sent, and nothing else", () => {
+    expect(wantsSave(judged())).toBe(true);
+    expect(solutionRequest(judged())).toEqual({ problemId: PROBLEM, submissionId: ID, language: "cpp", code: SENT.code });
+    expect(wantsSave(judged("WRONG_ANSWER"))).toBe(false);
+    expect(wantsSave(judged("OK", null))).toBe(false);
+    expect(solutionRequest(judged("OK", null))).toBeNull();
+    expect(wantsSave(applyReply(startWatch(PROBLEM, PRESS, "filled", true, SENT), ok(submission()), PRESS))).toBe(false);
+  });
+
+  test("shows the save under way, then the commit and the cleared queue", () => {
+    const saving = startSaving(judged());
+    expect(barView(saving).solution).toEqual({ link: null, text: "Saving to GitHub…", retry: false });
+
+    const saved = applySolutionReply(saving, {
+      ok: true,
+      solution: { status: "committed", url: COMMIT, path: "codeforces/2305/C.cpp" },
+      clearedFromUpsolve: true,
+    });
+    expect(wantsSave(saved)).toBe(false);
+    expect(barView(saved).solution).toEqual({
+      link: { href: COMMIT, label: "Saved to GitHub" },
+      text: "cleared from upsolve",
+      retry: false,
+    });
+    expect(watchAnnouncement(saved)).toBe("Accepted. Marked solved. Saved to GitHub.");
+  });
+
+  test("tries again a few times, RETRY_AFTER_MS apart, then offers Retry", () => {
+    const failure = { ok: false as const, error: "Couldn't reach the dashboard.", retryable: true };
+    let state = startSaving(judged());
+    expect(saveDelay(state)).toBe(0);
+    for (let tries = 1; tries <= SAVE_RETRIES; tries += 1) {
+      state = applySolutionReply(state, failure);
+      expect(state.solution).toEqual({ phase: "saving", failures: tries });
+      expect(saveDelay(state)).toBe(RETRY_AFTER_MS);
+    }
+    expect(barView(state).solution?.text).toBe("Saving to GitHub… Trying again.");
+
+    state = applySolutionReply(state, failure);
+    expect(state.solution).toEqual({ phase: "failed", error: "Couldn't reach the dashboard." });
+    expect(barView(state).solution).toEqual({
+      link: null,
+      text: "Not saved to GitHub: Couldn't reach the dashboard.",
+      retry: true,
+    });
+    expect(retrySave(state).solution).toEqual({ phase: "saving", failures: 0 });
+  });
+
+  test("gives up at once on a refusal", () => {
+    const refused = applySolutionReply(startSaving(judged()), {
+      ok: false,
+      error: "Codeforces judged it as PyPy 3-64, but the workspace sent C++20 (GCC), so its code wasn't saved.",
+      retryable: false,
+    });
+    expect(refused.solution?.phase).toBe("failed");
+  });
+
+  test("words a solution held for the system tests, kept for later, or skipped", () => {
+    const done = (solution: Parameters<typeof applySolutionReply>[1]) => barView(applySolutionReply(startSaving(judged()), solution)).solution;
+
+    expect(done({ ok: true, solution: { status: "pending", reason: "x", held: true }, clearedFromUpsolve: true })).toEqual({
+      link: null,
+      text: "Saved to GitHub after the system tests · cleared from upsolve",
+      retry: false,
+    });
+    expect(
+      done({ ok: true, solution: { status: "pending", reason: "GitHub failed (HTTP 502)", held: false }, clearedFromUpsolve: false }),
+    ).toEqual({ link: null, text: "Not on GitHub yet: GitHub failed (HTTP 502)", retry: true });
+    expect(
+      done({ ok: true, solution: { status: "skipped", reason: "A later Accepted is already saved." }, clearedFromUpsolve: false }),
+    ).toEqual({ link: null, text: "Not saved to GitHub: A later Accepted is already saved.", retry: false });
+  });
+
+  test("lets Retry send a solution GitHub turned away, but not a held or saved one", () => {
+    const after = (solution: Parameters<typeof applySolutionReply>[1]) => applySolutionReply(startSaving(judged()), solution);
+    const kept = after({ ok: true, solution: { status: "pending", reason: "x", held: false }, clearedFromUpsolve: false });
+    const held = after({ ok: true, solution: { status: "pending", reason: "x", held: true }, clearedFromUpsolve: false });
+
+    expect(retrySave(kept).solution).toEqual({ phase: "saving", failures: 0 });
+    expect(retrySave(held)).toBe(held);
+  });
+
+  test("keeps a watch through a reload until its save has an answer", () => {
+    const saving = startSaving(judged());
+    const stored: unknown = JSON.parse(JSON.stringify(saving));
+
+    expect(worthKeeping(saving)).toBe(true);
+    // Long after the checking would have stopped, the save is still owed.
+    expect(resumableWatch(stored, PROBLEM, PRESS + STOP_AFTER_MS * 3)).toEqual(saving);
+
+    const saved = applySolutionReply(saving, {
+      ok: true,
+      solution: { status: "committed", url: COMMIT, path: "codeforces/2305/C.cpp" },
+      clearedFromUpsolve: false,
+    });
+    expect(worthKeeping(saved)).toBe(false);
+  });
+
+  test("won't resume a stored watch whose code isn't code in a language it knows", () => {
+    const stored = JSON.parse(JSON.stringify(startSaving(judged()))) as Record<string, unknown>;
+    expect(resumableWatch({ ...stored, sent: { language: "rust", code: "fn main() {}" } }, PROBLEM, PRESS)).toBeNull();
+    expect(resumableWatch({ ...stored, solution: { phase: "done" } }, PROBLEM, PRESS)).toBeNull();
   });
 });

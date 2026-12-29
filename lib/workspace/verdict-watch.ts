@@ -5,7 +5,9 @@ import {
   type WatchReply,
   type WatchRequest,
 } from "@/lib/codeforces/watch-protocol";
+import { isLanguageId, type LanguageId } from "@/lib/run/languages";
 import { MAX_CODE_BYTES } from "@/lib/run/limits";
+import type { SolutionReply, SolutionRequest, SolutionState } from "@/lib/solutions/protocol";
 import { submissionVerdict, type Tone } from "./format";
 
 /** After a reply, the next check comes this soon: Codeforces allows one call every 2 s… */
@@ -17,6 +19,8 @@ export const CHECK_SLOWLY_EVERY_MS = 10_000;
 export const RETRY_AFTER_MS = 6_000;
 /** Checking stops this long after the press of Submit, or of Check again. */
 export const STOP_AFTER_MS = 10 * 60_000;
+/** A save to GitHub that didn't get through is tried this many more times, RETRY_AFTER_MS apart. */
+export const SAVE_RETRIES = 3;
 
 const KB = 1024;
 const MINUTE_MS = 60_000;
@@ -25,6 +29,20 @@ const MINUTE_MS = 60_000;
 export type Handoff = "filled" | "copied" | "not_copied";
 
 export type WatchPhase = "checking" | "judged" | "stopped" | "failed" | "refused";
+
+/** The code Submit sent, kept so an Accepted's code can go to GitHub. */
+export interface SentCode {
+  language: LanguageId;
+  code: string;
+}
+
+/** How saving an Accepted's code to GitHub is going (app/api/solutions). */
+export type SolutionProgress =
+  /** Sent, or about to be: `failures` tries didn't get through yet. */
+  | { phase: "saving"; failures: number }
+  | { phase: "done"; state: SolutionState; clearedFromUpsolve: boolean }
+  /** The save didn't get through, and why: Retry sends it again. */
+  | { phase: "failed"; error: string };
 
 /** One Submit's watch for its verdict (docs/DESIGN.md, the verdict bar). */
 export interface WatchState {
@@ -53,6 +71,10 @@ export interface WatchState {
   handoff: Handoff;
   /** Whether the submit page opened in a new tab; a blocked tab leaves a link to it. */
   tabOpened: boolean;
+  /** The code pressed Submit with; null for a press that sent nothing. */
+  sent: SentCode | null;
+  /** Saving an Accepted's code to GitHub; null until there's an Accepted to save. */
+  solution: SolutionProgress | null;
 }
 
 /** What the verdict bar shows (components/workspace/verdict-bar.tsx). */
@@ -70,6 +92,17 @@ export interface VerdictBarView {
   /** A quiet note at the bar's end: whose submissions are watched, a retry, or a refused press. */
   note: string | null;
   checkAgain: boolean;
+  /** Where the code goes on Accepted, and then where it went. */
+  solution: SolutionLine | null;
+}
+
+/** The verdict bar's line about GitHub and the upsolve queue. */
+export interface SolutionLine {
+  /** The commit, once saved. */
+  link: { href: string; label: string } | null;
+  text: string | null;
+  /** Offers Retry: the save didn't get through, or GitHub refused it for now. */
+  retry: boolean;
 }
 
 /** Why Submit can't send this code, or null when it can. */
@@ -81,7 +114,13 @@ export function submitRefusal(code: string): string | null {
   return null;
 }
 
-export function startWatch(problemId: string, now: number, handoff: Handoff, tabOpened: boolean): WatchState {
+export function startWatch(
+  problemId: string,
+  now: number,
+  handoff: Handoff,
+  tabOpened: boolean,
+  sent: SentCode | null = null,
+): WatchState {
   return {
     problemId,
     pressedAt: now,
@@ -97,6 +136,8 @@ export function startWatch(problemId: string, now: number, handoff: Handoff, tab
     notice: null,
     handoff,
     tabOpened,
+    sent,
+    solution: null,
   };
 }
 
@@ -162,6 +203,57 @@ export function isOverdue(state: WatchState, now: number): boolean {
 }
 
 /**
+ * Whether the watch owes GitHub a save: an Accepted to code Submit sent,
+ * not saved yet, nor given up on.
+ */
+export function wantsSave(state: WatchState): boolean {
+  return (
+    state.phase === "judged" &&
+    state.submission?.verdict === "OK" &&
+    state.sent !== null &&
+    (state.solution === null || state.solution.phase === "saving")
+  );
+}
+
+/** The save as the page sends it; null when the watch owes none. */
+export function solutionRequest(state: WatchState): SolutionRequest | null {
+  if (!wantsSave(state) || state.sent === null || state.submission === null) return null;
+  return {
+    problemId: state.problemId,
+    submissionId: state.submission.id,
+    language: state.sent.language,
+    code: state.sent.code,
+  };
+}
+
+/** How long to wait before the save goes: at once, or RETRY_AFTER_MS after one that didn't get through. */
+export function saveDelay(state: WatchState): number {
+  return state.solution?.phase === "saving" && state.solution.failures > 0 ? RETRY_AFTER_MS : 0;
+}
+
+export function startSaving(state: WatchState): WatchState {
+  return state.solution?.phase === "saving" ? state : { ...state, solution: { phase: "saving", failures: 0 } };
+}
+
+export function applySolutionReply(state: WatchState, reply: SolutionReply): WatchState {
+  if (reply.ok) {
+    return { ...state, solution: { phase: "done", state: reply.solution, clearedFromUpsolve: reply.clearedFromUpsolve } };
+  }
+  const failures = state.solution?.phase === "saving" ? state.solution.failures : 0;
+  if (reply.retryable && failures < SAVE_RETRIES) {
+    return { ...state, solution: { phase: "saving", failures: failures + 1 } };
+  }
+  return { ...state, solution: { phase: "failed", error: reply.error } };
+}
+
+/** Retry: the save goes again, as if for the first time. */
+export function retrySave(state: WatchState): WatchState {
+  const done = state.solution?.phase === "done" ? state.solution.state : null;
+  const retryable = state.solution?.phase === "failed" || (done?.status === "pending" && !done.held);
+  return retryable ? { ...state, solution: { phase: "saving", failures: 0 } } : state;
+}
+
+/**
  * How long after the last reply the next check goes, or null when none is
  * due: at once to start, every 3 s for two minutes, then every 10 s, and 6 s
  * after a failure. One check is out at a time (watch-store.ts).
@@ -174,7 +266,7 @@ export function nextCheckIn(state: WatchState): number | null {
 }
 
 export function barView(state: WatchState): VerdictBarView {
-  const quiet = { progress: progressOf(state), stats: null, note: null, checkAgain: false };
+  const quiet = { progress: progressOf(state), stats: null, note: null, checkAgain: false, solution: null };
   switch (state.phase) {
     case "checking":
       return checkingView(state);
@@ -212,7 +304,9 @@ export function watchAnnouncement(state: WatchState): string {
       return state.submission.verdict === null ? "In queue" : "Testing";
     case "judged": {
       const { title, detail } = barView(state);
-      return detail === SOLVED ? `${title}. ${SOLVED}` : title;
+      const said = detail === SOLVED ? `${title}. ${SOLVED}` : title;
+      const saved = state.solution?.phase === "done" && state.solution.state.status === "committed";
+      return saved ? `${said} Saved to GitHub.` : said;
     }
     case "stopped":
       return "Stopped checking";
@@ -226,7 +320,13 @@ export function watchAnnouncement(state: WatchState): string {
 /** A watch kept in the tab's session storage, if it's still worth resuming after a reload. */
 export function resumableWatch(value: unknown, problemId: string, now: number): WatchState | null {
   if (!isWatchState(value) || value.problemId !== problemId) return null;
+  if (wantsSave(value)) return value;
   return value.phase === "checking" && !isOverdue(value, now) ? value : null;
+}
+
+/** Whether the tab should keep the watch through a reload: it's checking, or owes GitHub a save. */
+export function worthKeeping(state: WatchState): boolean {
+  return state.phase === "checking" || wantsSave(state);
 }
 
 const SOLVED = "Marked solved.";
@@ -239,6 +339,7 @@ function checkingView(state: WatchState): VerdictBarView {
     stats: null,
     note: noteOf(state),
     checkAgain: false,
+    solution: state.sent === null ? null : PROMISE,
   };
   if (submission === null) {
     const link = state.tabOpened ? null : { href: submitPageUrl(state.problemId), label: "Open the submit page" };
@@ -264,7 +365,32 @@ function judgedView(state: WatchState, submission: WatchedSubmission): VerdictBa
     link: submissionLink(submission),
     note: null,
     checkAgain: false,
+    solution: submission.verdict === "OK" ? solutionLine(state) : null,
   };
+}
+
+/** The mockup's promise while waiting: what an Accepted brings. */
+const PROMISE: SolutionLine = { link: null, text: "On Accepted: saved to GitHub, cleared from upsolve", retry: false };
+
+/** Where an Accepted's code went; null when Submit sent none (a watch from before milestone 6b). */
+function solutionLine({ sent, solution }: WatchState): SolutionLine | null {
+  if (sent === null) return null;
+  if (solution === null || solution.phase === "saving") {
+    const again = solution !== null && solution.failures > 0 ? " Trying again." : "";
+    return { link: null, text: `Saving to GitHub…${again}`, retry: false };
+  }
+  if (solution.phase === "failed") return { link: null, text: `Not saved to GitHub: ${solution.error}`, retry: true };
+
+  const cleared = solution.clearedFromUpsolve ? "cleared from upsolve" : null;
+  const { state } = solution;
+  if (state.status === "committed") {
+    return { link: { href: state.url, label: "Saved to GitHub" }, text: cleared, retry: false };
+  }
+  if (state.status === "skipped") return { link: null, text: `Not saved to GitHub: ${state.reason}`, retry: false };
+  if (state.held) {
+    return { link: null, text: ["Saved to GitHub after the system tests", cleared].filter(Boolean).join(" · "), retry: false };
+  }
+  return { link: null, text: `Not on GitHub yet: ${state.reason}`, retry: true };
 }
 
 /** What the pending bar says: waiting, "In queue", then "Testing on test 4", the test one past those passed. */
@@ -334,8 +460,26 @@ function isWatchState(value: unknown): value is WatchState {
     typeof state.failures === "number" &&
     (state.notice === null || typeof state.notice === "string") &&
     HANDOFFS.includes(state.handoff as Handoff) &&
-    typeof state.tabOpened === "boolean"
+    typeof state.tabOpened === "boolean" &&
+    (state.sent === null || isSentCode(state.sent)) &&
+    (state.solution === null || isSolutionProgress(state.solution))
   );
+}
+
+function isSentCode(value: unknown): value is SentCode {
+  if (typeof value !== "object" || value === null) return false;
+  const sent = value as Record<string, unknown>;
+  return isLanguageId(sent.language) && typeof sent.code === "string";
+}
+
+/**
+ * A save in progress as session storage gave it back. Only "saving" is ever
+ * kept (worthKeeping): a finished save has nothing left to resume.
+ */
+function isSolutionProgress(value: unknown): value is SolutionProgress {
+  if (typeof value !== "object" || value === null) return false;
+  const progress = value as Record<string, unknown>;
+  return progress.phase === "saving" && typeof progress.failures === "number";
 }
 
 function isNumberOrNull(value: unknown): boolean {

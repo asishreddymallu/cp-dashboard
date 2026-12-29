@@ -277,7 +277,7 @@ export function Workspace({
     if (tab) tab.opener = null;
     // Firefox lets a page open a tab on a click, not on a key: after Ctrl+Shift+S the bar's link takes focus.
     else focusSubmitLink.current = true;
-    const startedAt = verdicts.start(filled ? "filled" : "copied", tab !== null);
+    const startedAt = verdicts.start(filled ? "filled" : "copied", tab !== null, { language, code });
     void editor.flush();
     void copying.then((copied) => {
       if (!copied && !filled) verdicts.noteHandoff("not_copied", startedAt);
@@ -427,7 +427,12 @@ export function Workspace({
               {tabs.tab === "submissions" ? submissions : null}
             </TestsPanel>
           </div>
-          <VerdictBar watch={verdicts.watch} onCheckAgain={verdicts.checkAgain} linkRef={submitLink} />
+          <VerdictBar
+            watch={verdicts.watch}
+            onCheckAgain={verdicts.checkAgain}
+            onRetrySave={verdicts.retrySave}
+            linkRef={submitLink}
+          />
         </section>
       </main>
     </div>

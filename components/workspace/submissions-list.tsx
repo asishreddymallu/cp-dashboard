@@ -11,7 +11,8 @@ interface SubmissionsListProps {
 
 /**
  * Your Codeforces submissions to the problem, newest first: the synced ones,
- * and those the verdict watch saved. Each time links to its submission.
+ * and those the verdict watch saved. Each time links to its submission, and
+ * an Accepted says where its code is on GitHub.
  */
 export function SubmissionsList({ problemId, submissions }: SubmissionsListProps) {
   if (submissions.length === 0) {
@@ -38,6 +39,7 @@ export function SubmissionsList({ problemId, submissions }: SubmissionsListProps
             {submission.memoryKb === null ? null : (
               <span className="font-mono text-meta text-text-muted">{submission.memoryKb} KB</span>
             )}
+            {submission.verdict === "OK" ? <SolutionCell solution={submission.solution} /> : null}
             <a
               href={submissionUrl(problemId, submission.id)}
               target="_blank"
@@ -53,4 +55,36 @@ export function SubmissionsList({ problemId, submissions }: SubmissionsListProps
       })}
     </ul>
   );
+}
+
+/**
+ * Where an Accepted's code is: its commit in the solutions repo, still on its
+ * way, or nowhere, since only Submit in the workspace sends code. A skipped
+ * solution (a later Accepted is saved instead) shows nothing.
+ */
+function SolutionCell({ solution }: { solution: WorkspaceSubmission["solution"] }) {
+  if (solution === null) {
+    return (
+      <span className="text-meta text-text-muted">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">No code saved: it wasn&apos;t submitted from the dashboard</span>
+      </span>
+    );
+  }
+  // Links from the database are used only when they lead to GitHub.
+  if (solution.status === "committed" && solution.url?.startsWith("https://github.com/")) {
+    return (
+      <a
+        href={solution.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-meta whitespace-nowrap text-text-muted hover:text-accent"
+      >
+        GitHub<span aria-hidden="true"> ↗</span>
+        <span className="sr-only">, its code in your solutions repo (opens in a new tab)</span>
+      </a>
+    );
+  }
+  if (solution.status === "pending") return <span className="text-meta text-text-muted">Not on GitHub yet</span>;
+  return null;
 }

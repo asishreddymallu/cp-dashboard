@@ -1,17 +1,26 @@
 import type { WatchReply, WatchRequest } from "@/lib/codeforces/watch-protocol";
+import type { SolutionReply, SolutionRequest } from "@/lib/solutions/protocol";
 import { clearStoredWatch, readStoredWatch, writeStoredWatch, type KeyValueStore } from "./browser-store";
 import {
   applyReply,
+  applySolutionReply,
   checkAgain,
   isOverdue,
   nextCheckIn,
   refuseOrNote,
   resumableWatch,
+  retrySave,
+  saveDelay,
+  solutionRequest,
+  startSaving,
   startWatch,
   stopChecking,
+  wantsSave,
   watchRequest,
   withHandoff,
+  worthKeeping,
   type Handoff,
+  type SentCode,
   type WatchState,
 } from "./verdict-watch";
 
@@ -19,6 +28,7 @@ import {
 export const RETURN_GAP_MS = 2_000;
 
 const UNREACHABLE: WatchReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true, since: null };
+const SAVE_UNREACHABLE: SolutionReply = { ok: false, error: "Couldn't reach the dashboard.", retryable: true };
 
 export interface Timers {
   set: (run: () => void, ms: number) => unknown;
@@ -29,6 +39,8 @@ export interface VerdictWatchOptions {
   storage: () => KeyValueStore | null;
   /** One check: the watch route. Rejects when the request doesn't get through. */
   check: (request: WatchRequest) => Promise<WatchReply>;
+  /** Saves an Accepted's code: the solutions route. Rejects when the request doesn't get through. */
+  save?: (request: SolutionRequest) => Promise<SolutionReply>;
   now?: () => number;
   timers?: Timers;
 }
@@ -38,14 +50,16 @@ export interface VerdictWatches {
   /** The problem's watch: the same object until it changes, as useSyncExternalStore needs. */
   get(problemId: string): WatchState | null;
   subscribe(onChange: () => void): () => void;
-  /** Starts a watch as Submit is pressed, and returns the press, for noteHandoff. */
-  start(problemId: string, handoff: Handoff, tabOpened: boolean): number;
+  /** Starts a watch as Submit is pressed, with the code it sent, and returns the press, for noteHandoff. */
+  start(problemId: string, handoff: Handoff, tabOpened: boolean, sent?: SentCode | null): number;
   /** Says why a press of Submit sent nothing, without ending a watch that's checking. */
   refuse(problemId: string, reason: string): void;
   /** Records how the copy to the clipboard went, for the watch started at `pressedAt`. */
   noteHandoff(problemId: string, handoff: Handoff, pressedAt: number): void;
   checkAgain(problemId: string): void;
-  /** Picks up a watch the tab kept through a reload, and checks it. */
+  /** Sends an Accepted's code to GitHub again, after a save that didn't get through. */
+  retrySave(problemId: string): void;
+  /** Picks up a watch the tab kept through a reload, and checks it or saves its code. */
   resume(problemId: string): void;
   /** Checks every running watch at once, unless one just was: for coming back to the tab. */
   checkSoon(): void;
@@ -60,11 +74,14 @@ const browserTimers: Timers = {
  * Watches live outside React, and so do their checks: a watch carries on
  * while you're on another page of the app, and one still checking is kept in
  * the tab's session storage, so a reload picks it up. One check is out per
- * watch at a time, at the pace nextCheckIn sets.
+ * watch at a time, at the pace nextCheckIn sets. Once a watch finds an
+ * Accepted, the code Submit sent goes to GitHub (save); the tab keeps the
+ * watch until that save has an answer.
  */
 export function createVerdictWatches({
   storage,
   check,
+  save,
   now = Date.now,
   timers = browserTimers,
 }: VerdictWatchOptions): VerdictWatches {
@@ -73,6 +90,7 @@ export function createVerdictWatches({
   const scheduled = new Map<string, unknown>();
   const inFlight = new Set<string>();
   const lastCheckAt = new Map<string, number>();
+  const saving = new Set<string>();
 
   function get(problemId: string): WatchState | null {
     if (!watches.has(problemId)) {
@@ -85,10 +103,48 @@ export function createVerdictWatches({
   function set(problemId: string, watch: WatchState | null): void {
     watches.set(problemId, watch);
     const store = storage();
-    if (store && watch?.phase === "checking") writeStoredWatch(store, problemId, watch);
+    if (store && watch !== null && worthKeeping(watch)) writeStoredWatch(store, problemId, watch);
     else if (store) clearStoredWatch(store, problemId);
     for (const listener of [...listeners]) listener();
     schedule(problemId);
+    scheduleSave(problemId);
+  }
+
+  /** Sends the watch's Accepted code to GitHub, unless it owes none or one is already on its way. */
+  function scheduleSave(problemId: string): void {
+    const watch = watches.get(problemId) ?? null;
+    if (save === undefined || watch === null || saving.has(problemId) || !wantsSave(watch)) return;
+    saving.add(problemId);
+    timers.set(() => {
+      void sendSave(problemId, watch.pressedAt, save);
+    }, saveDelay(watch));
+  }
+
+  async function sendSave(
+    problemId: string,
+    pressedAt: number,
+    send: (request: SolutionRequest) => Promise<SolutionReply>,
+  ): Promise<void> {
+    const before = watches.get(problemId) ?? null;
+    const request = before !== null && before.pressedAt === pressedAt ? solutionRequest(before) : null;
+    if (before === null || request === null) {
+      saving.delete(problemId);
+      return;
+    }
+    if (before.solution?.phase !== "saving") set(problemId, startSaving(before));
+    let reply: SolutionReply;
+    try {
+      reply = await send(request);
+    } catch (error: unknown) {
+      console.error("[watch] saving the solution didn't reach the server:", error);
+      reply = SAVE_UNREACHABLE;
+    } finally {
+      saving.delete(problemId);
+    }
+    const latest = watches.get(problemId) ?? null;
+    // A new Submit since it was sent: the reply was for a watch that's gone.
+    if (latest === null || latest.pressedAt !== pressedAt) return;
+    set(problemId, applySolutionReply(latest, reply));
   }
 
   function unschedule(problemId: string): void {
@@ -154,9 +210,9 @@ export function createVerdictWatches({
         listeners.delete(onChange);
       };
     },
-    start(problemId, handoff, tabOpened) {
+    start(problemId, handoff, tabOpened, sent = null) {
       const pressedAt = now();
-      set(problemId, startWatch(problemId, pressedAt, handoff, tabOpened));
+      set(problemId, startWatch(problemId, pressedAt, handoff, tabOpened, sent));
       return pressedAt;
     },
     refuse(problemId, reason) {
@@ -170,9 +226,14 @@ export function createVerdictWatches({
       const current = get(problemId);
       if (current !== null) set(problemId, checkAgain(current, now()));
     },
+    retrySave(problemId) {
+      const current = get(problemId);
+      if (current !== null) set(problemId, retrySave(current));
+    },
     resume(problemId) {
       get(problemId);
       if (!scheduled.has(problemId) && !inFlight.has(problemId)) schedule(problemId);
+      scheduleSave(problemId);
     },
     checkSoon() {
       for (const [problemId, watch] of watches) {

@@ -8,13 +8,16 @@ interface ProblemHeadingProps {
   problem: WorkspaceProblem | null;
   /** Null until the capture script sends the problem's page. */
   statement: WorkspaceStatement | null;
+  /** Tried and not solved yet: the problem is on Today's upsolve queue. */
+  inUpsolveQueue?: boolean;
 }
 
 /**
  * The top bar's title: the id, name and rating chip, with the tags and limits
- * underneath. The name comes from the sync, else from the captured statement.
+ * underneath, and whether it's in the upsolve queue (the workspace mockup).
+ * The name comes from the sync, else from the captured statement.
  */
-export function ProblemHeading({ problemId, problem, statement }: ProblemHeadingProps) {
+export function ProblemHeading({ problemId, problem, statement, inUpsolveQueue = false }: ProblemHeadingProps) {
   const name = problem?.name ?? (statement ? nameFromTitle(statement.title) : null);
   const rating = problem?.rating ?? null;
   const timeLimitMs = statement?.timeLimitMs ?? null;
@@ -23,6 +26,7 @@ export function ProblemHeading({ problemId, problem, statement }: ProblemHeading
     ...(problem?.tags ?? []),
     ...(timeLimitMs === null ? [] : [formatTimeLimit(timeLimitMs)]),
     ...(memoryLimitMb === null ? [] : [formatMemoryLimit(memoryLimitMb)]),
+    ...(inUpsolveQueue ? ["in your upsolve queue"] : []),
   ];
 
   return (

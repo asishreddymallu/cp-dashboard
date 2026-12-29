@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 import type { WatchedSubmission } from "@/lib/codeforces/watch-protocol";
 import {
   applyReply,
+  applySolutionReply,
   refuseOrNote,
   refuseSubmit,
+  startSaving,
   startWatch,
   stopChecking,
   type WatchState,
@@ -138,3 +140,69 @@ describe("VerdictBar", () => {
     expect(html.match(/role="status"/g)).toHaveLength(1);
   });
 });
+
+describe("VerdictBar on GitHub and the upsolve queue", () => {
+  const SENT = { language: "cpp" as const, code: "int main() {}\n" };
+  const COMMIT = "https://github.com/someone/cp-solutions/commit/0123456789abcdef0123456789abcdef01234567";
+
+  function accepted(): WatchState {
+    return applyReply(
+      startWatch("2305C", PRESS, "filled", true, SENT),
+      { ok: true, handle: "Asish_Uchiha", since: PRESS / 1000 - 5, submission: seen({ verdict: "OK" }), saved: true },
+      PRESS + 3_000,
+    );
+  }
+
+  test("promises the mockup's line while waiting", () => {
+    const waiting = applyReply(
+      startWatch("2305C", PRESS, "filled", true, SENT),
+      { ok: true, handle: "Asish_Uchiha", since: PRESS / 1000 - 5, submission: null, saved: false },
+      PRESS + 500,
+    );
+    expect(visibleTextOf(bar(waiting))).toContain("On Accepted: saved to GitHub, cleared from upsolve");
+  });
+
+  test("links the commit in a new tab and says the queue was cleared", () => {
+    const saved = applySolutionReply(startSaving(accepted()), {
+      ok: true,
+      solution: { status: "committed", url: COMMIT, path: "codeforces/2305/C.cpp" },
+      clearedFromUpsolve: true,
+    });
+    const html = bar(saved);
+    const link = html.match(/<a[^>]*github\.com[^>]*>/)?.[0] ?? "";
+
+    expect(link).toContain(`href="${COMMIT}"`);
+    expect(link).toContain('target="_blank"');
+    expect(visibleTextOf(html)).toContain("Saved to GitHub ↗·cleared from upsolve");
+    expect(spokenTextOf(html)).toContain("Saved to GitHub  (opens in a new tab)");
+  });
+
+  test("offers Retry when the save didn't get through, and calls back on it", () => {
+    let retried = 0;
+    const failed = applySolutionReply(startSaving(accepted()), {
+      ok: false,
+      error: "Supabase couldn't keep the solution: timeout",
+      retryable: false,
+    });
+    const element = VerdictBar({ watch: failed, onCheckAgain: noop, onRetrySave: () => (retried += 1) });
+    const html = renderHtml(element);
+
+    expect(visibleTextOf(html)).toContain("Not saved to GitHub: Supabase couldn't keep the solution: timeout");
+    expect(html).toMatch(/<button[^>]*>Retry<\/button>/);
+    findRetry(element)?.();
+    expect(retried).toBe(1);
+  });
+});
+
+/** The Retry button's click handler, found in the element tree the bar returns. */
+function findRetry(node: unknown): (() => void) | undefined {
+  if (typeof node !== "object" || node === null) return undefined;
+  const props = (node as { props?: Record<string, unknown> }).props;
+  if (props?.onRetrySave instanceof Function) return props.onRetrySave as () => void;
+  const children = props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findRetry(child);
+    if (found) return found;
+  }
+  return undefined;
+}
