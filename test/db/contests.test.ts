@@ -231,22 +231,72 @@ describe("cp_upsolve_queue and rounds", () => {
   });
 });
 
-describe("cp_contest_results", () => {
-  it("keeps one result per round, with a rank that's a place", async () => {
+describe("cp_contest_standings", () => {
+  it("lets one request at a time fetch a round's standings", async () => {
+    const claims = await asServer(async (tx) => {
+      await tx.exec(`insert into public.cp_contest_standings (platform, contest_id) values ('cf', '2301')`);
+      // The claim the store makes: no fetch under way, or its lease is over.
+      const claim = async () => {
+        const { rows } = await tx.query(
+          `update public.cp_contest_standings set fetching_until = now() + interval '1 minute'
+           where contest_id = '2301' and (fetching_until is null or fetching_until < now())
+           returning contest_id`,
+        );
+        return rows.length;
+      };
+      return [await claim(), await claim()];
+    });
+    expect(claims).toEqual([1, 0]);
+  });
+
+  it("keeps the problems and lines as lists", async () => {
     await expect(
       asServer((tx) =>
-        tx.exec(`insert into public.cp_contest_results (platform, contest_id, rank) values ('cf', '2301', 0)`),
+        tx.exec(`insert into public.cp_contest_standings (platform, contest_id, rows) values ('cf', '2301', '{}')`),
+      ),
+    ).rejects.toThrow(/check constraint/);
+  });
+});
+
+describe("cp_friend_lists", () => {
+  it("keeps one list per platform, from the API or the env var", async () => {
+    await expect(
+      asServer((tx) =>
+        tx.exec(`insert into public.cp_friend_lists (platform, source) values ('cf', 'scraped')`),
       ),
     ).rejects.toThrow(/check constraint/);
     const rows = await asServer(async (tx) => {
       await tx.exec(`
-        insert into public.cp_contest_results (platform, contest_id, rank) values ('cf', '2301', null);
-        insert into public.cp_contest_results (platform, contest_id, rank) values ('cf', '2301', 812)
-          on conflict (platform, contest_id) do update set rank = excluded.rank, checked_at = now();
+        insert into public.cp_friend_lists (platform, source, friends) values ('cf', 'env', '[]');
+        insert into public.cp_friend_lists (platform, source, friends)
+        values ('cf', 'api', '[{"handle":"tourist","rating":3800}]')
+        on conflict (platform) do update set source = excluded.source, friends = excluded.friends;
       `);
-      const { rows } = await tx.query<{ rank: number }>("select rank from public.cp_contest_results");
+      const { rows } = await tx.query<{ source: string; friends: unknown }>("select source, friends from public.cp_friend_lists");
       return rows;
     });
-    expect(rows).toEqual([{ rank: 812 }]);
+    expect(rows).toEqual([{ source: "api", friends: [{ handle: "tourist", rating: 3800 }] }]);
+  });
+});
+
+describe("cp_take_api_slot", () => {
+  it("gives each caller its own moment, 2 s after the last", async () => {
+    const gaps = await asServer(async (tx) => {
+      const slots: number[] = [];
+      for (let call = 0; call < 3; call += 1) {
+        const { rows } = await tx.query<{ slot: Date }>("select public.cp_take_api_slot('cf', 2000) as slot");
+        slots.push(rows[0]?.slot.getTime() ?? 0);
+      }
+      return [slots[1]! - slots[0]!, slots[2]! - slots[1]!];
+    });
+    expect(gaps.every((gap) => gap >= 2000 && gap < 2100)).toBe(true);
+  });
+
+  it("is the server's alone", async () => {
+    for (const role of ["anon", "authenticated"] as const) {
+      await expect(
+        asRole(db, role, null, (tx) => tx.query("select public.cp_take_api_slot('cf', 2000)")),
+      ).rejects.toThrow(/permission denied/);
+    }
   });
 });

@@ -32,6 +32,7 @@ describe("SECRET_NAMES", () => {
       "STATEMENT_CAPTURE_TOKEN",
       "VERCEL_OIDC_TOKEN",
       "GITHUB_SOLUTIONS_TOKEN",
+      "CF_API_SECRET",
     ]);
   });
 });

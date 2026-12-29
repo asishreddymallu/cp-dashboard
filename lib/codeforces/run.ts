@@ -5,6 +5,7 @@ import { commitPendingSolutions } from "@/lib/solutions/save";
 import { createSupabaseSolutionsStore } from "@/lib/solutions/store";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createCodeforcesClient } from "./api";
+import { createApiSlot } from "./api-slot";
 import { createSupabaseSyncStore } from "./store";
 import { runCodeforcesSync, type SyncResult } from "./sync";
 
@@ -23,7 +24,8 @@ export async function syncCodeforces(): Promise<SyncResult> {
   const supabase = createAdminClient({ supabaseUrl, secretKey });
   const result = await runCodeforcesSync({
     store: createSupabaseSyncStore(supabase),
-    makeClient: (deadline) => createCodeforcesClient({ deadline }),
+    // Its requests share the 2 s slot with the verdict watch and the standings fetch.
+    makeClient: (deadline) => createCodeforcesClient({ deadline, reserve: createApiSlot(supabase) }),
     ownerUserId,
   });
   if (result.status === "done") {

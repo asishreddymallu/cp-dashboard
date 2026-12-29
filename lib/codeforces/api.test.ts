@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { fakeFetch, jsonResponse, requestHeaders, textResponse } from "@/test/fake-fetch";
 import contestList from "@/test/fixtures/codeforces/contest.list.json";
@@ -148,7 +149,7 @@ describe("Codeforces API requests", () => {
       }),
     );
 
-    const standings = await clientWith(fetchFn).contestStandings(2301, "asish_uchiha");
+    const standings = await clientWith(fetchFn).contestStandings(2301, ["asish_uchiha", "Tourist"]);
 
     // Codeforces refuses any other parameter on a regular round's standings.
     expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/contest.standings?contestId=2301");
@@ -157,7 +158,8 @@ describe("Codeforces API requests", () => {
       ["A", 500],
       ["B", 1000],
     ]);
-    expect(standings.mine).toMatchObject({ rank: 812, problemResults: [{ points: 500 }, { rejectedAttemptCount: 2 }] });
+    expect(standings.rows.map((row) => row.rank)).toEqual([1, 812]);
+    expect(standings.rows[1]).toMatchObject({ problemResults: [{ points: 500 }, { rejectedAttemptCount: 2 }] });
   });
 
   it("answers no line when the standings don't list you", async () => {
@@ -167,15 +169,81 @@ describe("Codeforces API requests", () => {
         result: { contest: { id: 1, name: "x", phase: "FINISHED", durationSeconds: 60 }, problems: [], rows: [] },
       }),
     );
-    await expect(clientWith(fetchFn).contestStandings(1, "Asish_Uchiha")).resolves.toMatchObject({ mine: null });
+    await expect(clientWith(fetchFn).contestStandings(1, ["Asish_Uchiha"])).resolves.toMatchObject({ rows: [] });
   });
 
   it("refuses a reply too long to read, without retrying", async () => {
     const fetchFn = fakeFetch(() => textResponse("{}", 200, { "content-length": String(MAX_REPLY_CHARS + 1) }));
-    const error = await rejection(clientWith(fetchFn).contestStandings(1, "Asish_Uchiha"));
+    const error = await rejection(clientWith(fetchFn).contestStandings(1, ["Asish_Uchiha"]));
     expect(error.message).toMatch(/reply over 64 MB, not read/);
     expect(error.retryable).toBe(false);
     expect(fetchFn.calls).toHaveLength(1);
+  });
+
+  it("signs user.friends with the API key, as Codeforces documents", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ status: "OK", result: ["tourist", "Benq"] }));
+    const client = createCodeforcesClient({
+      fetch: fetchFn,
+      now: () => 1_798_554_900_000,
+      sleep: async () => {},
+      auth: { key: "key123", secret: "secret456" },
+    });
+
+    await expect(client.userFriends()).resolves.toEqual(["tourist", "Benq"]);
+
+    const url = new URL(fetchFn.calls[0]?.url ?? "");
+    expect(url.pathname).toBe("/api/user.friends");
+    expect(Object.fromEntries([...url.searchParams].filter(([name]) => name !== "apiSig"))).toEqual({
+      onlyOnline: "false",
+      apiKey: "key123",
+      time: "1798554900",
+    });
+    const sig = url.searchParams.get("apiSig") ?? "";
+    const rand = sig.slice(0, 6);
+    expect(sig).toMatch(/^\d{6}[0-9a-f]{128}$/);
+    expect(sig.slice(6)).toBe(
+      createHash("sha512").update(`${rand}/user.friends?apiKey=key123&onlyOnline=false&time=1798554900#secret456`).digest("hex"),
+    );
+  });
+
+  it("refuses user.friends without a key, before sending anything", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ status: "OK", result: [] }));
+    const error = await rejection(clientWith(fetchFn).userFriends());
+    expect(error.message).toMatch(/CF_API_KEY or CF_API_SECRET isn't set/);
+    expect(fetchFn.calls).toHaveLength(0);
+  });
+
+  it("reads ratings for many handles in one request, and none for none", async () => {
+    const fetchFn = fakeFetch(() =>
+      jsonResponse({ status: "OK", result: [{ handle: "tourist", rating: 3800 }, { handle: "newbie" }] }),
+    );
+    const client = clientWith(fetchFn);
+    await expect(client.userInfo(["tourist", "newbie"])).resolves.toEqual([
+      { handle: "tourist", rating: 3800 },
+      { handle: "newbie" },
+    ]);
+    expect(fetchFn.calls[0]?.url).toBe("https://codeforces.com/api/user.info?handles=tourist%3Bnewbie");
+    await expect(client.userInfo([])).resolves.toEqual([]);
+    expect(fetchFn.calls).toHaveLength(1);
+  });
+
+  it("waits for the slot it shares with the rest of the app", async () => {
+    let clock = 1_000_000;
+    const sleeps: number[] = [];
+    const fetchFn = fakeFetch(() => jsonResponse(userRating));
+    const client = createCodeforcesClient({
+      fetch: fetchFn,
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      reserve: async () => clock + 1_500,
+    });
+
+    await client.userRating("Asish_Uchiha");
+
+    expect(sleeps).toEqual([1_500]);
   });
 
   it("identifies itself honestly and never caches", async () => {

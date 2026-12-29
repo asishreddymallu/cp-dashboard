@@ -25,19 +25,69 @@ alter table public.cp_statements
 alter table public.cp_drafts
   add column created_at timestamptz not null default now();
 
--- Your place in a round, from "Check my rank" during it or the standings
--- after. rank is null when the standings didn't list you. Each check reads
--- the round's whole standings (Codeforces serves no smaller answer), so
--- checked_at spaces them out.
-create table public.cp_contest_results (
+-- A round's standings as the contest view shows them: your line and your
+-- Codeforces friends' lines, cut from the round's whole standings. Codeforces
+-- serves a regular round's standings only whole (no handle filter): 7 MB for
+-- a Div. 3, several times that for a Div. 2. So they're fetched at most once
+-- every 5 minutes per round, shared by every open tab; fetching_until is a
+-- short lease, so two requests never fetch at once. phase is the round's
+-- phase at the fetch: FINISHED means the table is final.
+create table public.cp_contest_standings (
   platform text not null check (platform in ('cf', 'lc', 'ac')),
   contest_id text not null,
-  rank integer check (rank > 0),
-  points real,
-  penalty integer check (penalty >= 0),
-  checked_at timestamptz not null default now(),
+  phase text,
+  -- [{ index, name, points }]
+  problems jsonb not null default '[]'::jsonb check (jsonb_typeof(problems) = 'array'),
+  -- [{ handles, rank, points, penalty, yours, results: [{ points, rejected, preliminary, time }] }]
+  rows jsonb not null default '[]'::jsonb check (jsonb_typeof(rows) = 'array'),
+  fetched_at timestamptz,
+  fetching_until timestamptz,
+  last_error text check (char_length(last_error) <= 300),
   primary key (platform, contest_id)
 );
+
+-- Your Codeforces friends, with their ratings for the rank colours: from
+-- user.friends with your API key, or CF_FRIEND_HANDLES when there's none.
+-- Read again once a day. friends: [{ handle, rating }], rating null when unrated.
+create table public.cp_friend_lists (
+  platform text primary key check (platform in ('cf', 'lc', 'ac')),
+  source text not null check (source in ('api', 'env')),
+  friends jsonb not null default '[]'::jsonb check (jsonb_typeof(friends) = 'array'),
+  fetched_at timestamptz not null default now()
+);
+
+-- Codeforces allows one API request every 2 s from a client. The sync, the
+-- verdict watch and the standings fetch run in separate functions, so they
+-- share this slot: each takes the next free moment before calling, and waits
+-- for it. Only the server (service_role) may take one.
+create table private.cp_api_gate (
+  platform text primary key,
+  next_at timestamptz not null
+);
+revoke all on table private.cp_api_gate from public;
+
+create function public.cp_take_api_slot(p_platform text, p_gap_ms integer)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  slot timestamptz;
+begin
+  insert into private.cp_api_gate (platform, next_at)
+  values (p_platform, clock_timestamp())
+  on conflict (platform) do nothing;
+  -- The row lock makes concurrent callers queue: each gets its own slot.
+  update private.cp_api_gate
+  set next_at = greatest(next_at, clock_timestamp()) + make_interval(secs => p_gap_ms / 1000.0)
+  where platform = p_platform
+  returning next_at - make_interval(secs => p_gap_ms / 1000.0) into slot;
+  return slot;
+end;
+$fn$;
+revoke all on function public.cp_take_api_slot(text, integer) from public, anon, authenticated;
+grant execute on function public.cp_take_api_slot(text, integer) to service_role;
 
 -- Finding a round's contestant submissions, for cp_my_contests.
 create index cp_submissions_contest_idx on public.cp_submissions (platform, contest_id)
@@ -146,14 +196,20 @@ where e.last_attempt_at > now() - interval '60 days'
 
 -- Access, as in milestone 3 ------------------------------------------------------
 
-revoke all on table public.cp_contest_results, public.cp_my_contests from anon, authenticated;
+revoke all on table public.cp_contest_standings, public.cp_friend_lists, public.cp_my_contests
+from anon, authenticated;
 
-grant select on table public.cp_contest_results, public.cp_my_contests to authenticated;
+grant select on table public.cp_contest_standings, public.cp_friend_lists, public.cp_my_contests
+to authenticated;
 
-grant all on table public.cp_contest_results, public.cp_my_contests to service_role;
+grant all on table public.cp_contest_standings, public.cp_friend_lists, public.cp_my_contests
+to service_role;
 
-alter table public.cp_contest_results enable row level security;
+alter table public.cp_contest_standings enable row level security;
+alter table public.cp_friend_lists enable row level security;
 
 -- Read-only for the owner. With no write policies, only service_role writes.
-create policy "Owner reads" on public.cp_contest_results
+create policy "Owner reads" on public.cp_contest_standings
+  for select to authenticated using ((select private.is_owner()));
+create policy "Owner reads" on public.cp_friend_lists
   for select to authenticated using ((select private.is_owner()));

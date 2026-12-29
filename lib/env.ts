@@ -184,3 +184,39 @@ export function gitHubSolutionsProblem(env: EnvSource = process.env): string | n
   ].filter((problem) => problem !== null);
   return problems.length === 0 ? null : problems.join("; ");
 }
+
+/** Codeforces API keys are long random strings; shorter values are treated as unset. */
+const MIN_CF_KEY_LENGTH = 16;
+/** Codeforces handles: letters, digits, "_", "-" and ".", 3 to 24 characters. */
+const CF_HANDLE = /^[A-Za-z0-9_.-]{3,24}$/;
+/** More friends than a standings table can show sensibly. */
+export const MAX_FRIEND_HANDLES = 100;
+
+/**
+ * Your Codeforces API key and secret (Codeforces → Settings → API), for
+ * user.friends; null when either is missing or too short to be one.
+ */
+export function readCodeforcesAuth(env: EnvSource = process.env): { key: string; secret: string } | null {
+  const key = env.CF_API_KEY?.trim();
+  const secret = env.CF_API_SECRET?.trim();
+  if (!key || !secret || key.length < MIN_CF_KEY_LENGTH || secret.length < MIN_CF_KEY_LENGTH) return null;
+  return { key, secret };
+}
+
+/**
+ * The friends to show without an API key: CF_FRIEND_HANDLES, handles split
+ * by commas or spaces. Anything that isn't a handle is left out, each handle
+ * once (whatever its case), at most MAX_FRIEND_HANDLES.
+ */
+export function readFriendHandles(env: EnvSource = process.env): string[] {
+  const seen = new Set<string>();
+  return (env.CF_FRIEND_HANDLES ?? "")
+    .split(/[\s,;]+/)
+    .filter((handle) => {
+      const key = handle.toLowerCase();
+      if (!CF_HANDLE.test(handle) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, MAX_FRIEND_HANDLES);
+}

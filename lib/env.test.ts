@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   readCaptureToken,
+  readCodeforcesAuth,
   readCronSecret,
+  readFriendHandles,
   gitHubSolutionsProblem,
   readGitHubSolutionsEnv,
   readJudge0Env,
@@ -235,5 +237,41 @@ describe("gitHubSolutionsProblem", () => {
   test("names the one that's missing", () => {
     expect(gitHubSolutionsProblem({ GITHUB_SOLUTIONS_TOKEN: TOKEN })).toBe("set GITHUB_SOLUTIONS_REPO");
     expect(gitHubSolutionsProblem({ GITHUB_SOLUTIONS_REPO: "a/b" })).toBe("set GITHUB_SOLUTIONS_TOKEN");
+  });
+});
+
+describe("readCodeforcesAuth", () => {
+  const KEY = "0123456789abcdef0123456789abcdef01234567";
+  const SECRET = "fedcba9876543210fedcba9876543210fedcba98";
+
+  test("returns the key and secret, trimmed", () => {
+    expect(readCodeforcesAuth({ CF_API_KEY: ` ${KEY} `, CF_API_SECRET: SECRET })).toEqual({ key: KEY, secret: SECRET });
+  });
+
+  test("returns null when either is missing or too short to be a key", () => {
+    expect(readCodeforcesAuth({})).toBeNull();
+    expect(readCodeforcesAuth({ CF_API_KEY: KEY })).toBeNull();
+    expect(readCodeforcesAuth({ CF_API_KEY: KEY, CF_API_SECRET: "short" })).toBeNull();
+  });
+});
+
+describe("readFriendHandles", () => {
+  test("splits handles on commas and spaces, once each, leaving out what isn't a handle", () => {
+    expect(readFriendHandles({ CF_FRIEND_HANDLES: " tourist, Benq  jiangly;TOURIST, a, bad handle!, x.y-z_1 " })).toEqual([
+      "tourist",
+      "Benq",
+      "jiangly",
+      "bad",
+      "x.y-z_1",
+    ]);
+  });
+
+  test("is empty when unset", () => {
+    expect(readFriendHandles({})).toEqual([]);
+  });
+
+  test("keeps at most 100", () => {
+    const many = Array.from({ length: 150 }, (_, index) => `user${index}`).join(",");
+    expect(readFriendHandles({ CF_FRIEND_HANDLES: many })).toHaveLength(100);
   });
 });

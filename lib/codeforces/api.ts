@@ -1,3 +1,4 @@
+import { createHash, randomInt } from "node:crypto";
 import { z } from "zod";
 import { fetchWithTimeout, parseJson, type FetchFn } from "@/lib/probe/run";
 
@@ -94,11 +95,13 @@ const standingsRowSchema = z.object({
       rejectedAttemptCount: z.number().int(),
       /** PRELIMINARY while the round runs on pretests, FINAL after. */
       type: z.string(),
+      /** When it was solved, in seconds from the party's start. */
+      bestSubmissionTimeSeconds: z.number().int().optional(),
     }),
   ),
 });
 
-/** The rows are checked one at a time: a big round has tens of thousands, and only yours is read. */
+/** The rows are checked one at a time: a big round has tens of thousands, and only the wanted ones are read. */
 const standingsSchema = z.object({
   contest: contestSchema,
   problems: z.array(problemSchema),
@@ -121,12 +124,27 @@ export type CfRatingChange = z.infer<typeof ratingChangeSchema>;
 export type CfContest = z.infer<typeof contestSchema>;
 export type CfStandingsRow = z.infer<typeof standingsRowSchema>;
 
-/** A round's standings as the dashboard keeps them: the round, its problems, and your line. */
+/** A round's standings as the dashboard keeps them: the round, its problems, and the wanted lines. */
 export interface CfStandings {
   contest: CfContest;
   problems: CfProblem[];
-  /** Your line, or null when the standings don't list you. */
-  mine: CfStandingsRow | null;
+  /** The lines of the parties with a wanted handle, in standings order. */
+  rows: CfStandingsRow[];
+}
+
+const handleSchema = z.string().min(1);
+const userInfoSchema = z.array(z.object({ handle: z.string(), rating: z.number().int().optional() }));
+
+export interface CfUserRating {
+  handle: string;
+  /** Absent for an account that has never been rated. */
+  rating?: number;
+}
+
+/** Your API key, from Codeforces' settings: some methods (user.friends) need a signed request. */
+export interface CodeforcesAuth {
+  key: string;
+  secret: string;
 }
 
 /** A failed API call. `retryable` says whether a later run may succeed where this one didn't. */
@@ -155,10 +173,15 @@ export interface CodeforcesClient {
   contestList(): Promise<CfContest[]>;
   /**
    * A round's whole standings, as Codeforces now serves a regular round's
-   * only (no handle filter, no paging): 7 MB for a Div. 3, several times that
-   * for a big Div. 2. Keeps the round, its problems and `handle`'s line.
+   * only (no handle filter, no paging, no key): 7 MB for a Div. 3, several
+   * times that for a big Div. 2. Keeps the round, its problems and the lines
+   * of the parties with one of `handles` (any case).
    */
-  contestStandings(contestId: number, handle: string): Promise<CfStandings>;
+  contestStandings(contestId: number, handles: readonly string[]): Promise<CfStandings>;
+  /** Your friends' handles: a signed request, so it needs the client's auth. */
+  userFriends(): Promise<string[]>;
+  /** The handles' ratings, in one request. */
+  userInfo(handles: readonly string[]): Promise<CfUserRating[]>;
 }
 
 export interface CodeforcesClientOptions {
@@ -167,6 +190,14 @@ export interface CodeforcesClientOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Epoch ms by which every request must be over; attempts and retries shrink to fit. */
   deadline?: number;
+  /**
+   * The moment (epoch ms) this request may start, from the slot the sync,
+   * the verdict watch and the standings fetch share (cp_take_api_slot), so
+   * together they keep to one request every 2 s.
+   */
+  reserve?: () => Promise<number>;
+  /** For user.friends. */
+  auth?: CodeforcesAuth;
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; retryable: boolean; message: string };
@@ -187,9 +218,26 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
   let nextStartAt = Number.NEGATIVE_INFINITY;
 
   async function takeTurn(): Promise<void> {
-    const delay = nextStartAt - now();
+    let startAt = nextStartAt;
+    if (options.reserve) startAt = Math.max(startAt, await options.reserve());
+    const delay = startAt - now();
     if (delay > 0) await sleep(delay);
     nextStartAt = now() + CF_MIN_GAP_MS;
+  }
+
+  /** Adds apiKey, time and apiSig, as Codeforces' API documentation says to sign a request. */
+  function signed(method: string, params: Record<string, string>): Record<string, string> {
+    if (!options.auth) {
+      throw new CodeforcesApiError(`${method}: needs an API key, and CF_API_KEY or CF_API_SECRET isn't set`, false);
+    }
+    const all = { ...params, apiKey: options.auth.key, time: String(Math.floor(now() / 1000)) };
+    const sorted = Object.entries(all)
+      .sort(([a, x], [b, y]) => (a === b ? x.localeCompare(y) : a.localeCompare(b)))
+      .map(([name, value]) => `${name}=${value}`)
+      .join("&");
+    const rand = String(randomInt(100_000, 1_000_000));
+    const hash = createHash("sha512").update(`${rand}/${method}?${sorted}#${options.auth.secret}`).digest("hex");
+    return { ...all, apiSig: `${rand}${hash}` };
   }
 
   async function attemptOnce<T>(url: string, schema: z.ZodType<T>, timeoutMs: number): Promise<Outcome<T>> {
@@ -245,9 +293,17 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
       ),
     userRating: (handle) => call("user.rating", { handle }, ratingChangesSchema),
     contestList: () => call("contest.list", { gym: "false" }, contestsSchema),
-    async contestStandings(contestId, handle) {
+    async contestStandings(contestId, handles) {
       const { contest, problems, rows } = await call("contest.standings", { contestId: String(contestId) }, standingsSchema);
-      return { contest, problems, mine: rowOf(rows, handle) };
+      return { contest, problems, rows: rowsOf(rows, handles) };
+    },
+    async userFriends() {
+      // Signed inside the call, so a missing key fails before anything is sent.
+      return call("user.friends", signed("user.friends", { onlyOnline: "false" }), z.array(handleSchema));
+    },
+    async userInfo(handles) {
+      if (handles.length === 0) return [];
+      return call("user.info", { handles: handles.join(";") }, userInfoSchema);
     },
   };
 }
@@ -256,20 +312,23 @@ function tooLong(): { ok: false; retryable: false; message: string } {
   return { ok: false, retryable: false, message: `reply over ${MAX_REPLY_CHARS / 1_000_000} MB, not read` };
 }
 
-/** `handle`'s line in a round's standings (handles match whatever their case), checked; null when it isn't there. */
-function rowOf(rows: readonly unknown[], handle: string): CfStandingsRow | null {
-  const wanted = handle.toLowerCase();
-  const row = rows.find((candidate) => {
+/**
+ * The lines of parties with one of `handles` (handles match whatever their
+ * case), checked, in standings order. Only those are checked: the rest of a
+ * big round's tens of thousands of lines are passed over unread.
+ */
+function rowsOf(rows: readonly unknown[], handles: readonly string[]): CfStandingsRow[] {
+  const wanted = new Set(handles.map((handle) => handle.toLowerCase()));
+  return rows.flatMap((candidate) => {
     const members = (candidate as { party?: { members?: unknown } } | null)?.party?.members;
-    return (
+    const ours =
       Array.isArray(members) &&
-      members.some((member) => (member as { handle?: unknown } | null)?.handle?.toString().toLowerCase() === wanted)
-    );
+      members.some((member) => wanted.has(String((member as { handle?: unknown } | null)?.handle ?? "").toLowerCase()));
+    if (!ours) return [];
+    const parsed = standingsRowSchema.safeParse(candidate);
+    if (!parsed.success) throw new CodeforcesApiError("contest.standings: a line came in an unexpected shape", false);
+    return [parsed.data];
   });
-  if (row === undefined) return null;
-  const parsed = standingsRowSchema.safeParse(row);
-  if (!parsed.success) throw new CodeforcesApiError(`contest.standings: unexpected shape for ${handle}'s line`, false);
-  return parsed.data;
 }
 
 function readReply<T>(status: number, body: string, schema: z.ZodType<T>): Outcome<T> {

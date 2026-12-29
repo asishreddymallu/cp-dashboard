@@ -33,7 +33,8 @@ describe("syncCodeforces", () => {
     expect(options.ownerUserId).toBe(OWNER);
 
     options.makeClient(1_234);
-    expect(createCodeforcesClient).toHaveBeenCalledWith({ deadline: 1_234 });
+    // Its requests take the 2 s slot the verdict watch and the standings fetch share.
+    expect(createCodeforcesClient).toHaveBeenCalledWith({ deadline: 1_234, reserve: expect.any(Function) });
   });
 
   it("refuses to run, naming what's missing, when it isn't configured", async () => {

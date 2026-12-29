@@ -17,7 +17,8 @@ const CP_TABLES = [
   "cp_templates",
   "cp_solutions",
   "cp_upsolve_dismissals",
-  "cp_contest_results",
+  "cp_contest_standings",
+  "cp_friend_lists",
 ] as const;
 /** A column each table has, for the UPDATE check: templates belong to no platform. */
 const columnOf = (table: (typeof CP_TABLES)[number]) => (table === "cp_templates" ? "language" : "platform");
@@ -89,8 +90,11 @@ const SEED = `
 
   insert into public.cp_upsolve_dismissals (platform, problem_id) values ('cf', '2227B');
 
-  insert into public.cp_contest_results (platform, contest_id, rank, points, penalty)
-  values ('cf', '1985', 1234, 3, 82);
+  insert into public.cp_contest_standings (platform, contest_id, phase, fetched_at)
+  values ('cf', '1985', 'FINISHED', now());
+
+  insert into public.cp_friend_lists (platform, source, friends)
+  values ('cf', 'env', '[{"handle":"tourist","rating":3800}]');
 `;
 
 let db: PGlite;
