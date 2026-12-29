@@ -17,6 +17,7 @@ const CP_TABLES = [
   "cp_templates",
   "cp_solutions",
   "cp_upsolve_dismissals",
+  "cp_contest_results",
 ] as const;
 /** A column each table has, for the UPDATE check: templates belong to no platform. */
 const columnOf = (table: (typeof CP_TABLES)[number]) => (table === "cp_templates" ? "language" : "platform");
@@ -28,6 +29,7 @@ const CP_VIEWS = [
   "cp_solved_by_rating",
   "cp_daily_accepted",
   "cp_upsolve_queue",
+  "cp_my_contests",
 ] as const;
 const CP_RELATIONS = [...CP_TABLES, ...CP_VIEWS];
 
@@ -86,6 +88,9 @@ const SEED = `
   values ('cf', 102, '4A', 'cpp', 'int main() {}');
 
   insert into public.cp_upsolve_dismissals (platform, problem_id) values ('cf', '2227B');
+
+  insert into public.cp_contest_results (platform, contest_id, rank, points, penalty)
+  values ('cf', '1985', 1234, 3, 82);
 `;
 
 let db: PGlite;
