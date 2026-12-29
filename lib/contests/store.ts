@@ -73,6 +73,7 @@ const submissionRowsSchema = z.array(
     problem_id: z.string(),
     verdict: z.string(),
     judged_on_pretests: z.boolean(),
+    passed_test_count: z.number().int().nullable(),
     submitted_at: z.string(),
   }),
 );
@@ -198,7 +199,7 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
         submissionRowsSchema,
         supabase
           .from("cp_submissions")
-          .select("problem_id, verdict, judged_on_pretests, submitted_at")
+          .select("problem_id, verdict, judged_on_pretests, passed_test_count, submitted_at")
           .eq("platform", CF_PLATFORM)
           .eq("contest_id", contestId)
           .eq("in_contest", true)
@@ -209,6 +210,7 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
         problemId: row.problem_id,
         verdict: row.verdict,
         judgedOnPretests: row.judged_on_pretests,
+        passedTestCount: row.passed_test_count,
         submittedAt: row.submitted_at,
       }));
     },

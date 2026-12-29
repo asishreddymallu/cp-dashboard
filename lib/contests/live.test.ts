@@ -7,7 +7,14 @@ import { AFTER_END_MS, assembleView, liveState, type LiveDeps } from "./live";
 const START = Date.parse("2026-12-29T14:35:00.000Z");
 const NOW = START + 30 * 60_000;
 
-function cf(id: number, index: string, verdict: string | undefined, testset = "PRETESTS", contestId = 2301): CfSubmission {
+function cf(
+  id: number,
+  index: string,
+  verdict: string | undefined,
+  testset = "PRETESTS",
+  contestId = 2301,
+  passedTestCount = 5,
+): CfSubmission {
   return {
     id,
     contestId,
@@ -16,7 +23,7 @@ function cf(id: number, index: string, verdict: string | undefined, testset = "P
     author: { participantType: "CONTESTANT" },
     programmingLanguage: "C++20 (GCC 13-64)",
     verdict,
-    passedTestCount: 5,
+    passedTestCount,
     timeConsumedMillis: 46,
     memoryConsumedBytes: 0,
     testset,
@@ -45,6 +52,7 @@ function deps(overrides: Partial<LiveDeps> = {}): LiveDeps {
               problemId: row.problem_id,
               verdict: row.verdict,
               judgedOnPretests: row.judged_on_pretests,
+              passedTestCount: row.passed_test_count,
               submittedAt: row.submitted_at,
             });
             if (row.in_contest && row.contest_id) store.takingPart.add(row.contest_id);
@@ -109,6 +117,26 @@ describe("liveState", () => {
       },
     });
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a run that failed on test 1 as that, not as a wrong attempt, as Codeforces' standings count it", async () => {
+    client.userStatus.mockResolvedValueOnce([
+      cf(9, "A", "OK"),
+      cf(8, "B", "WRONG_ANSWER", "PRETESTS", 2301, 0),
+      cf(7, "B", "WRONG_ANSWER", "PRETESTS", 2301, 2),
+    ]);
+
+    const reply = await liveState({ contestId: "2301" }, deps());
+
+    expect(reply).toMatchObject({
+      ok: true,
+      view: {
+        problems: [
+          { index: "A", status: "pretests", wrongAttempts: 0, failedTest1: 0 },
+          { index: "B", status: "tried", wrongAttempts: 1, failedTest1: 1 },
+        ],
+      },
+    });
   });
 
   it("makes a running round yours when you open its view, though you neither registered nor submitted", async () => {

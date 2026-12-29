@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { WarnIcon } from "@/components/ui/icons";
 import { VerdictChip } from "@/components/ui/verdict-chip";
+import { attemptNotes } from "@/lib/contests/attempts";
 import { problemsEmptyText, standingsEmptyText } from "@/lib/contests/empty-states";
 import { contestEnd, contestFacts, contestState, formatStart } from "@/lib/contests/format";
 import type { LiveProblem, LiveView } from "@/lib/contests/live-protocol";
@@ -192,25 +193,31 @@ function ProblemRow({ problem }: { problem: LiveProblem }) {
 }
 
 function StatusChip({ problem }: { problem: LiveProblem }) {
-  const wrong = problem.wrongAttempts > 0 ? ` · ${problem.wrongAttempts} wrong` : "";
+  const notes = attemptNotes(problem);
   if (problem.status === "solved" || problem.status === "pretests") {
-    return <VerdictChip verdict="ok" label={`${STATUS_WORDS[problem.status]}${wrong}`} />;
+    return <VerdictChip verdict="ok" label={[STATUS_WORDS[problem.status], ...notes].join(" · ")} />;
   }
-  if (problem.status === "tried") return <VerdictChip verdict="bad" label={`${problem.wrongAttempts} wrong`} />;
+  if (problem.status === "tried") return <VerdictChip verdict="bad" label={notes.join(" · ")} />;
   if (problem.status === "testing") return <VerdictChip verdict="neutral" label="Testing" />;
   return <span className="text-meta text-text-muted">Not tried</span>;
 }
 
-/** A problem's status in a word or sign, for Today's panel: never colour alone. */
+/**
+ * A problem's status in a word or sign, for Today's panel: never colour
+ * alone. Tried and failed shows the wrong attempts Codeforces counts as −N,
+ * or a cross when every try failed on test 1 (which it doesn't count); the
+ * words for a screen reader say both.
+ */
 function StatusMark({ problem }: { problem: LiveProblem }) {
   const marks: Readonly<Record<LiveProblem["status"], { text: string; tone: string }>> = {
     solved: { text: "✓", tone: "text-ok" },
     pretests: { text: "✓", tone: "text-ok" },
-    tried: { text: `\u2212${problem.wrongAttempts}`, tone: "text-bad" },
+    tried: { text: problem.wrongAttempts > 0 ? `\u2212${problem.wrongAttempts}` : "✗", tone: "text-bad" },
     testing: { text: "…", tone: "text-text-muted" },
     none: { text: "", tone: "" },
   };
   const mark = marks[problem.status];
+  const notes = attemptNotes(problem);
   return (
     <>
       {mark.text ? (
@@ -218,7 +225,7 @@ function StatusMark({ problem }: { problem: LiveProblem }) {
           {mark.text}
         </span>
       ) : null}
-      <span className="sr-only">: {STATUS_WORDS[problem.status]}</span>
+      <span className="sr-only">: {[STATUS_WORDS[problem.status], ...notes].join(", ")}</span>
     </>
   );
 }

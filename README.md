@@ -249,7 +249,7 @@ Today lists the problems you tried and haven't solved, newest attempt first. "Tr
 Codeforces rounds only; AtCoder and LeetCode contests come in version 2.
 
 - **Before.** Today's banner shows the next round within a day: its start in India time, division, rules and length, a countdown, and **Register on Codeforces**. /contests lists every round in the next two weeks. Once the userscript has seen you registered (see "Statement capture"), the banner says so.
-- **During.** A round is yours when you're registered, have submitted to it as a contestant, or open its contest view while it runs. Today's banner becomes a live panel, and `/contests/<id>` shows the time left, the problems with their points and your status (solved, pretests passed, tried, testing), and your and your friends' standings. Opening a problem goes to the workspace, whose Submit opens the round's submit page and whose heading shows the time left.
+- **During.** A round is yours when you're registered, have submitted to it as a contestant, or open its contest view while it runs. Today's banner becomes a live panel, and `/contests/<id>` shows the time left, the problems with their points and your status (solved, pretests passed, tried, testing; a run that failed on test 1 shows as "failed test 1", not as a wrong attempt, because Codeforces doesn't count it as a rejected one), and your and your friends' standings. Opening a problem goes to the workspace, whose Submit opens the round's submit page and whose heading shows the time left.
 - **After.** The Last round card on Today (for 3 days) and the contest view keep the final friends table, your rank, what you solved and the rating change once Codeforces publishes it. /contests lists your recent rounds.
 
 How it stays current:

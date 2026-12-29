@@ -18,8 +18,10 @@ export interface LiveProblem {
   /** Its points in a round scored by points; null otherwise. */
   points: number | null;
   status: ProblemStatus;
-  /** Judged submissions that weren't Accepted, compile errors left out, as Codeforces counts them. */
+  /** Judged submissions that weren't Accepted, compile errors left out, as Codeforces counts them: failures on test 1 aren't among them. */
   wrongAttempts: number;
+  /** Runs before the first Accepted that failed on test 1: Codeforces doesn't count them as rejected attempts. */
+  failedTest1: number;
 }
 
 /** One problem's cell in a standings line, as Codeforces gives it. */

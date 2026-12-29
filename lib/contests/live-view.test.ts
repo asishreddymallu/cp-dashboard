@@ -11,8 +11,15 @@ const CONTEST = {
 };
 const at = (minutes: number) => new Date(CONTEST.startAt + minutes * 60_000).toISOString();
 
-function submission(problemId: string, verdict: string, minutes: number, judgedOnPretests = false): ContestSubmission {
-  return { problemId, verdict, judgedOnPretests, submittedAt: at(minutes) };
+/** `passedTestCount` is the tests passed before it stopped: 0 means it failed on test 1. */
+function submission(
+  problemId: string,
+  verdict: string,
+  minutes: number,
+  judgedOnPretests = false,
+  passedTestCount: number | null = 3,
+): ContestSubmission {
+  return { problemId, verdict, judgedOnPretests, submittedAt: at(minutes), passedTestCount };
 }
 
 const STANDINGS: CachedStandings = {
@@ -58,12 +65,79 @@ describe("statusOf", () => {
     ["not tried, a compile error aside", [submission("2301A", "COMPILATION_ERROR", 5)], "none", 0],
     ["not tried at all", [], "none", 0],
   ] as const)("%s", (_, submissions, status, wrongAttempts) => {
-    expect(statusOf(submissions)).toEqual({ status, wrongAttempts });
+    expect(statusOf(submissions)).toEqual({ status, wrongAttempts, failedTest1: 0 });
   });
 
   it("counts only the wrong attempts before the Accepted", () => {
     const after = [submission("2301A", "OK", 5), submission("2301A", "WRONG_ANSWER", 9)];
-    expect(statusOf(after)).toEqual({ status: "solved", wrongAttempts: 0 });
+    expect(statusOf(after)).toEqual({ status: "solved", wrongAttempts: 0, failedTest1: 0 });
+  });
+});
+
+/*
+ * Codeforces doesn't count a run that failed on test 1 as a rejected attempt:
+ * its standings' rejectedAttemptCount skips it (checked against round 2301's
+ * standings: 163 of 163 attempt counts, 12 of which this changes), as it
+ * skips a compile error. A run that got past test 1 and failed later counts.
+ */
+describe("statusOf and a failure on test 1", () => {
+  const onTest1 = (verdict: string, minutes: number) => submission("2301A", verdict, minutes, true, 0);
+
+  it("counts it apart from the wrong attempts, so the view can say 'failed test 1' instead", () => {
+    const tried = [onTest1("WRONG_ANSWER", 5), submission("2301A", "OK", 9)];
+
+    expect(statusOf(tried)).toEqual({ status: "solved", wrongAttempts: 0, failedTest1: 1 });
+  });
+
+  it("is still a try that failed when it's all you have", () => {
+    expect(statusOf([onTest1("WRONG_ANSWER", 5)])).toEqual({ status: "tried", wrongAttempts: 0, failedTest1: 1 });
+    expect(statusOf([onTest1("WRONG_ANSWER", 5), submission("2301A", "TESTING", 8)])).toEqual({
+      status: "testing",
+      wrongAttempts: 0,
+      failedTest1: 1,
+    });
+  });
+
+  it("counts a run that passed test 1 and failed a later one as a wrong attempt", () => {
+    const later = submission("2301A", "WRONG_ANSWER", 5, true, 1);
+
+    expect(statusOf([later])).toEqual({ status: "tried", wrongAttempts: 1, failedTest1: 0 });
+  });
+
+  it("keeps the two counts apart when you have both", () => {
+    const mixed = [
+      onTest1("WRONG_ANSWER", 3),
+      submission("2301A", "TIME_LIMIT_EXCEEDED", 5, true, 3),
+      onTest1("MEMORY_LIMIT_EXCEEDED", 7),
+      submission("2301A", "OK", 9),
+    ];
+
+    expect(statusOf(mixed)).toEqual({ status: "solved", wrongAttempts: 1, failedTest1: 2 });
+  });
+
+  it.each([
+    "WRONG_ANSWER",
+    "RUNTIME_ERROR",
+    "TIME_LIMIT_EXCEEDED",
+    "MEMORY_LIMIT_EXCEEDED",
+    "IDLENESS_LIMIT_EXCEEDED",
+    "PRESENTATION_ERROR",
+  ])("treats %s on test 1 that way", (verdict) => {
+    expect(statusOf([onTest1(verdict, 5)])).toMatchObject({ wrongAttempts: 0, failedTest1: 1 });
+  });
+
+  it("still counts a hack, and anything whose test count is unknown", () => {
+    expect(statusOf([onTest1("CHALLENGED", 5)])).toMatchObject({ wrongAttempts: 1, failedTest1: 0 });
+    expect(statusOf([submission("2301A", "WRONG_ANSWER", 5, true, null)])).toMatchObject({
+      wrongAttempts: 1,
+      failedTest1: 0,
+    });
+  });
+
+  it("leaves out a failure on test 1 made after the Accepted, like any other", () => {
+    const after = [submission("2301A", "OK", 5), onTest1("WRONG_ANSWER", 9)];
+
+    expect(statusOf(after)).toEqual({ status: "solved", wrongAttempts: 0, failedTest1: 0 });
   });
 });
 
@@ -76,6 +150,7 @@ describe("liveProblems", () => {
       [submission("2301C2", "WRONG_ANSWER", 30), submission("2301C1", "OK", 20, true)],
     );
 
+    expect(problems.every((problem) => problem.failedTest1 === 0)).toBe(true);
     expect(problems.map((problem) => [problem.index, problem.name, problem.points, problem.status])).toEqual([
       ["A", "First", 500, "none"],
       ["B", "Second (problemset)", 1000, "none"],

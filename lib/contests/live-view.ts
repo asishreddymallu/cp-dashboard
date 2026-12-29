@@ -4,6 +4,21 @@ import type { LiveProblem, LiveView, ProblemStatus, StandingsCell, StandingsTabl
 /** Verdicts that aren't a try at the problem, for counting wrong attempts as Codeforces does. */
 const NOT_TRIES: ReadonlySet<string> = new Set(["COMPILATION_ERROR", "SKIPPED"]);
 const PENDING = "TESTING";
+/**
+ * Verdicts that stop on a numbered test. Codeforces doesn't count one that
+ * stopped on test 1 as a rejected attempt (a first-test failure usually means
+ * the wrong file or problem was submitted): the standings' rejectedAttemptCount
+ * skips it, as checked against round 2301's standings. A hack (CHALLENGED) and
+ * anything else counts.
+ */
+const TEST_VERDICTS: ReadonlySet<string> = new Set([
+  "WRONG_ANSWER",
+  "RUNTIME_ERROR",
+  "TIME_LIMIT_EXCEEDED",
+  "MEMORY_LIMIT_EXCEEDED",
+  "IDLENESS_LIMIT_EXCEEDED",
+  "PRESENTATION_ERROR",
+]);
 
 export interface ContestInfo {
   contestId: string;
@@ -27,6 +42,8 @@ export interface ContestSubmission {
   problemId: string;
   verdict: string;
   judgedOnPretests: boolean;
+  /** Tests it passed before stopping, so 0 means it failed on test 1; null when Codeforces didn't say. */
+  passedTestCount: number | null;
   /** ISO time. */
   submittedAt: string;
 }
@@ -114,20 +131,35 @@ export function liveProblems(
     });
 }
 
-/** How a problem stands for you, from your submissions to it in the round. */
-export function statusOf(submissions: readonly ContestSubmission[]): { status: ProblemStatus; wrongAttempts: number } {
+/** A run that stopped on test 1, which Codeforces doesn't count as a rejected attempt. */
+function failedOnTest1(submission: ContestSubmission): boolean {
+  return TEST_VERDICTS.has(submission.verdict) && submission.passedTestCount === 0;
+}
+
+/**
+ * How a problem stands for you, from your submissions to it in the round: the
+ * attempts Codeforces counts as wrong, and apart from them the runs that
+ * failed on test 1, which it doesn't count.
+ */
+export function statusOf(submissions: readonly ContestSubmission[]): {
+  status: ProblemStatus;
+  wrongAttempts: number;
+  failedTest1: number;
+} {
   const ordered = [...submissions].sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
   const firstAccepted = ordered.findIndex((submission) => submission.verdict === "OK");
   const before = firstAccepted === -1 ? ordered : ordered.slice(0, firstAccepted);
-  const wrongAttempts = before.filter(
+  const failed = before.filter(
     (submission) => submission.verdict !== "OK" && submission.verdict !== PENDING && !NOT_TRIES.has(submission.verdict),
-  ).length;
+  );
+  const failedTest1 = failed.filter(failedOnTest1).length;
+  const wrongAttempts = failed.length - failedTest1;
   if (firstAccepted !== -1) {
     const final = ordered.some((submission) => submission.verdict === "OK" && !submission.judgedOnPretests);
-    return { status: final ? "solved" : "pretests", wrongAttempts };
+    return { status: final ? "solved" : "pretests", wrongAttempts, failedTest1 };
   }
-  if (ordered.some((submission) => submission.verdict === PENDING)) return { status: "testing", wrongAttempts };
-  return { status: wrongAttempts > 0 ? "tried" : "none", wrongAttempts };
+  if (ordered.some((submission) => submission.verdict === PENDING)) return { status: "testing", wrongAttempts, failedTest1 };
+  return { status: failed.length > 0 ? "tried" : "none", wrongAttempts, failedTest1 };
 }
 
 /** Your and your friends' lines, each with its rating for the rank colour; null before any read. */

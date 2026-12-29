@@ -15,7 +15,15 @@ import {
 
 const START = Date.parse("2026-12-29T14:35:00.000Z");
 const END = START + 7_200_000;
-const PROBLEM = { problemId: "2301A", index: "A", name: "First", points: 500, status: "none", wrongAttempts: 0 } as const;
+const PROBLEM = {
+  problemId: "2301A",
+  index: "A",
+  name: "First",
+  points: 500,
+  status: "none",
+  wrongAttempts: 0,
+  failedTest1: 0,
+} as const;
 const TABLE: StandingsTable = {
   problems: ["A"],
   lines: [],

@@ -17,6 +17,7 @@ function problem(index: string, overrides: Partial<LiveProblem> = {}): LiveProbl
     points: 500,
     status: "none",
     wrongAttempts: 0,
+    failedTest1: 0,
     ...overrides,
   };
 }
@@ -84,6 +85,22 @@ describe("LiveContest", () => {
     expect(text).toContain("CProblem C name15002 wrongOpen problem C");
     expect(text).toContain("DProblem D name2000TestingOpen problem D");
     expect(text).toContain("EProblem E2500Not triedOpen problem E");
+  });
+
+  test("says a failure on test 1 as that, beside the wrong attempts Codeforces does count", () => {
+    const problems = [
+      problem("F", { status: "tried", failedTest1: 1 }),
+      problem("G", { status: "solved", wrongAttempts: 1, failedTest1: 2 }),
+      problem("H", { status: "tried", wrongAttempts: 2, failedTest1: 1 }),
+      problem("I", { status: "pretests", failedTest1: 1 }),
+    ];
+    const text = spokenTextOf(renderHtml(<LiveContest initial={view({ problems })} serverNow={NOW} />));
+
+    expect(text).toContain("FProblem F name500failed test 1Open problem F");
+    expect(text).toContain("GProblem G name500Accepted · 1 wrong · failed test 1 ×2Open problem G");
+    expect(text).toContain("HProblem H name5002 wrong · failed test 1Open problem H");
+    expect(text).toContain("IProblem I name500Pretests passed · failed test 1Open problem I");
+    expect(text).not.toContain("1 wrongOpen problem F");
   });
 
   test("opens each problem in the workspace", () => {
@@ -189,9 +206,21 @@ describe("LivePanel", () => {
 
     expect(visibleTextOf(list)).toBe("A✓B✓C−2D…E");
     expect(spokenTextOf(list)).toBe(
-      "A: AcceptedB: Pretests passedC: TriedD: TestingE: Not tried",
+      "A: AcceptedB: Pretests passed, 1 wrongC: Tried, 2 wrongD: TestingE: Not tried",
     );
     expect(list).toContain('href="/problems/2306C"');
+  });
+
+  test("marks a problem you only failed on test 1 with a cross, not a minus count, and says why", () => {
+    const problems = [
+      problem("F", { status: "tried", failedTest1: 1 }),
+      problem("G", { status: "tried", wrongAttempts: 2, failedTest1: 1 }),
+    ];
+    const html = renderHtml(<LivePanel initial={view({ problems })} serverNow={NOW} />);
+    const list = html.match(/<ul aria-label="Your problems"[\s\S]*?<\/ul>/)?.[0] ?? "";
+
+    expect(visibleTextOf(list)).toBe("F✗G−2");
+    expect(spokenTextOf(list)).toBe("F: Tried, failed test 1G: Tried, 2 wrong, failed test 1");
   });
 
   test("leaves the rank out before your first line in the standings", () => {
