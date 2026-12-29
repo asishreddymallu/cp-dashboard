@@ -1,6 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { renderHtml, textOf } from "@/test/render";
 import { ProblemHeading } from "./problem-heading";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const PROBLEM = {
   problemId: "1985F",
@@ -38,6 +40,21 @@ describe("ProblemHeading", () => {
     );
 
     expect(textIn(html, "p")).toBe("binary search · math · 2 s · 256 MB · in your upsolve queue");
+  });
+
+  test("says how long the problem's round has left while it runs", () => {
+    const now = Date.parse("2026-12-29T15:00:00.000Z");
+    const html = renderHtml(
+      <ProblemHeading
+        problemId="1985F"
+        problem={PROBLEM}
+        statement={STATEMENT}
+        round={{ round: { name: "Good Bye 2026", endAt: now + 3_600_000 + 23_000 }, serverNow: now }}
+      />,
+    );
+
+    expect(textOf(html)).toContain("Good Bye 2026 · 01:00:23 left");
+    expect(html).toContain('role="timer"');
   });
 
   test("takes the name from the captured statement before a sync brings the problem in", () => {

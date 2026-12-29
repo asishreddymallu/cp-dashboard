@@ -110,8 +110,8 @@ export async function captureStatement(request: CaptureRequest, deps: CaptureDep
   return { status: 200, body: { ok: true, problemId: problem.problemId } };
 }
 
-/** Compares digests, so the comparison takes as long whatever the token. */
-function tokenMatches(authorization: string | null, token: string): boolean {
+/** Compares digests, so the comparison takes as long whatever the token. Also checks the registrations route's. */
+export function tokenMatches(authorization: string | null, token: string): boolean {
   const match = /^Bearer (.+)$/.exec(authorization ?? "");
   if (!match?.[1]) return false;
   const digest = (value: string) => createHash("sha256").update(value).digest();

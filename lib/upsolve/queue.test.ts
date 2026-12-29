@@ -27,6 +27,12 @@ describe("wasInUpsolveQueue", () => {
     expect(wasInUpsolveQueue([attempt("WRONG_ANSWER", 3), attempt("OK", 2)], null, ACCEPTED_AT)).toBe(false);
   });
 
+  it("doesn't count attempts in a round that hasn't finished: the queue holds them until it does", () => {
+    const held = { ...attempt("WRONG_ANSWER", 0.01), held: true };
+    expect(wasInUpsolveQueue([held], null, ACCEPTED_AT)).toBe(false);
+    expect(wasInUpsolveQueue([held, attempt("WRONG_ANSWER", 3)], null, ACCEPTED_AT)).toBe(true);
+  });
+
   it("doesn't count compile errors, skipped or still-testing submissions", () => {
     const attempts = ["COMPILATION_ERROR", "SKIPPED", "TESTING"].map((verdict) => attempt(verdict, 1));
     expect(wasInUpsolveQueue(attempts, null, ACCEPTED_AT)).toBe(false);

@@ -1,5 +1,6 @@
 import { getOwnerSession } from "@/lib/auth/session";
 import { createCodeforcesClient } from "@/lib/codeforces/api";
+import { createApiSlot } from "@/lib/codeforces/api-slot";
 import { createSupabaseSyncStore } from "@/lib/codeforces/store";
 import { checkSubmission, WATCH_BUDGET_MS } from "@/lib/codeforces/watch";
 import type { WatchReply } from "@/lib/codeforces/watch-protocol";
@@ -29,10 +30,14 @@ export async function POST(request: Request): Promise<Response> {
   const reply = await checkSubmission(input, {
     isOwner: async () => (await getOwnerSession()) !== null,
     connect: env
-      ? () => ({
-          store: createSupabaseSyncStore(createAdminClient(env)),
-          client: createCodeforcesClient({ deadline: Date.now() + WATCH_BUDGET_MS }),
-        })
+      ? () => {
+          const supabase = createAdminClient(env);
+          return {
+            store: createSupabaseSyncStore(supabase),
+            // The check shares the 2 s slot with the sync and the standings fetch.
+            client: createCodeforcesClient({ deadline: Date.now() + WATCH_BUDGET_MS, reserve: createApiSlot(supabase) }),
+          };
+        }
       : null,
   });
   return Response.json(reply, { headers: NO_STORE });

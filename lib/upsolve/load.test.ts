@@ -10,6 +10,8 @@ const ROW = {
   wrong_attempts: 2,
   last_verdict: "TIME_LIMIT_EXCEEDED",
   last_attempt_at: "2026-12-27T10:00:00+00:00",
+  source: "practice",
+  contest_name: null,
 };
 
 let consoleError: MockInstance<typeof console.error>;
@@ -36,6 +38,8 @@ describe("loadUpsolveQueue", () => {
           wrongAttempts: 2,
           lastVerdict: "TIME_LIMIT_EXCEEDED",
           lastAttemptAt: ROW.last_attempt_at,
+          source: "practice",
+          contestName: null,
         },
       ],
     });
@@ -45,6 +49,16 @@ describe("loadUpsolveQueue", () => {
       "last_attempt_at.desc",
       "200",
     ]);
+  });
+
+  test("reads a problem opened in a round and never submitted, with the round's name", async () => {
+    const opened = { ...ROW, wrong_attempts: 0, last_verdict: null, source: "contest", contest_name: "Hello 2027" };
+    const { supabase } = supabaseWith(on("GET", "cp_upsolve_queue", () => jsonResponse([opened])));
+
+    await expect(loadUpsolveQueue(supabase)).resolves.toMatchObject({
+      ok: true,
+      items: [{ wrongAttempts: 0, lastVerdict: null, source: "contest", contestName: "Hello 2027" }],
+    });
   });
 
   test("leaves out problems outside contests, which the workspace can't open", async () => {

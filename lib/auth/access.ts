@@ -12,13 +12,14 @@ export const NOT_ALLOWED_PATH = `${LOGIN_PATH}?error=not_allowed`;
 
 /**
  * Paths that skip the session check, exact paths only. pg_cron calls the sync
- * with a bearer secret and no cookies; the statement userscript posts with its
- * own bearer token; and the userscript itself holds no secrets, and Violentmonkey
+ * with a bearer secret and no cookies; the userscript posts statements and
+ * registrations with its own bearer token; and the userscript itself holds no secrets, and Violentmonkey
  * fetches it without cookies.
  */
 export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set([
   "/api/sync/codeforces",
   "/api/statements",
+  "/api/contests/registrations",
   "/capture.user.js",
 ]);
 

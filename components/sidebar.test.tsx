@@ -4,11 +4,17 @@ import { allClasses, classesAround, renderHtml, textOf } from "@/test/render";
 import { Sidebar } from "./sidebar";
 
 // vi.mock is hoisted above the imports, so Sidebar gets this usePathname.
-const navigation = vi.hoisted(() => ({ pathname: "/today" }));
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+const navigation = vi.hoisted(() => ({ pathname: "/today" as string | null }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => {
+    // Null stands for a path not known yet: the hook suspends, as it does while prerendering /contests/<id>.
+    if (navigation.pathname === null) throw new Promise(() => {});
+    return navigation.pathname;
+  },
+}));
 
 /** The sidebar's markup at `pathname`, and just its <nav>. */
-function renderAt(pathname: string, footer: ReactNode = null) {
+function renderAt(pathname: string | null, footer: ReactNode = null) {
   navigation.pathname = pathname;
   const html = renderHtml(<Sidebar footer={footer} />);
   const nav = html.match(/<nav[\s\S]*<\/nav>/)?.[0] ?? "";
@@ -65,5 +71,19 @@ describe("Sidebar", () => {
 
     expect(textOf(html)).toContain("asishreddymallu");
     expect(textOf(html)).toContain("Ctrl K command palette");
+  });
+
+  test("marks Contests on a round's contest view", () => {
+    const { nav } = renderAt("/contests/2306");
+
+    expect(navLink(nav, "/contests")).toContain('aria-current="page"');
+  });
+
+  test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
+    const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
+
+    expect(textOf(nav)).toBe("TodayProblemsContestsAnalytics");
+    expect(nav).not.toContain("aria-current");
+    expect(textOf(html)).toContain("asishreddymallu");
   });
 });

@@ -1,3 +1,4 @@
+import { createHash, randomInt } from "node:crypto";
 import { z } from "zod";
 import { fetchWithTimeout, parseJson, type FetchFn } from "@/lib/probe/run";
 
@@ -13,6 +14,11 @@ const BACKOFF_MS = [2_000, 4_000] as const;
 const MIN_ATTEMPT_MS = 1_000;
 /** The one FAILED comment that a later retry can fix. */
 const CALL_LIMIT = /call limit exceeded/i;
+/**
+ * A reply longer than this is refused unread. A big round's whole standings,
+ * the longest reply the dashboard asks for, are 30-odd MB.
+ */
+export const MAX_REPLY_CHARS = 64_000_000;
 
 const problemSchema = z.object({
   contestId: z.number().int().optional(),
@@ -21,6 +27,8 @@ const problemSchema = z.object({
   index: z.string(),
   name: z.string(),
   rating: z.number().int().optional(),
+  /** A problem's points in a round scored by points (CF rules). */
+  points: z.number().positive().optional(),
   tags: z.array(z.string()),
 });
 
@@ -66,8 +74,38 @@ const contestSchema = z.object({
   name: z.string(),
   /** BEFORE, CODING, PENDING_SYSTEM_TEST, SYSTEM_TEST or FINISHED. */
   phase: z.string(),
+  /** How it's scored: CF (points), ICPC (problems, then penalty) or IOI (partial scores). */
+  type: z.string().optional(),
   durationSeconds: z.number().int(),
   startTimeSeconds: z.number().int().optional(),
+});
+
+/** One party's line in a round's standings. */
+const standingsRowSchema = z.object({
+  party: z.object({
+    members: z.array(z.object({ handle: z.string() })),
+    participantType: z.string(),
+  }),
+  rank: z.number().int(),
+  points: z.number(),
+  penalty: z.number().int(),
+  problemResults: z.array(
+    z.object({
+      points: z.number(),
+      rejectedAttemptCount: z.number().int(),
+      /** PRELIMINARY while the round runs on pretests, FINAL after. */
+      type: z.string(),
+      /** When it was solved, in seconds from the party's start. */
+      bestSubmissionTimeSeconds: z.number().int().optional(),
+    }),
+  ),
+});
+
+/** The rows are checked one at a time: a big round has tens of thousands, and only the wanted ones are read. */
+const standingsSchema = z.object({
+  contest: contestSchema,
+  problems: z.array(problemSchema),
+  rows: z.array(z.unknown()),
 });
 
 const submissionsSchema = z.array(submissionSchema);
@@ -84,6 +122,30 @@ export type CfProblemset = z.infer<typeof problemsetSchema>;
 export type CfSubmission = z.infer<typeof submissionSchema>;
 export type CfRatingChange = z.infer<typeof ratingChangeSchema>;
 export type CfContest = z.infer<typeof contestSchema>;
+export type CfStandingsRow = z.infer<typeof standingsRowSchema>;
+
+/** A round's standings as the dashboard keeps them: the round, its problems, and the wanted lines. */
+export interface CfStandings {
+  contest: CfContest;
+  problems: CfProblem[];
+  /** The lines of the parties with a wanted handle, in standings order. */
+  rows: CfStandingsRow[];
+}
+
+const handleSchema = z.string().min(1);
+const userInfoSchema = z.array(z.object({ handle: z.string(), rating: z.number().int().optional() }));
+
+export interface CfUserRating {
+  handle: string;
+  /** Absent for an account that has never been rated. */
+  rating?: number;
+}
+
+/** Your API key, from Codeforces' settings: some methods (user.friends) need a signed request. */
+export interface CodeforcesAuth {
+  key: string;
+  secret: string;
+}
 
 /** A failed API call. `retryable` says whether a later run may succeed where this one didn't. */
 export class CodeforcesApiError extends Error {
@@ -109,6 +171,17 @@ export interface CodeforcesClient {
   userRating(handle: string): Promise<CfRatingChange[]>;
   /** Regular contests only, newest first; gym contests are left out. */
   contestList(): Promise<CfContest[]>;
+  /**
+   * A round's whole standings, as Codeforces now serves a regular round's
+   * only (no handle filter, no paging, no key): 7 MB for a Div. 3, several
+   * times that for a big Div. 2. Keeps the round, its problems and the lines
+   * of the parties with one of `handles` (any case).
+   */
+  contestStandings(contestId: number, handles: readonly string[]): Promise<CfStandings>;
+  /** Your friends' handles: a signed request, so it needs the client's auth. */
+  userFriends(): Promise<string[]>;
+  /** The handles' ratings, in one request. */
+  userInfo(handles: readonly string[]): Promise<CfUserRating[]>;
 }
 
 export interface CodeforcesClientOptions {
@@ -117,6 +190,14 @@ export interface CodeforcesClientOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Epoch ms by which every request must be over; attempts and retries shrink to fit. */
   deadline?: number;
+  /**
+   * The moment (epoch ms) this request may start, from the slot the sync,
+   * the verdict watch and the standings fetch share (cp_take_api_slot), so
+   * together they keep to one request every 2 s.
+   */
+  reserve?: () => Promise<number>;
+  /** For user.friends. */
+  auth?: CodeforcesAuth;
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; retryable: boolean; message: string };
@@ -137,9 +218,26 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
   let nextStartAt = Number.NEGATIVE_INFINITY;
 
   async function takeTurn(): Promise<void> {
-    const delay = nextStartAt - now();
+    let startAt = nextStartAt;
+    if (options.reserve) startAt = Math.max(startAt, await options.reserve());
+    const delay = startAt - now();
     if (delay > 0) await sleep(delay);
     nextStartAt = now() + CF_MIN_GAP_MS;
+  }
+
+  /** Adds apiKey, time and apiSig, as Codeforces' API documentation says to sign a request. */
+  function signed(method: string, params: Record<string, string>): Record<string, string> {
+    if (!options.auth) {
+      throw new CodeforcesApiError(`${method}: needs an API key, and CF_API_KEY or CF_API_SECRET isn't set`, false);
+    }
+    const all = { ...params, apiKey: options.auth.key, time: String(Math.floor(now() / 1000)) };
+    const sorted = Object.entries(all)
+      .sort(([a, x], [b, y]) => (a === b ? x.localeCompare(y) : a.localeCompare(b)))
+      .map(([name, value]) => `${name}=${value}`)
+      .join("&");
+    const rand = String(randomInt(100_000, 1_000_000));
+    const hash = createHash("sha512").update(`${rand}/${method}?${sorted}#${options.auth.secret}`).digest("hex");
+    return { ...all, apiSig: `${rand}${hash}` };
   }
 
   async function attemptOnce<T>(url: string, schema: z.ZodType<T>, timeoutMs: number): Promise<Outcome<T>> {
@@ -151,10 +249,13 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
         timeoutMs,
       });
       status = response.status;
+      const length = Number(response.headers.get("content-length"));
+      if (length > MAX_REPLY_CHARS) return tooLong();
       body = await response.text();
     } catch (error: unknown) {
       return { ok: false, retryable: true, message: describeFetchError(error, timeoutMs) };
     }
+    if (body.length > MAX_REPLY_CHARS) return tooLong();
     return readReply(status, body, schema);
   }
 
@@ -192,7 +293,42 @@ export function createCodeforcesClient(options: CodeforcesClientOptions = {}): C
       ),
     userRating: (handle) => call("user.rating", { handle }, ratingChangesSchema),
     contestList: () => call("contest.list", { gym: "false" }, contestsSchema),
+    async contestStandings(contestId, handles) {
+      const { contest, problems, rows } = await call("contest.standings", { contestId: String(contestId) }, standingsSchema);
+      return { contest, problems, rows: rowsOf(rows, handles) };
+    },
+    async userFriends() {
+      // Signed inside the call, so a missing key fails before anything is sent.
+      return call("user.friends", signed("user.friends", { onlyOnline: "false" }), z.array(handleSchema));
+    },
+    async userInfo(handles) {
+      if (handles.length === 0) return [];
+      return call("user.info", { handles: handles.join(";") }, userInfoSchema);
+    },
   };
+}
+
+function tooLong(): { ok: false; retryable: false; message: string } {
+  return { ok: false, retryable: false, message: `reply over ${MAX_REPLY_CHARS / 1_000_000} MB, not read` };
+}
+
+/**
+ * The lines of parties with one of `handles` (handles match whatever their
+ * case), checked, in standings order. Only those are checked: the rest of a
+ * big round's tens of thousands of lines are passed over unread.
+ */
+function rowsOf(rows: readonly unknown[], handles: readonly string[]): CfStandingsRow[] {
+  const wanted = new Set(handles.map((handle) => handle.toLowerCase()));
+  return rows.flatMap((candidate) => {
+    const members = (candidate as { party?: { members?: unknown } } | null)?.party?.members;
+    const ours =
+      Array.isArray(members) &&
+      members.some((member) => wanted.has(String((member as { handle?: unknown } | null)?.handle ?? "").toLowerCase()));
+    if (!ours) return [];
+    const parsed = standingsRowSchema.safeParse(candidate);
+    if (!parsed.success) throw new CodeforcesApiError("contest.standings: a line came in an unexpected shape", false);
+    return [parsed.data];
+  });
 }
 
 function readReply<T>(status: number, body: string, schema: z.ZodType<T>): Outcome<T> {

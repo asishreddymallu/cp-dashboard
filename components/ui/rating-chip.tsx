@@ -21,6 +21,11 @@ const BAND_BORDER: Record<RatingBand, string> = {
   grandmaster: "border-rank-grandmaster-border",
 };
 
+/** The text colour of a rating's rank, such as a handle's in a standings table; muted when unrated. */
+export function rankTextClass(rating: number | null): string {
+  return rating === null ? "text-text-soft" : BAND_TEXT[rankForRating(rating).band];
+}
+
 interface RatingChipProps {
   /** A Codeforces rating: a user's rating or a problem's difficulty. */
   rating: number;

@@ -6,6 +6,14 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 describe("upsolveDetail", () => {
+  test("names the round a problem came from, and says when one was opened but never submitted", () => {
+    const opened = { wrongAttempts: 0, lastVerdict: null, lastAttemptAt: new Date(NOW - 2 * DAY).toISOString(), contestName: "Hello 2027" };
+    expect(upsolveDetail(opened, NOW)).toBe("Hello 2027 · 2 days ago · not submitted");
+
+    const tried = { wrongAttempts: 1, lastVerdict: "WRONG_ANSWER", lastAttemptAt: new Date(NOW - 2 * DAY).toISOString(), contestName: "Hello 2027" };
+    expect(upsolveDetail(tried, NOW)).toBe("Hello 2027 · 2 days ago · wrong answer");
+  });
+
   test("counts the wrong attempts when there were several", () => {
     const item = { wrongAttempts: 2, lastVerdict: "WRONG_ANSWER", lastAttemptAt: new Date(NOW - 3 * DAY).toISOString() };
     expect(upsolveDetail(item, NOW)).toBe("3 days ago · 2 wrong attempts");

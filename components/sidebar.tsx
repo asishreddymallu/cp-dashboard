@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { LogoMark } from "@/components/logo-mark";
 import { HOME_PATH } from "@/lib/auth/access";
 import { isActivePath } from "@/lib/nav";
@@ -25,8 +25,6 @@ interface SidebarProps {
  * the account.
  */
 export function Sidebar({ footer }: SidebarProps) {
-  const pathname = usePathname();
-
   return (
     <aside className="flex flex-col gap-3 border-b border-border px-5 py-4 md:sticky md:top-0 md:h-svh md:w-58 md:shrink-0 md:gap-1 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
       <Link
@@ -38,26 +36,14 @@ export function Sidebar({ footer }: SidebarProps) {
       </Link>
 
       <nav aria-label="Main">
-        <ul className="flex flex-wrap gap-1 md:flex-col">
-          {NAV_ITEMS.map(({ href, label }) => {
-            const isActive = isActivePath(pathname, href);
-            return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`block rounded-control px-3 py-2.5 ${
-                    isActive
-                      ? "bg-surface-active font-medium text-text"
-                      : "text-text-muted hover:bg-surface-hover hover:text-text"
-                  }`}
-                >
-                  {label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {/*
+         * Under a page with a dynamic segment (/contests/<id>) the path isn't
+         * known while the shell is prerendered: the links show unmarked until
+         * it is, and the rest of the sidebar never waits.
+         */}
+        <Suspense fallback={<NavLinks pathname={null} />}>
+          <CurrentNavLinks />
+        </Suspense>
       </nav>
 
       <div className="flex flex-col gap-1.5 border-t border-border pt-3 md:mt-auto md:p-3">
@@ -71,5 +57,35 @@ export function Sidebar({ footer }: SidebarProps) {
         </p>
       </div>
     </aside>
+  );
+}
+
+function CurrentNavLinks() {
+  return <NavLinks pathname={usePathname()} />;
+}
+
+/** The main links, the current page's marked; none marked while the path isn't known. */
+function NavLinks({ pathname }: { pathname: string | null }) {
+  return (
+    <ul className="flex flex-wrap gap-1 md:flex-col">
+      {NAV_ITEMS.map(({ href, label }) => {
+        const isActive = pathname !== null && isActivePath(pathname, href);
+        return (
+          <li key={href}>
+            <Link
+              href={href}
+              aria-current={isActive ? "page" : undefined}
+              className={`block rounded-control px-3 py-2.5 ${
+                isActive
+                  ? "bg-surface-active font-medium text-text"
+                  : "text-text-muted hover:bg-surface-hover hover:text-text"
+              }`}
+            >
+              {label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

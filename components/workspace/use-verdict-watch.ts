@@ -28,6 +28,11 @@ const watches = createVerdictWatches({
   save: (request) => requestSolution(request, fetch, AbortSignal.timeout(SAVE_TIMEOUT_MS)),
 });
 
+/** Whether a verdict watch is checking in this tab: the contest view holds its own polls meanwhile. */
+export function isWatchChecking(): boolean {
+  return watches.checking();
+}
+
 let listening = false;
 
 /** Coming back to the tab checks the running watches at once (checkSoon keeps them spaced out). */

@@ -71,11 +71,40 @@ describe("reads", () => {
 
   test("reads a problem's attempts newest first", async () => {
     const { store, fake } = storeWith(
-      on("GET", "cp_submissions", () => jsonResponse([{ verdict: "WRONG_ANSWER", submitted_at: NOW }])),
+      on("GET", "cp_submissions", () =>
+        jsonResponse([{ verdict: "WRONG_ANSWER", submitted_at: NOW, in_contest: false, contest_id: "2227" }]),
+      ),
     );
-    await expect(store.readAttempts("2227A")).resolves.toEqual([{ verdict: "WRONG_ANSWER", submittedAt: NOW }]);
+    await expect(store.readAttempts("2227A")).resolves.toEqual([
+      { verdict: "WRONG_ANSWER", submittedAt: NOW, held: false },
+    ]);
     expect(sent(fake, 0).params.get("order")).toBe("submitted_at.desc");
     expect(sent(fake, 0).params.get("problem_id")).toBe("eq.2227A");
+    // No round to ask about: one request.
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  test("holds attempts made in a round that hasn't finished, as the queue does", async () => {
+    const { store, fake } = storeWith(
+      on("GET", "cp_submissions", () =>
+        jsonResponse([
+          { verdict: "WRONG_ANSWER", submitted_at: NOW, in_contest: true, contest_id: "2306" },
+          { verdict: "WRONG_ANSWER", submitted_at: NOW, in_contest: true, contest_id: "2227" },
+          { verdict: "WRONG_ANSWER", submitted_at: NOW, in_contest: true, contest_id: "9999" },
+          { verdict: "WRONG_ANSWER", submitted_at: NOW, in_contest: false, contest_id: "2306" },
+        ]),
+      ),
+      on("GET", "cp_contests", () =>
+        jsonResponse([
+          { contest_id: "2306", phase: "SYSTEM_TEST" },
+          { contest_id: "2227", phase: "FINISHED" },
+        ]),
+      ),
+    );
+    const attempts = await store.readAttempts("2306A");
+
+    expect(attempts.map((attempt) => attempt.held)).toEqual([true, false, false, false]);
+    expect(sent(fake, 1).params.get("contest_id")).toBe("in.(2306,2227,9999)");
   });
 
   test("reads the problem and its dismissal", async () => {

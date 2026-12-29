@@ -24,6 +24,7 @@ function problem(n: number): ProblemRow {
     tags: ["math"],
     solved_count: 100,
     url: `https://codeforces.com/contest/${n}/problem/A`,
+    points: null,
   };
 }
 
@@ -358,6 +359,7 @@ describe("upserts", () => {
         phase: "BEFORE",
         start_at: NOW,
         duration_s: 7200,
+        kind: "CF",
       },
     ]);
 

@@ -48,7 +48,7 @@ Your Codeforces submissions, rating history, the contest list and the problemset
 | Contest list | `contest.list` | Hourly |
 | Problemset | `problemset.problems` | Daily |
 
-**Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart and retried with backoff. A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
+**Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart, through one slot in Postgres that the verdict watch and the contest view share, and retried with backoff. After a run, the sync also reads the final standings of one finished round you were in (see "Contests"). A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
 
 ### Env vars
 
@@ -183,6 +183,7 @@ Per run: 30 s to compile; each test gets twice the problem's time limit (5 s whe
 2. Open `https://<your-app>/capture.user.js` and install it.
 3. On a Codeforces problem page, open the Violentmonkey menu → **Set the CP Dashboard capture token**, and paste `STATEMENT_CAPTURE_TOKEN`.
 4. Open any problem. A badge says "Saved to CP Dashboard", and the workspace shows the statement when you come back to it.
+5. From version 1.3.0, open [codeforces.com/contests](https://codeforces.com/contests) while signed in to Codeforces now and then. The script reads which rounds you're registered for ("Registration completed" in a round's last column) and sends them to `POST /api/contests/registrations` with the same token; a badge says "Registrations sent to CP Dashboard". Codeforces' API can't tell, so this is how the banner knows. Once a round's registration closes, its row says "Registration closed" to everyone, so the script leaves that round's last answer as it was: open the page while registration is still open.
 
 The script reads the page as Codeforces sent it, so the maths is still TeX, and takes the samples from the page on screen. The server checks the token in constant time before reading anything, then reads at most 600 KB. It keeps only Codeforces problem pages, cuts each section down to an HTML allowlist with its addresses resolved against the problem's page, and saves it. The workspace cleans the HTML again before showing it.
 
@@ -240,7 +241,37 @@ Today lists the problems you tried and haven't solved, newest attempt first. "Tr
 
 - A problem leaves the queue when you get an Accepted, when its last attempt is 60 days old, or when you dismiss it. A dismissed problem comes back with your next wrong attempt on it. Undo is there for five seconds after Dismiss.
 - Seven rows show; **Show all** opens the rest.
-- The queue is the view `cp_upsolve_queue`, computed from your submissions, so nothing needs updating. Dismissals are rows in `cp_upsolve_dismissals`. Contest problems you didn't submit at all join in milestone 7.
+- The queue is the view `cp_upsolve_queue`, computed from your submissions, so nothing needs updating. Dismissals are rows in `cp_upsolve_dismissals`.
+- A round's own attempts wait until its system tests are done, so the queue doesn't fill up mid-round. Then its problems join with the round's name, and so do problems you opened in it (captured the statement or started a draft before its end) and never submitted, as "not submitted".
+
+## Contests
+
+Codeforces rounds only; AtCoder and LeetCode contests come in version 2.
+
+- **Before.** Today's banner shows the next round within a day: its start in India time, division, rules and length, a countdown, and **Register on Codeforces**. /contests lists every round in the next two weeks. Once the userscript has seen you registered (see "Statement capture"), the banner says so.
+- **During.** A round is yours when you're registered, have submitted to it as a contestant, or open its contest view while it runs. Today's banner becomes a live panel, and `/contests/<id>` shows the time left, the problems with their points and your status (solved, pretests passed, tried, testing), and your and your friends' standings. Opening a problem goes to the workspace, whose Submit opens the round's submit page and whose heading shows the time left.
+- **After.** The Last round card on Today (for 3 days) and the contest view keep the final friends table, your rank, what you solved and the rating change once Codeforces publishes it. /contests lists your recent rounds.
+
+How it stays current:
+- The contest view and the live panel poll `POST /api/contests/live` every 30 s while the tab is visible, then every 60 s after the end until the system tests are done (4 hours at most). A poll waits while the verdict watch is checking.
+- Each poll saves your newest submissions to the round. The standings come at most every 5 minutes per round, whoever asks: a 90-second lease in `cp_contest_standings` stops several tabs from fetching them at once. "Updated 2 min ago" says how fresh they are.
+- Codeforces now serves a round's standings only whole, with no filters, so each read downloads the full table (7 MB for a Div. 3, more for a Div. 2) and keeps only your line and your friends'. Virtual and unofficial participants aren't in that table, so they don't show.
+- Every Codeforces request takes the same 2-second slot as the sync and the verdict watch.
+
+### Friends
+
+Your friends come from Codeforces' `user.friends`, which needs your API key, read once a day. Without a key, list them yourself. Both are server-only variables: set them in Vercel for Production and Preview (the secret marked Sensitive), and in `.env.local` for `npm run dev`, then redeploy.
+
+1. **With your API key** (your friends list as Codeforces keeps it): on Codeforces, open Settings → API ([codeforces.com/settings/api](https://codeforces.com/settings/api)) → **Add API key**, name it `cp-dashboard`, and copy the key and the secret.
+
+| Name | Value |
+| --- | --- |
+| `CF_API_KEY` | The key |
+| `CF_API_SECRET` | The secret. It signs each request and is never sent itself; `npm run build` fails if its name turns up in a browser bundle. |
+
+2. **Without a key:** set `CF_FRIEND_HANDLES` to handles separated by commas or spaces, such as `tourist, Benq`. Up to 100; anything that isn't a Codeforces handle is skipped. A list you edit in the app's settings comes later.
+
+With neither set, the table shows only your own line, and says how to add friends. Function logs: `[contests]`.
 
 ## Health checks
 

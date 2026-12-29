@@ -12,12 +12,16 @@ export interface UpsolveItem {
   problemId: string;
   name: string;
   rating: number | null;
-  /** Judged submissions to it, none of them Accepted. */
+  /** Judged submissions to it, none of them Accepted; 0 for one opened in a round and never submitted. */
   wrongAttempts: number;
-  /** Codeforces' code for the last of them, such as WRONG_ANSWER. */
-  lastVerdict: string;
-  /** ISO time of the last attempt. */
+  /** Codeforces' code for the last of them, such as WRONG_ANSWER; null when there were none. */
+  lastVerdict: string | null;
+  /** ISO time of the last attempt, or of the round's end for a problem only opened in it. */
   lastAttemptAt: string;
+  /** Tried or opened in one of your rounds, or in practice. */
+  source: "contest" | "practice";
+  /** The round's name, for a problem from one of your rounds. */
+  contestName: string | null;
 }
 
 export type UpsolveLoad = { ok: true; items: UpsolveItem[] } | { ok: false; error: string };
@@ -28,8 +32,10 @@ const rowsSchema = z.array(
     name: z.string(),
     rating: z.number().int().nullable(),
     wrong_attempts: z.number().int(),
-    last_verdict: z.string(),
+    last_verdict: z.string().nullable(),
     last_attempt_at: z.string(),
+    source: z.enum(["contest", "practice"]),
+    contest_name: z.string().nullable(),
   }),
 );
 
@@ -40,7 +46,7 @@ const rowsSchema = z.array(
 export async function loadUpsolveQueue(supabase: SupabaseClient): Promise<UpsolveLoad> {
   const { data, error, status } = await supabase
     .from("cp_upsolve_queue")
-    .select("problem_id, name, rating, wrong_attempts, last_verdict, last_attempt_at")
+    .select("problem_id, name, rating, wrong_attempts, last_verdict, last_attempt_at, source, contest_name")
     .eq("platform", CF_PLATFORM)
     .order("last_attempt_at", { ascending: false })
     .limit(QUEUE_LIMIT);
@@ -57,6 +63,8 @@ export async function loadUpsolveQueue(supabase: SupabaseClient): Promise<Upsolv
       wrongAttempts: row.wrong_attempts,
       lastVerdict: row.last_verdict,
       lastAttemptAt: row.last_attempt_at,
+      source: row.source,
+      contestName: row.contest_name,
     })),
   };
 }

@@ -26,9 +26,27 @@ interface Opened {
   logs: string[];
   /** The script's own run, which has ended once it has set the page up. */
   done: Promise<unknown>;
+  /** The requests it sent to the dashboard, with what each carried. */
+  requests: { url: string; headers: Record<string, string>; data: unknown }[];
 }
 
-function open(url: string, stored: Record<string, unknown> = {}): Opened {
+/** A row of Codeforces' contests table: its id, its text, and the Register link it may hold. */
+interface ContestRowFake {
+  id: string;
+  text: string;
+  /** The text of its /contestRegistration/<id> link, if it has one. */
+  register?: string;
+}
+
+interface PageFake {
+  /** Signed in to Codeforces: the header has a Logout link. */
+  signedIn?: boolean;
+  rows?: ContestRowFake[];
+  /** How the dashboard answers a request. */
+  reply?: { status: number; responseText: string };
+}
+
+function open(url: string, stored: Record<string, unknown> = {}, fake: PageFake = {}): Opened {
   const { origin, hostname, pathname } = new URL(url);
   const values = new Map<string, unknown>(Object.entries(stored));
   const menu = new Map<string, () => void>();
@@ -39,6 +57,15 @@ function open(url: string, stored: Record<string, unknown> = {}): Opened {
     (...parts: unknown[]) => {
       logs.push(`${level} ${parts.join(" ")}`);
     };
+  const requests: Opened["requests"] = [];
+  const rows = (fake.rows ?? []).map((row) => ({
+    getAttribute: (name: string) => (name === "data-contestid" ? row.id : null),
+    textContent: row.text,
+    querySelector: (selector: string) =>
+      row.register !== undefined && selector === `a[href^="/contestRegistration/${row.id}"]`
+        ? { textContent: row.register }
+        : null,
+  }));
   const document = Object.assign(new EventTarget(), {
     createElement: () => ({ textContent: "", style: { cssText: "" }, remove: () => undefined }),
     body: {
@@ -46,6 +73,8 @@ function open(url: string, stored: Record<string, unknown> = {}): Opened {
         badges.push(element.textContent);
       },
     },
+    querySelector: (selector: string) => (selector === 'a[href*="/logout"]' && fake.signedIn ? {} : null),
+    querySelectorAll: (selector: string) => (selector === "tr[data-contestid]" ? rows : []),
   });
   const sandbox = {
     location: { origin, hostname, pathname, href: url },
@@ -63,9 +92,19 @@ function open(url: string, stored: Record<string, unknown> = {}): Opened {
     GM_registerMenuCommand: (name: string, run: () => void) => {
       menu.set(name, run);
     },
+    GM_xmlhttpRequest: (request: {
+      url: string;
+      headers: Record<string, string>;
+      data: string;
+      onload: (reply: { status: number; responseText: string; finalUrl: string }) => void;
+    }) => {
+      requests.push({ url: request.url, headers: request.headers, data: JSON.parse(request.data) as unknown });
+      const reply = fake.reply ?? { status: 200, responseText: '{"ok":true}' };
+      request.onload({ ...reply, finalUrl: request.url });
+    },
   };
   const done = runInNewContext(SOURCE, sandbox) as Promise<unknown>;
-  return { document, values, menu, badges, logs, done };
+  return { document, values, menu, badges, logs, done, requests };
 }
 
 /** Submit pressed in the workspace: true when the userscript took the code. */
@@ -188,6 +227,72 @@ describe("the userscript on Codeforces' submit page", () => {
   });
 });
 
+describe("the userscript on Codeforces' contests page", () => {
+  const ROWS: ContestRowFake[] = [
+    { id: "2301", text: "Good Bye 2026 … Registration completed x27191", register: undefined },
+    { id: "2306", text: "Hello 2027 … Register » x812", register: "Register »" },
+    // Registration not open yet: the row says nothing either way.
+    { id: "2307", text: "Codeforces Round (Div. 2) … Before registration 2 days" },
+    { id: "abc", text: "Registration completed" },
+  ];
+
+  it("sends whether you're registered for each round that says, with the capture token", async () => {
+    const page = open("https://codeforces.com/contests", { token: "secret-token" }, { signedIn: true, rows: ROWS });
+    await page.done;
+
+    expect(page.requests).toEqual([
+      {
+        url: `${DEPLOYED}/api/contests/registrations`,
+        headers: { "content-type": "application/json", authorization: "Bearer secret-token" },
+        data: {
+          contests: [
+            { contestId: "2301", registered: true },
+            { contestId: "2306", registered: false },
+          ],
+        },
+      },
+    ]);
+    expect(page.badges).toEqual(["Registrations sent to CP Dashboard"]);
+  });
+
+  it("reads nothing while you're signed out, when every round offers Register", async () => {
+    const page = open("https://codeforces.com/contests/2301", { token: "secret-token" }, { signedIn: false, rows: ROWS });
+    await page.done;
+
+    expect(page.requests).toEqual([]);
+    expect(page.logs.at(-1)).toMatch(/signed out of Codeforces/);
+  });
+
+  it("sends nothing when no round says, and says so in the console", async () => {
+    const page = open("https://codeforces.com/contests", { token: "secret-token" }, { signedIn: true, rows: [ROWS[2]!] });
+    await page.done;
+
+    expect(page.requests).toEqual([]);
+    expect(page.logs.at(-1)).toMatch(/no round on this page says whether you're registered/);
+  });
+
+  it("leaves a round whose registration has closed alone, so the answer read before stands", async () => {
+    // As the real page showed Good Bye 2026 after its start, signed in: closed for everyone, registered or not.
+    const closed: ContestRowFake = { id: "2301", text: "Good Bye 2026 … Registration closed x30472" };
+    const page = open("https://codeforces.com/contests", { token: "secret-token" }, { signedIn: true, rows: [closed] });
+    await page.done;
+
+    expect(page.requests).toEqual([]);
+    expect(page.logs.at(-1)).toMatch(/no round on this page says whether you're registered/);
+  });
+
+  it("says why when the dashboard refuses", async () => {
+    const page = open(
+      "https://codeforces.com/contests",
+      { token: "wrong" },
+      { signedIn: true, rows: ROWS, reply: { status: 401, responseText: '{"ok":false,"error":"Wrong token."}' } },
+    );
+    await page.done;
+
+    expect(page.badges).toEqual(["CP Dashboard: Wrong token."]);
+  });
+});
+
 describe("the userscript's metadata", () => {
   const field = (key: string) =>
     [...SOURCE.matchAll(new RegExp(`^// @${key}\\s+(.+)$`, "gm"))].map((found) => found[1].trim());
@@ -235,6 +340,8 @@ describe("the userscript's metadata", () => {
     ["https://codeforces.com/contest/2227/submit"],
     ["https://codeforces.com/gym/102035/submit/A"],
     ["https://codeforces.com/problemset/submit"],
+    ["https://codeforces.com/contests"],
+    ["https://codeforces.com/contests/2301"],
   ])("runs on %s", (address) => {
     expect(covered(address)).toBe(true);
   });

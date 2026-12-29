@@ -72,6 +72,7 @@ describe("toProblemsetRows", () => {
       tags: ["combinatorics", "dp", "math"],
       solved_count: 529,
       url: "https://codeforces.com/contest/2276/problem/G",
+      points: null,
     });
   });
 
@@ -172,6 +173,7 @@ describe("problemsOf", () => {
         tags: [],
         solved_count: null,
         url: "https://codeforces.com/gym/104114/problem/A",
+        points: null,
       },
     ]);
   });
@@ -206,7 +208,17 @@ describe("toContestRow", () => {
       phase: "BEFORE",
       start_at: "2027-01-07T14:35:00.000Z",
       duration_s: 7200,
+      kind: "CF",
     });
+  });
+
+  it("keeps a problem's points, and leaves a scoring type it doesn't know empty", () => {
+    const [first] = contests;
+    if (!first) throw new Error("empty contest fixture");
+    expect(toContestRow({ ...first, type: "ICPC" }).kind).toBe("ICPC");
+    expect(toContestRow({ ...first, type: "TEAMS" }).kind).toBeNull();
+    expect(toContestRow({ ...first, type: undefined }).kind).toBeNull();
+    expect(toProblemsetRows({ problems: [{ contestId: 1, index: "A", name: "x", points: 500, tags: [] }], problemStatistics: [] })[0]?.points).toBe(500);
   });
 
   it("leaves the start empty when Codeforces gives none", () => {

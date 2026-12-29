@@ -543,6 +543,7 @@ describe("what Codeforces no longer lists", () => {
       phase: "BEFORE",
       start_at: iso(START + HOUR),
       duration_s: 7_200,
+      kind: "CF",
     });
 
     await run(store, codeforcesApi());

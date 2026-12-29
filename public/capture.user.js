@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CP Dashboard: save Codeforces statements
 // @namespace    https://cp-dashboard-mu.vercel.app
-// @version      1.2.1
+// @version      1.3.0
 // @description  When you open a Codeforces problem, saves its statement to your CP Dashboard; when you submit from the dashboard, fills in Codeforces' submit form for you to check and send.
 // @match        https://codeforces.com/problemset/problem/*
 // @match        https://codeforces.com/contest/*/problem/*
@@ -9,6 +9,7 @@
 // @match        https://codeforces.com/contest/*/submit*
 // @match        https://codeforces.com/gym/*/submit*
 // @match        https://codeforces.com/problemset/submit*
+// @match        https://codeforces.com/contests*
 // @match        https://cp-dashboard-mu.vercel.app/*
 // @match        https://*.vercel.app/*
 // @match        http://localhost:3000/*
@@ -35,7 +36,7 @@
 (async () => {
   "use strict";
 
-  const VERSION = "1.2.1";
+  const VERSION = "1.3.0";
   const LOG = "[CP Dashboard]";
   const DASHBOARD = "https://cp-dashboard-mu.vercel.app";
   /** The dashboard's pages besides the deployed one: a Vercel preview, or `npm run dev`. */
@@ -104,6 +105,12 @@
   const token = GM_getValue("token", "");
   if (!token) return badge("CP Dashboard: set the capture token in the Violentmonkey menu.", false);
 
+  const headers = { "content-type": "application/json", authorization: `Bearer ${token}` };
+  const bypass = ORIGIN === DASHBOARD ? "" : GM_getValue("bypass", "");
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+
+  if (/^\/contests(?:\/|$)/.test(location.pathname)) return sendRegistrations();
+
   // The page as Codeforces sent it, before MathJax drew the math, so its TeX is still $$$…$$$.
   let page;
   try {
@@ -129,10 +136,6 @@
     }));
   });
 
-  const headers = { "content-type": "application/json", authorization: `Bearer ${token}` };
-  const bypass = ORIGIN === DASHBOARD ? "" : GM_getValue("bypass", "");
-  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
-
   GM_xmlhttpRequest({
     method: "POST",
     url: ENDPOINT,
@@ -149,6 +152,50 @@
     onerror: () => badge("CP Dashboard: couldn't reach the dashboard.", false),
   });
   return undefined;
+
+  /**
+   * On Codeforces' contests page: whether you're registered for each upcoming
+   * round, as the page shows it to you signed in, sent to the dashboard so its
+   * banner can say so (Codeforces' API can't tell). "Registration completed"
+   * means registered; a "Register »" link means not; anything else
+   * (registration not open yet, or closed) says nothing. Signed out, every
+   * round offers Register », so nothing is read then.
+   */
+  function sendRegistrations() {
+    if (!document.querySelector('a[href*="/logout"]')) {
+      return log("you're signed out of Codeforces, so your registrations weren't read.");
+    }
+    const contests = readRegistrations();
+    if (contests.length === 0) return log("no round on this page says whether you're registered.");
+    GM_xmlhttpRequest({
+      method: "POST",
+      url: `${ORIGIN}/api/contests/registrations`,
+      headers,
+      data: JSON.stringify({ contests }),
+      onload: (reply) => {
+        const body = parseJson(reply.responseText);
+        if (reply.status === 200 && body?.ok === true) {
+          log(`sent your registration for ${contests.length} round(s).`);
+          return badge("Registrations sent to CP Dashboard", true);
+        }
+        return report(reply);
+      },
+      onerror: () => badge("CP Dashboard: couldn't reach the dashboard.", false),
+    });
+    return undefined;
+  }
+
+  /** Each round row's registration, as { contestId, registered }; rows that don't say are left out. */
+  function readRegistrations() {
+    return [...document.querySelectorAll("tr[data-contestid]")].flatMap((row) => {
+      const contestId = row.getAttribute("data-contestid") ?? "";
+      if (!/^\d{1,6}$/.test(contestId)) return [];
+      if (/Registration completed/i.test(row.textContent ?? "")) return [{ contestId, registered: true }];
+      const link = row.querySelector(`a[href^="/contestRegistration/${contestId}"]`);
+      if (link && /Register/i.test(link.textContent ?? "")) return [{ contestId, registered: false }];
+      return [];
+    });
+  }
 
   /**
    * Saved only when the dashboard itself says so. Vercel's login answers a

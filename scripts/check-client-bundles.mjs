@@ -21,6 +21,7 @@ export const SECRET_NAMES = [
   "STATEMENT_CAPTURE_TOKEN",
   "VERCEL_OIDC_TOKEN",
   "GITHUB_SOLUTIONS_TOKEN",
+  "CF_API_SECRET",
 ];
 
 /** Shorter values aren't searched for: they could turn up by chance. */
