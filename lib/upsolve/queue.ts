@@ -10,6 +10,8 @@ export interface Attempt {
   verdict: string;
   /** ISO time. */
   submittedAt: string;
+  /** Made in a round that hasn't finished: the queue holds it until the round's system tests end. */
+  held?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ export function wasInUpsolveQueue(
 ): boolean {
   const before = Date.parse(acceptedAt);
   const tries = attempts.filter(
-    (attempt) => !NOT_TRIES.has(attempt.verdict) && Date.parse(attempt.submittedAt) < before,
+    (attempt) => !attempt.held && !NOT_TRIES.has(attempt.verdict) && Date.parse(attempt.submittedAt) < before,
   );
   if (tries.length === 0 || tries.some((attempt) => attempt.verdict === "OK")) return false;
 

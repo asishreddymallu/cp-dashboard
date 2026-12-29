@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ContestRows, ContestRowsSkeleton, LoadError } from "@/components/contests/contest-list";
+import { RecentRoundsCard } from "@/components/contests/past-rounds";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { contestState } from "@/lib/contests/format";
 import { loadContestCalendar } from "@/lib/contests/load";
+import { loadPastRounds } from "@/lib/contests/rounds";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Contests" };
 
 /**
- * Codeforces rounds: what's running now, and every round in the next two
- * weeks with its start, rules and Register link. AtCoder and LeetCode
- * contests come in version 2 (docs/SPEC.md).
+ * Codeforces rounds: what's running now, every round in the next two weeks
+ * with its start, rules and Register link, and your recent rounds. AtCoder
+ * and LeetCode contests come in version 2 (docs/SPEC.md).
  */
 export default function ContestsPage() {
   return (
@@ -27,8 +29,29 @@ export default function ContestsPage() {
       >
         <Calendar />
       </Suspense>
+      <Suspense
+        fallback={
+          <Card title="Your recent rounds" meta="Codeforces">
+            <ContestRowsSkeleton />
+          </Card>
+        }
+      >
+        <RecentRounds />
+      </Suspense>
     </>
   );
+}
+
+async function readRecentRounds() {
+  const supabase = await createClient();
+  // Read after createClient(), so the clock is read in a real request, never while prerendering.
+  const now = Date.now();
+  return { load: await loadPastRounds(supabase, now), now };
+}
+
+async function RecentRounds() {
+  const { load, now } = await readRecentRounds();
+  return <RecentRoundsCard load={load} now={now} />;
 }
 
 async function readCalendar() {

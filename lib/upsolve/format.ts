@@ -20,16 +20,24 @@ const VERDICT_WORDS: Readonly<Record<string, string>> = {
 };
 
 /**
- * A queue row's second line: when it was last tried, then how many wrong
- * attempts, or for a single one what went wrong, as in the Today mockup
- * ("3 days ago · 2 wrong attempts", "1 week ago · time limit exceeded").
+ * A queue row's second line: the round it came from, if any, when it was
+ * last tried, then how many wrong attempts, or for a single one what went
+ * wrong, as in the Today mockup ("3 days ago · 2 wrong attempts", "Hello
+ * 2027 · 2 days ago · time limit exceeded"). A problem opened in a round and
+ * never submitted says so.
  */
-export function upsolveDetail(item: Pick<UpsolveItem, "wrongAttempts" | "lastVerdict" | "lastAttemptAt">, now: number): string {
-  const what =
-    item.wrongAttempts === 1
-      ? (VERDICT_WORDS[item.lastVerdict] ?? "rejected")
-      : `${item.wrongAttempts} wrong attempts`;
-  return `${attemptedAgo(Math.max(0, now - Date.parse(item.lastAttemptAt)))} · ${what}`;
+export function upsolveDetail(
+  item: Pick<UpsolveItem, "wrongAttempts" | "lastVerdict" | "lastAttemptAt"> & { contestName?: string | null },
+  now: number,
+): string {
+  const ago = attemptedAgo(Math.max(0, now - Date.parse(item.lastAttemptAt)));
+  return [item.contestName, ago, attemptWords(item)].filter(Boolean).join(" · ");
+}
+
+function attemptWords(item: Pick<UpsolveItem, "wrongAttempts" | "lastVerdict">): string {
+  if (item.wrongAttempts === 0) return "not submitted";
+  if (item.wrongAttempts > 1) return `${item.wrongAttempts} wrong attempts`;
+  return (item.lastVerdict && VERDICT_WORDS[item.lastVerdict]) ?? "rejected";
 }
 
 /** "just now", "5 h ago", "yesterday", "3 days ago", "2 weeks ago". */

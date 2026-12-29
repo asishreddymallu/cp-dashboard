@@ -4,6 +4,7 @@ import { cache, Suspense } from "react";
 import { ContestBanner } from "@/components/contests/contest-banner";
 import { ContestRowsSkeleton, UpcomingCard } from "@/components/contests/contest-list";
 import { LivePanel } from "@/components/contests/live-contest";
+import { LastRoundCard } from "@/components/contests/past-rounds";
 import { PageHeader } from "@/components/page-header";
 import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
@@ -11,6 +12,7 @@ import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { Card } from "@/components/ui/card";
 import { assembleView } from "@/lib/contests/live";
 import { loadContestCalendar, pickBanner } from "@/lib/contests/load";
+import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
 import { friendsFrom } from "@/lib/contests/standings";
 import { createSupabaseContestStore } from "@/lib/contests/store";
 import { readCodeforcesAuth, readFriendHandles } from "@/lib/env";
@@ -46,6 +48,9 @@ export default function TodayPage() {
       </Suspense>
       <Suspense fallback={null}>
         <Banner />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LastRound />
       </Suspense>
       {/* DESIGN.md: two rows split about 3:2, the upsolve queue beside today's picks, then upcoming rounds. */}
       <div className="flex flex-wrap items-start gap-6">
@@ -123,6 +128,27 @@ async function yourRound(contestId: string) {
     console.error(`[today] reading round ${contestId} failed:`, error instanceof Error ? error.message : String(error));
     return null;
   }
+}
+
+/** Your newest ended round, read with the session (RLS), and the clock it's judged by. */
+async function loadLastRound() {
+  const supabase = await createClient();
+  // Read after createClient(), so the clock is read in a real request, never while prerendering.
+  const renderedAt = Date.now();
+  return { load: await loadPastRounds(supabase, renderedAt, 1), renderedAt };
+}
+
+/**
+ * Your last round, for 3 days after it ends: how it went and the final
+ * friends table. Nothing shows when it can't be read (the loader logs why):
+ * /contests has the error.
+ */
+async function LastRound() {
+  const { load, renderedAt } = await loadLastRound();
+  const round = load.ok ? pickLastRound(load.rounds, renderedAt) : null;
+  if (!round) return null;
+  const view = await yourRound(round.contestId);
+  return <LastRoundCard round={round} standings={view?.standings ?? null} kind={round.kind} now={renderedAt} />;
 }
 
 async function Upcoming() {

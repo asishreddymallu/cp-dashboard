@@ -16,6 +16,8 @@ function item(n: number, overrides: Partial<UpsolveItem> = {}): UpsolveItem {
     wrongAttempts: 2,
     lastVerdict: "WRONG_ANSWER",
     lastAttemptAt: new Date(NOW - n * DAY).toISOString(),
+    source: "practice",
+    contestName: null,
     ...overrides,
   };
 }
@@ -28,6 +30,14 @@ function rows(html: string): string[] {
 }
 
 describe("UpsolveCard", () => {
+  test("names the round a problem came from, and one opened but never submitted", () => {
+    const html = card([
+      item(2, { source: "contest", contestName: "Hello 2027", wrongAttempts: 0, lastVerdict: null }),
+    ]);
+
+    expect(textOf(html)).toContain("Hello 2027 · 2 days ago · not submitted");
+  });
+
   test("lists each problem with when it was tried, its rating, Solve and Dismiss", () => {
     const html = card([item(3), item(8, { wrongAttempts: 1, lastVerdict: "TIME_LIMIT_EXCEEDED", rating: null })]);
     const [first, second] = rows(html);

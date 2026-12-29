@@ -113,12 +113,31 @@ const submissionRowsSchema = z.array(
 const problemRowsSchema = z.array(
   z.object({ name: z.string(), rating: z.number().int().nullable(), tags: z.array(z.string()) }),
 );
-const attemptRowsSchema = z.array(z.object({ verdict: z.string(), submitted_at: z.string() }));
+const attemptRowsSchema = z.array(
+  z.object({ verdict: z.string(), submitted_at: z.string(), in_contest: z.boolean(), contest_id: z.string().nullable() }),
+);
+const phaseRowsSchema = z.array(z.object({ contest_id: z.string(), phase: z.string() }));
 const dismissalRowsSchema = z.array(z.object({ dismissed_at: z.string() }));
 const idRowsSchema = z.array(z.object({ submission_id: z.number().int() }));
 
 export function createSupabaseSolutionsStore(supabase: SupabaseClient): SolutionsStore {
   const solutions = () => supabase.from("cp_solutions");
+
+  /** Of these rounds, the ones Codeforces hasn't finished, as cp_upsolve_queue holds their attempts. */
+  async function unfinishedRounds(contestIds: readonly string[]): Promise<Set<string>> {
+    if (contestIds.length === 0) return new Set();
+    const { data, error, status } = await supabase
+      .from("cp_contests")
+      .select("contest_id, phase")
+      .eq("platform", CF_PLATFORM)
+      .in("contest_id", [...new Set(contestIds)]);
+    if (error) throw storeError("read the problem's rounds", error, status);
+    return new Set(
+      parseRows(phaseRowsSchema, data, "the rounds")
+        .filter((row) => row.phase !== "FINISHED")
+        .map((row) => row.contest_id),
+    );
+  }
 
   return {
     async readSubmission(submissionId) {
@@ -154,15 +173,18 @@ export function createSupabaseSolutionsStore(supabase: SupabaseClient): Solution
     async readAttempts(problemId) {
       const { data, error, status } = await supabase
         .from("cp_submissions")
-        .select("verdict, submitted_at")
+        .select("verdict, submitted_at, in_contest, contest_id")
         .eq("platform", CF_PLATFORM)
         .eq("problem_id", problemId)
         .order("submitted_at", { ascending: false })
         .limit(ATTEMPTS_READ);
       if (error) throw storeError("read the problem's attempts", error, status);
-      return parseRows(attemptRowsSchema, data, "the attempts").map((row) => ({
+      const rows = parseRows(attemptRowsSchema, data, "the attempts");
+      const unfinished = await unfinishedRounds(rows.flatMap((row) => (row.in_contest && row.contest_id ? [row.contest_id] : [])));
+      return rows.map((row) => ({
         verdict: row.verdict,
         submittedAt: row.submitted_at,
+        held: row.in_contest && row.contest_id !== null && unfinished.has(row.contest_id),
       }));
     },
 
