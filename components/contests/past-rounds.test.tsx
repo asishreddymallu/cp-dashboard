@@ -22,7 +22,8 @@ function round(overrides: Partial<PastRound> = {}): PastRound {
     endAt: START + 2.5 * HOUR,
     phase: "FINISHED",
     submitted: true,
-    rank: 812,
+    standingsRank: 812,
+    ratedRank: 812,
     solved: 3,
     rating: { old: 1650, new: 1695 },
     ...overrides,
@@ -46,6 +47,7 @@ const TABLE: StandingsTable = {
   ],
   fetchedAt: new Date(START + 4 * HOUR).toISOString(),
   final: true,
+  settled: true,
   error: null,
   friendsFrom: "api",
 };
@@ -53,6 +55,25 @@ const TABLE: StandingsTable = {
 describe("RoundOutcome", () => {
   test("gives the rank, what you solved and the rating change", () => {
     expect(outcome(round())).toBe("Rank 812 · 3 solved · 1650 → 1695 (+45)");
+  });
+
+  test("puts your place in the standings first, and the rank you were rated at beside the rating change when they differ", () => {
+    // Good Bye 2026: 698 people ahead at rating time are no longer in the standings.
+    const good = round({ standingsRank: 3876, ratedRank: 4574, rating: { old: 1493, new: 1470 } });
+
+    expect(outcome(good)).toBe("Rank 3876 · 3 solved · 1493 → 1470 (−23) · rated at rank 4574");
+  });
+
+  test("calls it the rated rank, never just the rank, when no standings were read", () => {
+    const rated = round({ standingsRank: null, ratedRank: 4574, rating: { old: 1493, new: 1470 } });
+
+    expect(outcome(rated)).toBe("Rated rank 4574 · 3 solved · 1493 → 1470 (−23)");
+  });
+
+  test("gives the standings rank alone while the rating change isn't out", () => {
+    expect(outcome(round({ ratedRank: null, rating: null }))).toBe(
+      "Rank 812 · 3 solved · rating change not published yet",
+    );
   });
 
   test("signs a rating drop with a minus, in the bad colour, not by colour alone", () => {
@@ -74,7 +95,7 @@ describe("RoundOutcome", () => {
   });
 
   test("leaves the rank out when it isn't known, and says when you only registered", () => {
-    expect(outcome(round({ rank: null, rating: null, solved: 0 }))).toBe(
+    expect(outcome(round({ standingsRank: null, ratedRank: null, rating: null, solved: 0 }))).toBe(
       "0 solved · rating change not published yet",
     );
     expect(outcome(round({ submitted: false }))).toBe("Registered, didn't submit: unrated");

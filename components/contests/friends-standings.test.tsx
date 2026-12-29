@@ -30,6 +30,7 @@ function table(overrides: Partial<StandingsTable> = {}): StandingsTable {
     lines: [line(), line({ handles: ["tourist"], rank: 3, points: 2950, yours: false, rating: 3800 })],
     fetchedAt: new Date(NOW - 2 * 60_000).toISOString(),
     final: false,
+    settled: false,
     error: null,
     friendsFrom: "api",
     ...overrides,
@@ -56,6 +57,31 @@ describe("FriendsStandings", () => {
     expect(visibleTextOf(html)).toContain("812Asish_Uchiha (you)17084960:04−2");
     expect(visibleTextOf(html)).toContain("3tourist2950");
     expect(html).not.toContain("Penalty");
+  });
+
+  test("names the # column for what it is: a place in the official standings", () => {
+    const html = tableHtml(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
+    const header = html.match(/<th[^>]*>(?:(?!<\/th>)[\s\S])*Place in the official standings[\s\S]*?<\/th>/)?.[0] ?? "";
+
+    expect(header).toContain('title="Place in the official standings"');
+    expect(visibleTextOf(header)).toBe("#");
+    expect(spokenTextOf(header)).toContain("Place in the official standings");
+  });
+
+  test("says in the note that a place here can differ from the rank a rating change was worked out at", () => {
+    const text = textOf(renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />));
+
+    expect(text).toContain(
+      "Places are in Codeforces' official standings as of the read above, which can differ from the rank your rating change was worked out at.",
+    );
+  });
+
+  test("tells a screen reader a phone line's number is a place", () => {
+    const list = renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />).match(
+      /<ul class="flex flex-col sm:hidden">[\s\S]*<\/ul>/,
+    )?.[0];
+
+    expect(spokenTextOf(list ?? "")).toContain("Place 812Asish_Uchiha (you)");
   });
 
   test("colours each handle by its rank, and marks your line", () => {
@@ -108,10 +134,23 @@ describe("FriendsStandings", () => {
     expect(list).not.toContain("C ");
   });
 
-  test("calls a table read after the round final", () => {
-    const html = renderHtml(<FriendsStandings table={table({ final: true })} kind="CF" serverNow={NOW} />);
+  test("calls a table read 2 days after the round's end the final standings", () => {
+    const html = renderHtml(<FriendsStandings table={table({ final: true, settled: true })} kind="CF" serverNow={NOW} />);
 
     expect(textOf(html)).toContain("Final standings, read 2 min ago");
+  });
+
+  test("says a table read just after the system tests will be read once more, as results can still change", () => {
+    const html = renderHtml(<FriendsStandings table={table({ final: true, settled: false })} kind="CF" serverNow={NOW} />);
+
+    expect(textOf(html)).toContain("Read 2 min ago, after the system tests · read once more 2 days after the round");
+    expect(textOf(html)).not.toContain("Final standings");
+  });
+
+  test("says Updated while the round's results are still coming in", () => {
+    const html = renderHtml(<FriendsStandings table={table()} kind="CF" serverNow={NOW} />);
+
+    expect(textOf(html)).toContain("Updated 2 min ago");
   });
 
   test("keeps the last table and says why a read failed", () => {

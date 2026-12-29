@@ -23,8 +23,14 @@ export interface PastRound {
   phase: string;
   /** Submitted to it as a contestant; false when you only registered. */
   submitted: boolean;
-  /** Your rank: the rating change's when it's out, else your line in the standings; null when neither is. */
-  rank: number | null;
+  /**
+   * Your place in the official standings as last read; null until they've been read. It's the
+   * number the friends table shows. It can be better than `ratedRank`: people ahead of you when ratings
+   * were worked out may have been removed from the standings since.
+   */
+  standingsRank: number | null;
+  /** The rank your rating change was worked out at (your Codeforces profile's); null until it's published. */
+  ratedRank: number | null;
   /** Problems you got Accepted in the round (on pretests until it finishes). */
   solved: number;
   /** Your rating before and after it; null until Codeforces publishes the change, or for an unrated round. */
@@ -127,7 +133,8 @@ export async function loadPastRounds(
         endAt: Date.parse(row.end_at),
         phase: row.phase,
         submitted: row.submitted,
-        rank: rating?.rank ?? yourRank.get(row.contest_id) ?? null,
+        standingsRank: yourRank.get(row.contest_id) ?? null,
+        ratedRank: rating?.rank ?? null,
         solved: solvedIn.get(row.contest_id)?.size ?? 0,
         rating: rating ? { old: rating.old_rating, new: rating.new_rating } : null,
       };

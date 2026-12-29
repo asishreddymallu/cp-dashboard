@@ -1,9 +1,39 @@
 import type { ContestKind } from "@/lib/codeforces/rows";
+import { contestEnd } from "./format";
 import type { LiveProblem, LiveView, ProblemStatus, StandingsCell, StandingsTable } from "./live-protocol";
+import { isSettled } from "./settling";
 
-/** Verdicts that aren't a try at the problem, for counting wrong attempts as Codeforces does. */
-const NOT_TRIES: ReadonlySet<string> = new Set(["COMPILATION_ERROR", "SKIPPED"]);
+/** A compile error isn't a try at the problem, for counting wrong attempts as Codeforces does. */
+const COMPILE_ERROR = "COMPILATION_ERROR";
 const PENDING = "TESTING";
+/**
+ * A solution replaced by a later one that was accepted is marked SKIPPED, and
+ * Codeforces' standings count it as a rejected attempt; checked against round
+ * 2301's standings (38 of 38 problems). With no Accepted after it, it isn't
+ * counted (44 of 44, on rounds 2293 and 2295).
+ */
+const SKIPPED = "SKIPPED";
+/**
+ * Scoring kinds whose standings were checked to skip a failure on test 1: in
+ * every sampled problem that had one, 22 on round 2301 (CF) and 50 on rounds
+ * 2305 and 2293 (ICPC). IOI rounds and kinds Codeforces adds later weren't
+ * checked, so a failure on test 1 counts as wrong there.
+ */
+const TEST1_EXEMPT_KINDS: ReadonlySet<ContestKind> = new Set(["CF", "ICPC"]);
+/**
+ * Verdicts that stop on a numbered test. Codeforces doesn't count one that
+ * stopped on test 1 as a rejected attempt (a first-test failure usually means
+ * the wrong file or problem was submitted): the standings' rejectedAttemptCount
+ * skips it. A hack (CHALLENGED) and anything else counts.
+ */
+const TEST_VERDICTS: ReadonlySet<string> = new Set([
+  "WRONG_ANSWER",
+  "RUNTIME_ERROR",
+  "TIME_LIMIT_EXCEEDED",
+  "MEMORY_LIMIT_EXCEEDED",
+  "IDLENESS_LIMIT_EXCEEDED",
+  "PRESENTATION_ERROR",
+]);
 
 export interface ContestInfo {
   contestId: string;
@@ -27,6 +57,8 @@ export interface ContestSubmission {
   problemId: string;
   verdict: string;
   judgedOnPretests: boolean;
+  /** Tests it passed before stopping, so 0 means it failed on test 1; null when Codeforces didn't say. */
+  passedTestCount: number | null;
   /** ISO time. */
   submittedAt: string;
 }
@@ -76,8 +108,10 @@ export function buildLiveView(parts: LiveParts): LiveView {
     durationS: contest.durationS,
     phase: parts.standings?.phase === "FINISHED" ? "FINISHED" : contest.phase,
     takingPart: parts.takingPart,
-    problems: liveProblems(contest.contestId, parts.problems, parts.standings, parts.submissions),
-    standings: parts.takingPart ? standingsTable(parts.standings, parts.ratings, parts.friendsFrom) : null,
+    problems: liveProblems(contest.contestId, parts.problems, parts.standings, parts.submissions, contest.kind),
+    standings: parts.takingPart
+      ? standingsTable(parts.standings, parts.ratings, parts.friendsFrom, contestEnd(contest))
+      : null,
   };
 }
 
@@ -87,6 +121,7 @@ export function liveProblems(
   known: readonly ProblemInfo[],
   standings: CachedStandings | null,
   submissions: readonly ContestSubmission[],
+  kind: ContestKind | null,
 ): LiveProblem[] {
   const byId = new Map<string, ProblemInfo>();
   for (const problem of standings?.problems ?? []) {
@@ -110,24 +145,45 @@ export function liveProblems(
     .sort((a, b) => a.index.localeCompare(b.index, "en", { numeric: true }))
     .map((problem) => {
       const mine = submissions.filter((submission) => submission.problemId === problem.problemId);
-      return { ...problem, ...statusOf(mine) };
+      return { ...problem, ...statusOf(mine, kind) };
     });
 }
 
-/** How a problem stands for you, from your submissions to it in the round. */
-export function statusOf(submissions: readonly ContestSubmission[]): { status: ProblemStatus; wrongAttempts: number } {
+/** A run that stopped on test 1, which Codeforces doesn't count as a rejected attempt. */
+function failedOnTest1(submission: ContestSubmission): boolean {
+  return TEST_VERDICTS.has(submission.verdict) && submission.passedTestCount === 0;
+}
+
+/**
+ * How a problem stands for you, from your submissions to it in the round: the
+ * attempts Codeforces counts as wrong (a SKIPPED run counts when the problem
+ * was accepted afterwards), and apart from them, in the kinds of round where
+ * that was checked, the runs that failed on test 1, which it doesn't count.
+ */
+export function statusOf(submissions: readonly ContestSubmission[], kind: ContestKind | null): {
+  status: ProblemStatus;
+  wrongAttempts: number;
+  failedTest1: number;
+} {
   const ordered = [...submissions].sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
   const firstAccepted = ordered.findIndex((submission) => submission.verdict === "OK");
   const before = firstAccepted === -1 ? ordered : ordered.slice(0, firstAccepted);
-  const wrongAttempts = before.filter(
-    (submission) => submission.verdict !== "OK" && submission.verdict !== PENDING && !NOT_TRIES.has(submission.verdict),
-  ).length;
+  const accepted = firstAccepted !== -1;
+  const failed = before.filter(
+    (submission) =>
+      submission.verdict !== "OK" &&
+      submission.verdict !== PENDING &&
+      submission.verdict !== COMPILE_ERROR &&
+      (submission.verdict !== SKIPPED || accepted),
+  );
+  const failedTest1 = kind !== null && TEST1_EXEMPT_KINDS.has(kind) ? failed.filter(failedOnTest1).length : 0;
+  const wrongAttempts = failed.length - failedTest1;
   if (firstAccepted !== -1) {
     const final = ordered.some((submission) => submission.verdict === "OK" && !submission.judgedOnPretests);
-    return { status: final ? "solved" : "pretests", wrongAttempts };
+    return { status: final ? "solved" : "pretests", wrongAttempts, failedTest1 };
   }
-  if (ordered.some((submission) => submission.verdict === PENDING)) return { status: "testing", wrongAttempts };
-  return { status: wrongAttempts > 0 ? "tried" : "none", wrongAttempts };
+  if (ordered.some((submission) => submission.verdict === PENDING)) return { status: "testing", wrongAttempts, failedTest1 };
+  return { status: failed.length > 0 ? "tried" : "none", wrongAttempts, failedTest1 };
 }
 
 /** Your and your friends' lines, each with its rating for the rank colour; null before any read. */
@@ -135,6 +191,7 @@ function standingsTable(
   standings: CachedStandings | null,
   ratings: ReadonlyMap<string, number>,
   friendsFrom: StandingsTable["friendsFrom"],
+  endAt: number,
 ): StandingsTable | null {
   if (standings === null) return null;
   return {
@@ -150,6 +207,7 @@ function standingsTable(
     })),
     fetchedAt: standings.fetchedAt,
     final: standings.phase === "FINISHED",
+    settled: isSettled(standings, endAt),
     error: standings.lastError,
     friendsFrom,
   };

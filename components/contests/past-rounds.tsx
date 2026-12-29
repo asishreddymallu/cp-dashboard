@@ -12,17 +12,22 @@ const SECONDARY =
   "inline-flex h-9 shrink-0 items-center rounded-control border border-border-strong px-3 text-sm font-medium whitespace-nowrap text-text hover:bg-surface-hover";
 
 /**
- * How a round went, in a line: rank, problems solved, and the rating change
- * once Codeforces publishes it. A round Codeforces hasn't rated 3 days after
- * its end is taken as unrated for you.
+ * How a round went, in a line: your place in the standings (the number the
+ * friends table shows), problems solved, and the rating change once
+ * Codeforces publishes it, with the rank it was worked out at when that
+ * differs ("Rank 3876 · … · rated at rank 4574"). Without a standings read,
+ * the rated rank stands in, called what it is. A round Codeforces hasn't
+ * rated 3 days after its end is taken as unrated for you.
  */
 export function RoundOutcome({ round, now }: { round: PastRound; now: number }) {
   if (!round.submitted) return <>Registered, didn&apos;t submit: unrated</>;
   const finished = round.phase === "FINISHED";
   const solved = `${round.solved} solved${finished ? "" : " on pretests"}`;
+  const rank = round.standingsRank ?? round.ratedRank;
+  const rankWord = round.standingsRank === null ? "Rated rank" : "Rank";
   return (
     <>
-      {round.rank !== null ? `Rank ${round.rank} · ` : ""}
+      {rank !== null ? `${rankWord} ${rank} · ` : ""}
       {solved} · <RatingChange round={round} now={now} />
     </>
   );
@@ -36,6 +41,9 @@ function RatingChange({ round, now }: { round: PastRound; now: number }) {
       <>
         {round.rating.old} → {round.rating.new}{" "}
         <span className={delta >= 0 ? "text-ok" : "text-bad"}>({signed})</span>
+        {round.standingsRank !== null && round.ratedRank !== null && round.standingsRank !== round.ratedRank
+          ? ` · rated at rank ${round.ratedRank}`
+          : ""}
       </>
     );
   }

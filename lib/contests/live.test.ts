@@ -3,11 +3,19 @@ import type { CfSubmission } from "@/lib/codeforces/api";
 import type { ProblemRow, SubmissionRow } from "@/lib/codeforces/rows";
 import { MemoryContestStore } from "@/test/memory-contest-store";
 import { AFTER_END_MS, assembleView, liveState, type LiveDeps } from "./live";
+import { SETTLE_AFTER_MS } from "./settling";
 
 const START = Date.parse("2026-12-29T14:35:00.000Z");
 const NOW = START + 30 * 60_000;
 
-function cf(id: number, index: string, verdict: string | undefined, testset = "PRETESTS", contestId = 2301): CfSubmission {
+function cf(
+  id: number,
+  index: string,
+  verdict: string | undefined,
+  testset = "PRETESTS",
+  contestId = 2301,
+  passedTestCount = 5,
+): CfSubmission {
   return {
     id,
     contestId,
@@ -16,7 +24,7 @@ function cf(id: number, index: string, verdict: string | undefined, testset = "P
     author: { participantType: "CONTESTANT" },
     programmingLanguage: "C++20 (GCC 13-64)",
     verdict,
-    passedTestCount: 5,
+    passedTestCount,
     timeConsumedMillis: 46,
     memoryConsumedBytes: 0,
     testset,
@@ -45,6 +53,7 @@ function deps(overrides: Partial<LiveDeps> = {}): LiveDeps {
               problemId: row.problem_id,
               verdict: row.verdict,
               judgedOnPretests: row.judged_on_pretests,
+              passedTestCount: row.passed_test_count,
               submittedAt: row.submitted_at,
             });
             if (row.in_contest && row.contest_id) store.takingPart.add(row.contest_id);
@@ -111,6 +120,26 @@ describe("liveState", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a run that failed on test 1 as that, not as a wrong attempt, as Codeforces' standings count it", async () => {
+    client.userStatus.mockResolvedValueOnce([
+      cf(9, "A", "OK"),
+      cf(8, "B", "WRONG_ANSWER", "PRETESTS", 2301, 0),
+      cf(7, "B", "WRONG_ANSWER", "PRETESTS", 2301, 2),
+    ]);
+
+    const reply = await liveState({ contestId: "2301" }, deps());
+
+    expect(reply).toMatchObject({
+      ok: true,
+      view: {
+        problems: [
+          { index: "A", status: "pretests", wrongAttempts: 0, failedTest1: 0 },
+          { index: "B", status: "tried", wrongAttempts: 1, failedTest1: 1 },
+        ],
+      },
+    });
+  });
+
   it("makes a running round yours when you open its view, though you neither registered nor submitted", async () => {
     client.userStatus.mockResolvedValueOnce([]);
 
@@ -146,6 +175,30 @@ describe("liveState", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
     // Long after the round, your submissions are the sync's to bring.
     expect(client.userStatus).not.toHaveBeenCalled();
+  });
+
+  it("reads a finished round's table once more when its view is opened 2 days after the end, then never again", async () => {
+    const end = START + 10_800_000;
+    store.contests.set("2301", { ...store.contests.get("2301")!, phase: "FINISHED" });
+    store.takingPart.add("2301");
+    client.contestStandings.mockResolvedValue({
+      contest: { id: 2301, name: "Good Bye 2026", phase: "FINISHED", durationSeconds: 10800 },
+      problems: [{ contestId: 2301, index: "A", name: "First", points: 500, tags: [] }],
+      rows: [],
+    });
+    const open = (afterEnd: number) => liveState({ contestId: "2301" }, deps({ now: () => end + afterEnd }));
+
+    await open(3_600_000);
+    const early = await open(24 * 3_600_000);
+    expect(client.contestStandings).toHaveBeenCalledTimes(1);
+    expect(early).toMatchObject({ ok: true, view: { standings: { final: true, settled: false } } });
+
+    const late = await open(SETTLE_AFTER_MS + 3_600_000);
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
+    expect(late).toMatchObject({ ok: true, view: { standings: { final: true, settled: true } } });
+
+    await open(10 * SETTLE_AFTER_MS);
+    expect(client.contestStandings).toHaveBeenCalledTimes(2);
   });
 
   it("reads no standings for a round you weren't in, opened after its end", async () => {

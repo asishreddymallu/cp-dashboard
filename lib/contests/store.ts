@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CF_PLATFORM, CONTEST_KINDS, type ProblemRow } from "@/lib/codeforces/rows";
 import { supabaseReason } from "@/lib/supabase/reason";
 import type { CachedStandings, ContestInfo, ContestSubmission, ProblemInfo, StoredLine } from "./live-view";
+import type { ReadTable } from "./settling";
 
 /** Your friends as cached in cp_friend_lists. */
 export interface FriendList {
@@ -10,6 +11,16 @@ export interface FriendList {
   friends: { handle: string; rating: number | null }[];
   /** ISO time. */
   fetchedAt: string;
+}
+
+/** A finished round you took part in, with how its standings were last read. */
+export interface FinishedRound {
+  contestId: string;
+  /** Epoch ms. */
+  startAt: number;
+  endAt: number;
+  /** Null when its standings haven't been read at all. */
+  table: ReadTable | null;
 }
 
 export interface StandingsToSave {
@@ -49,8 +60,8 @@ export interface ContestStore {
   saveFriendList(list: FriendList): Promise<void>;
   /** Your rating after your latest rated round; null while unrated. */
   readMyRating(): Promise<number | null>;
-  /** Finished rounds you took part in that ended after `since`, whose table isn't final yet. */
-  listUnfinalisedRounds(since: string): Promise<string[]>;
+  /** Rounds Codeforces calls finished that you took part in and that ended after `since`, each with how its table was last read. */
+  listFinishedRounds(since: string): Promise<FinishedRound[]>;
 }
 
 const contestRowsSchema = z.array(
@@ -65,6 +76,7 @@ const contestRowsSchema = z.array(
   }),
 );
 const idRowsSchema = z.array(z.object({ contest_id: z.string() }));
+const finishedRowsSchema = z.array(z.object({ contest_id: z.string(), start_at: z.string(), end_at: z.string() }));
 const problemRowsSchema = z.array(
   z.object({ problem_id: z.string(), problem_index: z.string(), name: z.string(), points: z.number().nullable() }),
 );
@@ -73,6 +85,7 @@ const submissionRowsSchema = z.array(
     problem_id: z.string(),
     verdict: z.string(),
     judged_on_pretests: z.boolean(),
+    passed_test_count: z.number().int().nullable(),
     submitted_at: z.string(),
   }),
 );
@@ -109,7 +122,9 @@ const friendRowsSchema = z.array(
 );
 const handleRowsSchema = z.array(z.object({ handle: z.string() }));
 const ratingRowsSchema = z.array(z.object({ new_rating: z.number().int() }));
-const phaseRowsSchema = z.array(z.object({ contest_id: z.string(), phase: z.string().nullable() }));
+const tableRowsSchema = z.array(
+  z.object({ contest_id: z.string(), phase: z.string().nullable(), fetched_at: z.string().nullable() }),
+);
 /** A round's problems and your submissions to it: a round has a dozen problems, and you a few dozen submissions. */
 const ROUND_LIMIT = 200;
 
@@ -198,7 +213,7 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
         submissionRowsSchema,
         supabase
           .from("cp_submissions")
-          .select("problem_id, verdict, judged_on_pretests, submitted_at")
+          .select("problem_id, verdict, judged_on_pretests, passed_test_count, submitted_at")
           .eq("platform", CF_PLATFORM)
           .eq("contest_id", contestId)
           .eq("in_contest", true)
@@ -209,6 +224,7 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
         problemId: row.problem_id,
         verdict: row.verdict,
         judgedOnPretests: row.judged_on_pretests,
+        passedTestCount: row.passed_test_count,
         submittedAt: row.submitted_at,
       }));
     },
@@ -315,13 +331,13 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
       return row?.new_rating ?? null;
     },
 
-    async listUnfinalisedRounds(since) {
+    async listFinishedRounds(since) {
       const finished = await rows(
         "your finished rounds",
-        idRowsSchema,
+        finishedRowsSchema,
         supabase
           .from("cp_my_contests")
-          .select("contest_id")
+          .select("contest_id, start_at, end_at")
           .eq("platform", CF_PLATFORM)
           .eq("phase", "FINISHED")
           .gt("end_at", since),
@@ -329,17 +345,22 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
       if (finished.length === 0) return [];
       const tables = await rows(
         "their standings",
-        phaseRowsSchema,
+        tableRowsSchema,
         standings()
-          .select("contest_id, phase")
+          .select("contest_id, phase, fetched_at")
           .eq("platform", CF_PLATFORM)
           .in(
             "contest_id",
             finished.map((row) => row.contest_id),
           ),
       );
-      const final = new Set(tables.filter((row) => row.phase === "FINISHED").map((row) => row.contest_id));
-      return finished.map((row) => row.contest_id).filter((id) => !final.has(id));
+      const read = new Map(tables.map((row) => [row.contest_id, { phase: row.phase, fetchedAt: row.fetched_at }] as const));
+      return finished.map((row) => ({
+        contestId: row.contest_id,
+        startAt: Date.parse(row.start_at),
+        endAt: Date.parse(row.end_at),
+        table: read.get(row.contest_id) ?? null,
+      }));
     },
   };
 }

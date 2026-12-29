@@ -3,6 +3,7 @@ import { toProblemRow } from "@/lib/codeforces/rows";
 import { DAY_MS } from "@/lib/date";
 import { MAX_FRIEND_HANDLES } from "@/lib/env";
 import type { StoredLine } from "./live-view";
+import { needsRead } from "./settling";
 import type { ContestStore, FriendList } from "./store";
 
 /** A round's standings are read from Codeforces at most this often, whoever asks. */
@@ -11,7 +12,7 @@ export const STANDINGS_EVERY_MS = 5 * 60_000;
 export const STANDINGS_LEASE_MS = 90_000;
 /** Your friends are read again after this long. */
 export const FRIENDS_EVERY_MS = DAY_MS;
-/** The sync reads a finished round's final standings for this long after its end. */
+/** The sync looks for a finished round's standings to read for this long after its end (the 2-day settle read included). */
 export const FINALIZE_WITHIN_MS = 3 * DAY_MS;
 
 /** Where your friends come from: user.friends needs your API key; CF_FRIEND_HANDLES lists them otherwise. */
@@ -19,6 +20,12 @@ export interface FriendsSetup {
   /** CF_API_KEY and CF_API_SECRET are both set. */
   keyed: boolean;
   envHandles: readonly string[];
+}
+
+/** A round's times, epoch ms. */
+export interface RoundTimes {
+  startAt: number;
+  endAt: number;
 }
 
 export interface StandingsDeps {
@@ -83,17 +90,18 @@ async function ratingsOf(handles: readonly string[], deps: StandingsDeps): Promi
 
 /**
  * Reads the round's standings from Codeforces when they're due: the round has
- * started, its table isn't final, and the last read, or the last failed
- * try, is 5 minutes old. Only one request at a time does it (a lease), and it
- * keeps your line and your friends' lines; the round's problems go into
- * cp_problems. Every failure is kept with the table, so a failed read never
- * stops the view.
+ * started, its table is due a read (not read since the round finished, or read
+ * just after it and now 2 days later, the one read that settles it: see
+ * settling.ts), and the last read, or the last failed try, is 5 minutes old.
+ * Only one request at a time does it (a lease), and it keeps your line and
+ * your friends' lines; the round's problems go into cp_problems. Every
+ * failure is kept with the table, so a failed read never stops the view.
  */
-export async function refreshStandings(contestId: string, startAt: number, deps: StandingsDeps): Promise<void> {
+export async function refreshStandings(contestId: string, round: RoundTimes, deps: StandingsDeps): Promise<void> {
   const now = (deps.now ?? Date.now)();
-  if (now < startAt) return;
+  if (now < round.startAt) return;
   const cached = await deps.store.readStandings(contestId);
-  if (cached?.phase === "FINISHED") return;
+  if (!needsRead(cached, round.endAt, now)) return;
   if (cached?.fetchedAt && now - Date.parse(cached.fetchedAt) < STANDINGS_EVERY_MS) return;
   if (!(await deps.store.claimStandings(contestId, iso(now), iso(now + STANDINGS_LEASE_MS)))) return;
 
@@ -121,20 +129,20 @@ export async function refreshStandings(contestId: string, startAt: number, deps:
 }
 
 /**
- * After a run, the sync reads one finished round's final standings: a round
- * you took part in that ended in the last 3 days and whose table isn't final
- * yet, so the Last round card and /contests/<id> keep the final table though
- * no contest view was open when the system tests ended. One round a run, as
- * a big round's standings are tens of megabytes. Only logs its failures.
+ * After a run, the sync reads one finished round's standings that are due: a
+ * round you took part in that ended in the last 3 days and whose table hasn't
+ * been read since it finished, or was read then and has now waited 2 days
+ * (the read that settles it). The Last round card and /contests/<id> keep
+ * those tables though no contest view was open at the time. One round a run,
+ * as a big round's standings are tens of megabytes. Only logs its failures.
  */
 export async function finalizeOneRound(deps: StandingsDeps): Promise<void> {
   const now = (deps.now ?? Date.now)();
   try {
-    const [contestId] = await deps.store.listUnfinalisedRounds(iso(now - FINALIZE_WITHIN_MS));
-    if (contestId === undefined) return;
-    const contest = await deps.store.readContest(contestId);
-    if (contest === null) return;
-    await refreshStandings(contestId, contest.startAt, deps);
+    const rounds = await deps.store.listFinishedRounds(iso(now - FINALIZE_WITHIN_MS));
+    const due = rounds.find((round) => needsRead(round.table, round.endAt, now));
+    if (due === undefined) return;
+    await refreshStandings(due.contestId, due, deps);
   } catch (error: unknown) {
     console.error("[contests] couldn't finalise a round's standings:", describe(error));
   }

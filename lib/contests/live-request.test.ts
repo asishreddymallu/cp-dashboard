@@ -10,7 +10,9 @@ const VIEW = {
   durationS: 10800,
   phase: "CODING",
   takingPart: true,
-  problems: [{ problemId: "2301A", index: "A", name: "First", points: 500, status: "none", wrongAttempts: 0 }],
+  problems: [
+    { problemId: "2301A", index: "A", name: "First", points: 500, status: "none", wrongAttempts: 0, failedTest1: 0 },
+  ],
   standings: null,
 };
 

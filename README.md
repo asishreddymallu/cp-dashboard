@@ -48,7 +48,7 @@ Your Codeforces submissions, rating history, the contest list and the problemset
 | Contest list | `contest.list` | Hourly |
 | Problemset | `problemset.problems` | Daily |
 
-**Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart, through one slot in Postgres that the verdict watch and the contest view share, and retried with backoff. After a run, the sync also reads the final standings of one finished round you were in (see "Contests"). A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
+**Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart, through one slot in Postgres that the verdict watch and the contest view share, and retried with backoff. After a run, the sync also reads one finished round's standings that are due, for rounds you were in (see "Contests"). A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
 
 ### Env vars
 
@@ -249,14 +249,16 @@ Today lists the problems you tried and haven't solved, newest attempt first. "Tr
 Codeforces rounds only; AtCoder and LeetCode contests come in version 2.
 
 - **Before.** Today's banner shows the next round within a day: its start in India time, division, rules and length, a countdown, and **Register on Codeforces**. /contests lists every round in the next two weeks. Once the userscript has seen you registered (see "Statement capture"), the banner says so.
-- **During.** A round is yours when you're registered, have submitted to it as a contestant, or open its contest view while it runs. Today's banner becomes a live panel, and `/contests/<id>` shows the time left, the problems with their points and your status (solved, pretests passed, tried, testing), and your and your friends' standings. Opening a problem goes to the workspace, whose Submit opens the round's submit page and whose heading shows the time left.
-- **After.** The Last round card on Today (for 3 days) and the contest view keep the final friends table, your rank, what you solved and the rating change once Codeforces publishes it. /contests lists your recent rounds.
+- **During.** A round is yours when you're registered, have submitted to it as a contestant, or open its contest view while it runs. Today's banner becomes a live panel, and `/contests/<id>` shows the time left, the problems with their points and your status (solved, pretests passed, tried, testing; a run that failed on test 1 shows as "failed test 1", not as a wrong attempt in CF and ICPC rounds, because Codeforces doesn't count it as a rejected one; and a run replaced by a later accepted one, marked SKIPPED, counts as a wrong attempt, as in its standings), and your and your friends' standings. Opening a problem goes to the workspace, whose Submit opens the round's submit page and whose heading shows the time left.
+- **After.** The Last round card on Today (for 3 days) and the contest view keep the friends table, your rank, what you solved and the rating change once Codeforces publishes it. The table is read after the system tests and once more 2 days after the round's end (Codeforces can still take participants out of a standings table meanwhile); only that second read is labelled "Final standings". /contests lists your recent rounds.
 
 How it stays current:
 - The contest view and the live panel poll `POST /api/contests/live` every 30 s while the tab is visible, then every 60 s after the end until the system tests are done (4 hours at most). A poll waits while the verdict watch is checking.
 - Each poll saves your newest submissions to the round. The standings come at most every 5 minutes per round, whoever asks: a 90-second lease in `cp_contest_standings` stops several tabs from fetching them at once. "Updated 2 min ago" says how fresh they are.
 - Codeforces now serves a round's standings only whole, with no filters, so each read downloads the full table (7 MB for a Div. 3, more for a Div. 2) and keeps only your line and your friends'. Virtual and unofficial participants aren't in that table, so they don't show.
 - Every Codeforces request takes the same 2-second slot as the sync and the verdict watch.
+
+**Two ranks.** A finished round has a place in Codeforces' official standings and a rank your rating change was worked out at, and they can differ: people ahead of you when ratings were worked out may have been removed from the standings since (in Good Bye 2026, 698 were, so the 4574th place it was rated at became 3876th). Today's Last round card and /contests show the standings rank, which is the number in the friends table, as "Rank", with "rated at rank N" beside the rating change when it differs, or "Rated rank N" when the standings weren't read.
 
 ### Friends
 

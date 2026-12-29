@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { WarnIcon } from "@/components/ui/icons";
 import { VerdictChip } from "@/components/ui/verdict-chip";
+import { attemptNotes } from "@/lib/contests/attempts";
 import { problemsEmptyText, standingsEmptyText } from "@/lib/contests/empty-states";
 import { contestEnd, contestFacts, contestState, formatStart } from "@/lib/contests/format";
 import type { LiveProblem, LiveView } from "@/lib/contests/live-protocol";
@@ -104,7 +105,12 @@ export function LivePanel({ initial, serverNow }: LiveContestProps) {
         </ul>
       ) : null}
       {view.standings ? (
-        <UpdatedAgo at={view.standings.fetchedAt} serverNow={serverNow} final={view.standings.final} />
+        <UpdatedAgo
+          at={view.standings.fetchedAt}
+          serverNow={serverNow}
+          final={view.standings.final}
+          settled={view.standings.settled}
+        />
       ) : null}
       <div role="status">{error ? <PollError error={error} /> : null}</div>
     </section>
@@ -177,13 +183,21 @@ function ProblemRow({ problem }: { problem: LiveProblem }) {
   return (
     <li className="flex items-center gap-3 border-b border-border-subtle px-5 py-3 last:border-b-0 sm:gap-3.5">
       <span className="w-8 shrink-0 font-mono text-text-muted">{problem.index}</span>
-      <span className="min-w-0 flex-1 truncate font-medium">{problem.name ?? `Problem ${problem.index}`}</span>
-      {problem.points !== null ? (
-        <span className="hidden shrink-0 font-mono text-meta text-text-muted sm:inline">{problem.points}</span>
-      ) : null}
-      <span className="shrink-0">
-        <StatusChip problem={problem} />
-      </span>
+      {/*
+       * On a phone the name sits over its points and status; from sm they
+       * share a line. Only the letter and Open refuse to shrink, so a long
+       * status ("Accepted · 1 wrong · failed test 1 ×2") wraps instead of
+       * pushing Open out of the card, and the points never hide.
+       */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3.5">
+        <span className="min-w-0 font-medium break-words sm:flex-1">{problem.name ?? `Problem ${problem.index}`}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          {problem.points !== null ? (
+            <span className="font-mono text-meta text-text-muted">{problem.points}</span>
+          ) : null}
+          <StatusChip problem={problem} />
+        </span>
+      </div>
       <Link href={`/problems/${problem.problemId}`} className={SECONDARY}>
         Open<span className="sr-only"> problem {problem.index}</span>
       </Link>
@@ -192,25 +206,31 @@ function ProblemRow({ problem }: { problem: LiveProblem }) {
 }
 
 function StatusChip({ problem }: { problem: LiveProblem }) {
-  const wrong = problem.wrongAttempts > 0 ? ` · ${problem.wrongAttempts} wrong` : "";
+  const notes = attemptNotes(problem);
   if (problem.status === "solved" || problem.status === "pretests") {
-    return <VerdictChip verdict="ok" label={`${STATUS_WORDS[problem.status]}${wrong}`} />;
+    return <VerdictChip verdict="ok" label={[STATUS_WORDS[problem.status], ...notes].join(" · ")} />;
   }
-  if (problem.status === "tried") return <VerdictChip verdict="bad" label={`${problem.wrongAttempts} wrong`} />;
+  if (problem.status === "tried") return <VerdictChip verdict="bad" label={notes.join(" · ")} />;
   if (problem.status === "testing") return <VerdictChip verdict="neutral" label="Testing" />;
   return <span className="text-meta text-text-muted">Not tried</span>;
 }
 
-/** A problem's status in a word or sign, for Today's panel: never colour alone. */
+/**
+ * A problem's status in a word or sign, for Today's panel: never colour
+ * alone. Tried and failed shows the wrong attempts Codeforces counts as −N,
+ * or a cross when every try failed on test 1 (which it doesn't count); the
+ * words for a screen reader say both.
+ */
 function StatusMark({ problem }: { problem: LiveProblem }) {
   const marks: Readonly<Record<LiveProblem["status"], { text: string; tone: string }>> = {
     solved: { text: "✓", tone: "text-ok" },
     pretests: { text: "✓", tone: "text-ok" },
-    tried: { text: `\u2212${problem.wrongAttempts}`, tone: "text-bad" },
+    tried: { text: problem.wrongAttempts > 0 ? `\u2212${problem.wrongAttempts}` : "✗", tone: "text-bad" },
     testing: { text: "…", tone: "text-text-muted" },
     none: { text: "", tone: "" },
   };
   const mark = marks[problem.status];
+  const notes = attemptNotes(problem);
   return (
     <>
       {mark.text ? (
@@ -218,7 +238,7 @@ function StatusMark({ problem }: { problem: LiveProblem }) {
           {mark.text}
         </span>
       ) : null}
-      <span className="sr-only">: {STATUS_WORDS[problem.status]}</span>
+      <span className="sr-only">: {[STATUS_WORDS[problem.status], ...notes].join(", ")}</span>
     </>
   );
 }

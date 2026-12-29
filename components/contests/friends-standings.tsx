@@ -17,6 +17,9 @@ const FRIENDS_FROM: Readonly<Record<StandingsTable["friendsFrom"], string>> = {
   none: "No friends set: add your Codeforces API key in Vercel (the README says how), or list handles in CF_FRIEND_HANDLES.",
 };
 
+/** What the # column is: the rank on Codeforces' standings page, not the rank a rating change was worked out at. */
+const PLACE = "Place in the official standings";
+
 const TONE: Readonly<Record<CellView["tone"], string>> = {
   solved: "text-ok",
   failed: "text-bad",
@@ -35,7 +38,7 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
   return (
     <div className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <UpdatedAgo at={table.fetchedAt} serverNow={serverNow} final={table.final} />
+        <UpdatedAgo at={table.fetchedAt} serverNow={serverNow} final={table.final} settled={table.settled} />
         {table.error ? (
           <span className="flex items-start gap-1.5 text-meta text-warn">
             <WarnIcon className="mt-0.5 shrink-0" />
@@ -55,7 +58,10 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
             <caption className="sr-only">Your and your friends&apos; standings</caption>
             <thead>
               <tr className="border-b border-border-subtle text-left text-xs text-text-muted">
-                <th scope="col" className="py-2 pr-3 font-medium">#</th>
+                <th scope="col" title={PLACE} className="py-2 pr-3 font-medium">
+                  <span aria-hidden="true">#</span>
+                  <span className="sr-only">{PLACE}</span>
+                </th>
                 <th scope="col" className="py-2 pr-3 font-medium">Who</th>
                 <th scope="col" className="py-2 pr-3 text-right font-medium">=</th>
                 {icpc ? <th scope="col" className="py-2 pr-3 text-right font-medium">Penalty</th> : null}
@@ -93,7 +99,10 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
                 className={`flex flex-col gap-1.5 border-b border-border-subtle py-2.5 last:border-b-0 ${line.yours ? "bg-surface-hover" : ""}`}
               >
                 <span className="flex items-baseline gap-2">
-                  <span className="font-mono text-text-muted">{line.rank}</span>
+                  <span className="font-mono text-text-muted">
+                    <span className="sr-only">Place </span>
+                    {line.rank}
+                  </span>
                   <span className="min-w-0 flex-1 truncate font-medium">
                     <Handles line={line} />
                   </span>
@@ -120,7 +129,8 @@ export function FriendsStandings({ table, kind, serverNow }: FriendsStandingsPro
       <p className="text-meta text-text-muted">
         {onPretests ? "Results are on pretests until the system tests (marked * at phone width). " : ""}
         {FRIENDS_FROM[table.friendsFrom]} Only official contestants show: Codeforces leaves virtual and unofficial
-        participants out of the standings it serves without a key.
+        participants out of the standings it serves without a key. Places are in Codeforces&apos; official standings
+        as of the read above, which can differ from the rank your rating change was worked out at.
       </p>
     </div>
   );
