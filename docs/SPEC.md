@@ -70,7 +70,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
 1. **Home (“Today”)**
    - Running and upcoming Codeforces rounds, with countdowns and a Register button (milestone 7). AtCoder and LeetCode contests come in version 2.
    - Upsolve queue: every problem tried and not solved in the last 60 days, newest attempt first, with a rating chip, the wrong attempts and Solve; an Accepted clears it, and Dismiss takes it off (with Undo) until the next wrong attempt. Seven show, the rest behind Show all (milestone 6b). From milestone 7, a round's own attempts wait until its system tests are done, and problems you opened in one of your rounds and never submitted join it too, as "not submitted", with the round's name.
-   - Three recommended problems: unsolved, in your weakest tags, 100 to 300 above your comfort rating.
+   - Four picks for the day (milestone 8): three on the tags you solve least, at your rating rounded up to 100 and 100 above, and one stretch pick 200 to 300 above on a tag you haven't practised lately. Each says why, can be skipped (and replaced) or hidden for today, and is marked done when you solve it.
    - Current rating, streak and problems solved this week.
 2. **Problem workspace**
    - Statement on the left, editor on the right, sample tests underneath, like the Codeforces layout. The statement comes from your own browser: a userscript sends each Codeforces problem page you open.
@@ -88,7 +88,7 @@ Version 1 is Codeforces end to end: it should already replace opening codeforces
    - During a round you're in, Today's banner becomes a live panel, and the contest view (`/contests/<id>`) has the time left, the problems with their points, your status per problem, and your and your Codeforces friends' standings, refreshed every 5 minutes.
    - After the round, the Last round card on Today keeps the final friends table for 3 days, with your rank, what you solved and the rating change. Problems you tried or opened and didn't solve go into the upsolve queue once the system tests are done.
 6. **Problem browser** (milestone 8)
-   - Filter the Codeforces problemset by rating, tag and solved status; open any problem in the workspace.
+   - The whole Codeforces problemset at /problems, 50 problems a page: filter by rating, tags (any or all), your status (unsolved, tried, not tried, solved), the round's type (Div. 1 to 4, Div. 1 + 2, Educational, Global, other) and a search by id or name; sort by rating, newest round or most solved; open any problem in the workspace. Filters live in the URL, so a view is a bookmark. With none in the URL it opens on your level: unsolved problems from your rating −100 to +300.
 
 ## Later versions
 
@@ -137,7 +137,7 @@ Milestone 7 builds it for Codeforces; AtCoder and LeetCode follow in version 2.
 
 ## Data model
 
-Fourteen Supabase (Postgres) tables cover version 1: thirteen `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
+Fifteen Supabase (Postgres) tables cover version 1: fourteen `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
 
 Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
@@ -155,6 +155,7 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 | `cp_solutions` | Accepted code sent from the workspace, and the commit that saved it to GitHub | platform, submission\_id, problem\_id, language, code, status (pending, committed, skipped), github\_path, commit\_sha, commit\_url, last\_error, claimed\_until |
 | `cp_contest_standings` | A round's standings, cut to your line and your friends', read at most every 5 minutes | platform, contest\_id, phase, problems, rows, fetched\_at, fetching\_until, last\_error |
 | `cp_friend_lists` | Your Codeforces friends with their ratings, read once a day | platform, source (api or env), friends, fetched\_at |
+| `cp_daily_picks` | Today's picks: one row per problem offered in a slot on an India-time day | platform, day, slot, attempt, problem\_id, kind (weak or stretch), tag, reason, state (shown, skipped or not\_today) |
 | `cp_sync_state` | Cursor and status per platform and part (submissions, rating, contests, problemset), so syncs fetch only new data | platform, resource, cursor, last\_run\_at, last\_success\_at, last\_error |
 | `app_owner` | The owner’s Supabase user id: one row, written by the server from `OWNER_USER_ID` | singleton, user\_id |
 
@@ -169,6 +170,11 @@ Milestone 7 added the contest pieces:
 - `cp_my_contests`: the rounds you're in, with their end: registered, with a contestant submission, or followed (`cp_contests.followed_at`, set by the contest view's first poll while the round runs).
 - `cp_upsolve_queue` gained a `source` (`contest` or `practice`) and the round's name. A round's attempts wait until its phase is `FINISHED`, and a problem of a finished round you were in joins as "not submitted" when its statement was captured or its draft started before the round's end. `cp_statements.first_captured_at` and `cp_drafts.created_at` record those first times and are never written over.
 - `public.cp_take_api_slot(platform, gap_ms)`, for the server only: one shared slot over `private.cp_api_gate`, so the sync, the verdict watch and the contest view keep Codeforces' 1 request per 2 seconds between them.
+
+Milestone 8 added the browser's and the picks' pieces:
+- `public.cp_browse_problems(...)`: a function, not a view, that filters, sorts and pages the problemset and gives the match count on every row, so one request gets a page and the total. It takes parameters only, so typed search text can't change the query. Contest problems only (ids the workspace can open). `public.cp_round_type(name)` reads a round's type from its name; `cp_problem_tag_counts` lists the tags the form offers.
+- `cp_tag_practice`: when you last attempted a problem with each tag. `public.cp_pick_candidates(...)`: the problems the picks may draw from (rated, tagged, not `*special`, solved by enough people, not solved by you, not on your upsolve queue, from a round that ended at least 30 days ago).
+- `cp_daily_picks`: see the table above. A slot's latest `attempt` is its current offer. The key is (platform, day, slot, attempt), so two requests making the same day, or skipping the same pick, can't both win.
 
 Milestone 5 added `cp_statements`, `cp_drafts` and `cp_templates`:
 - None of them refers to `cp_problems`, so you can open a problem before a sync brings it in, such as one from a contest that just ended or from the gym.
@@ -220,7 +226,7 @@ Eight milestones, and a 6b split off milestone 6, each shippable to Vercel on it
 6. **Submit + verdict loop.** Handoff submit (code copied, submit page opened, the form filled in by the userscript), verdict polling, and an Accepted counted as solved at once.
    - **6b. Solutions and upsolve**, split off milestone 6 so it kept to the submit loop: GitHub commit on Accepted (a private `cp-solutions` repo, a fine-grained token for that repo only, one file per problem and language, overwritten on a re-solve), and the upsolve queue on Today.
 7. **Contests.** Codeforces only: the calendar, the register handoff, live contest mode with your friends' standings, and the round's problems in the upsolve queue. AtCoder and LeetCode contests move to version 2.
-8. **Recommendations and the problem browser.** Weak-tag ranking, the three daily picks on Today, and the full problem browser (filter by rating, tag and solved status).
+8. **Recommendations and the problem browser.** The full problem browser on /problems, Today's four daily picks with skip and "not today", and a link from each cell of the Analytics tag grid to the browser on that tag and rating.
 
 Version 2 (LeetCode and AtCoder) starts after milestone 8.
 
@@ -262,3 +268,14 @@ Contests (resolved in milestone 7):
 - **SKIPPED runs.** When a later solution of yours replaces one, Codeforces marks the earlier run SKIPPED, and its standings count that run as a rejected attempt if the problem was accepted afterwards (38 of 38 sampled problems on round 2301); with no Accepted after it, they don't (44 of 44 on ICPC rounds 2293 and 2295, where it was the last run or only failed runs followed). The contest views count a SKIPPED run the same way. The upsolve queue ignores it, as before.
 - **Two ranks.** Codeforces keeps two lists for a finished round, and they can place you differently: the official standings (`contest.standings`) and the rating changes (`contest.ratingChanges`). In Good Bye 2026 an account was 3876th in the standings but 4574th in its rating change. The rating changes list 15,345 people and today's standings 9,108; 698 of the people missing from the standings ranked above that account when it was rated, and 3876 + 698 = 4574, which also held for the 6,000 other accounts checked. The likely cause is that Codeforces took those participants out of the standings after the ratings were worked out (the API doesn't say). The dashboard shows the standings rank as "Rank" (the number in the friends table, as on Codeforces' standings page) and the rated rank beside the rating change ("rated at rank 4574", only when it differs), or as "Rated rank" when the standings weren't read.
 - **Final tables.** After each run, the sync reads one finished round's standings that are due, for rounds you were in that ended in the last 3 days: the first read after the system tests, and one more 2 days after the round's end. Codeforces can still take participants out of a table in between (the 698 in Good Bye 2026), so the first read is labelled "read once more 2 days after the round", and only the second is "Final standings". Opening a finished round's contest view reads whichever is due at once. The Last round card and the contest view therefore have the tables though no view was open when they came due.
+
+Problem browser and picks (resolved in milestone 8):
+- **Size.** Codeforces' problemset is 11,652 problems (97% rated, 38 tags, about 500 per 100-point band around 1500 to 1800), so the browser filters and pages in Postgres, 50 a page with numbered pages, and nothing is virtualised: every page is an address, and 50 server-rendered rows are light on a phone.
+- **The URL is the view.** A bare `/problems` opens on your level (unsolved, rated your rating −100 to +300 in 100s: 1400 to 1700 for 1470, lowest rated first) and says so. Any filter key in the URL, even an empty one a form sends, makes it explicit; `view=all` (the "Clear filters" link) is the whole problemset; "Back to my level" returns. Every value read from a URL is validated: ratings clamped to 800–3500, a known tag list, a 60-character search, a page from 1 to 1000. The filters are a plain GET form, so nothing needs JavaScript; the 38 tags are one collapsed control.
+- **Search.** Text that looks like an id ("1985 f", "cf1985F") matches the start of an id, and any text matches part of a name; both are tried, and `%` and `_` are taken literally.
+- **Round types** come from the round's name (81% of finished rounds are Div. 1 to 4, Div. 1 + 2, Educational or Global; the rest, ICPC mirrors, Kotlin Heroes, Good Bye and Hello, are "Other").
+- **Picks: four, kept for the day.** The first time anyone asks on an India-time day, the app chooses four and stores them, so they don't shuffle as your stats move. Three are weak-tag picks at levels `⌈R/100⌉·100` and 100 above (1500 and 1600 for a rating of 1470); one is a stretch pick at `⌊R/100⌋·100 + 200` and `+ 300` (1600 and 1700) on a tag you haven't practised lately. An unrated account is banded by the 75th-percentile level of what it has solved.
+- **Scoring.** A tag's evidence is pooled over your rating −200 to +300, where you have attempts to go on. A weak pick needs the weak-cell rule's 3 attempts, and tags are ranked by 50% how much you miss (a solve rate smoothed with one imaginary solve and one imaginary failure), 25% wrong attempts per solve and 25% days since you tried the tag; a tag picked in the last 2 days counts for 70%. The reason line quotes the signal that decided it ("dp at 1500: your weakest cell (3 of 5 solved)"). The stretch pick takes the tag you've practised least (never counts as 60 days, with at least 5 problems to choose from). One pick per tag. Within a tag, the level where you're weakest, then the problem with the best day-seeded score, half chance and half how many people solved it. A slot nothing fits falls back step by step and stays empty rather than offering something off.
+- **What it leaves out.** Problems you've solved or that are on your upsolve queue; unrated or untagged ones and `*special`; ones solved by fewer than 1,000 people (100 when that leaves too few); ones from rounds that ended less than 30 days ago, which you may want to take as a virtual contest; ones offered in the last week; ones you skipped in the last 2 weeks.
+- **Skip and Not today.** Skip swaps the pick for the next best in its slot and rests the skipped problem for 2 weeks. Not today hides it for today with no replacement; Put back undoes it, and the problem may come back tomorrow. Both are owner-only Server Actions.
+- **Practice by tag.** Each cell of the Analytics tag grid, and each line of its Weakest list, links to the browser on that tag at that rating: unsolved, most solved first.

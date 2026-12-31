@@ -244,6 +244,26 @@ Today lists the problems you tried and haven't solved, newest attempt first. "Tr
 - The queue is the view `cp_upsolve_queue`, computed from your submissions, so nothing needs updating. Dismissals are rows in `cp_upsolve_dismissals`.
 - A round's own attempts wait until its system tests are done, so the queue doesn't fill up mid-round. Then its problems join with the round's name, and so do problems you opened in it (captured the statement or started a draft before its end) and never submitted, as "not submitted".
 
+## Problem browser
+
+`/problems` lists every Codeforces contest problem, 50 a page, below "Open a problem" and "Your drafts". Each row opens in the workspace and shows your status on it in words.
+
+- **Filters** are a plain form, so the URL is the view and can be bookmarked: status (unsolved, tried, not tried, solved), round type (Div. 1 to 4, Div. 1 + 2, Educational, Global, other), rating from and to, tags (any or all of the chosen), and a search by id ("1985 f" works) or part of a name. Sort by rating, newest round or most solved; click the sort in use to turn it around.
+- **With nothing in the URL** it opens on your level: unsolved problems rated from your rating −100 to +300, lowest first, and says so. **Clear filters** shows the whole problemset (`/problems?view=all`) and **Back to my level** returns.
+- Each cell of the tag grid on /analytics, and each line of its Weakest list, links here on that tag at that rating.
+
+Function logs: `[problems]`.
+
+## Today's picks
+
+Today shows four problems for the day, each with a line on why. Three are on the tags you solve least, rated from your rating rounded up to 100 to 100 above (1500 and 1600 for 1470); the fourth is a stretch, 200 to 300 above, on a tag you haven't practised lately. They leave out what you've solved, what's on your upsolve queue, problems from rounds that ended in the last 30 days (you may want them as virtual contests), and problems fewer than 1,000 people solved.
+
+- The first visit on an India-time day makes them, and they stay the same all day, however your stats move. Solving one marks it done.
+- **Skip** swaps one for the next best and rests that problem for 2 weeks; **Not today** hides it for today without a replacement (**Put back** undoes it).
+- They need `SUPABASE_SECRET_KEY` on the server, like the rest of what the dashboard writes; without it Today says so.
+
+Function logs: `[picks]`.
+
 ## Contests
 
 Codeforces rounds only; AtCoder and LeetCode contests come in version 2.
