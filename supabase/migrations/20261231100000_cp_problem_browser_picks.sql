@@ -200,6 +200,8 @@ as $fn$
       c.start_at is null
       or c.start_at + make_interval(secs => c.duration_s) <= now() - make_interval(days => p_recent_days)
     )
+  -- A fixed order, so the app can read the rows a page at a time (a request returns at most 1,000).
+  order by p.problem_id
 $fn$;
 
 -- Today's picks. One row per offer: a slot's first offer is attempt 1; a Skip
