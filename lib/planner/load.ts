@@ -98,7 +98,8 @@ export async function loadTasks(supabase: SupabaseClient, now: number): Promise<
       .from("pl_tasks")
       .select(TASK_COLUMNS)
       .is("deleted_at", null)
-      .or(`status.neq.done,done_at.gte.${doneSince}`)
+      // The timestamp is quoted: it holds ":" and ".", which PostgREST's or() syntax reserves.
+      .or(`status.neq.done,done_at.gte."${doneSince}"`)
       .order("due_at", { ascending: true, nullsFirst: false })
       .limit(TASK_LIMIT),
   );

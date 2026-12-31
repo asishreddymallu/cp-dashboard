@@ -59,6 +59,13 @@ describe("readDates: other forms", () => {
     expect(found).toEqual(["12/1 at 9am", "15 Jan"]);
   });
 
+  test.each([["mon"], ["tue"], ["wed"], ["thu"], ["fri"], ["SAT"], ["sun"], ["today"], ["tomorrow"], ["tonight"]])(
+    "reads %s alone as a date, which is why it can't be a course's short name",
+    (word) => {
+      expect(readDates(`${word} lab 3`, FRI_3PM)[0]?.index).toBe(0);
+    },
+  );
+
   test("finds none in a line without a date", () => {
     expect(readDates("finish portfolio hero", FRI_3PM)).toEqual([]);
   });

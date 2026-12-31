@@ -71,7 +71,8 @@ describe("loadTasks", () => {
 
     const { params } = sent(fake, 0);
     expect(params.get("deleted_at")).toBe("is.null");
-    expect(params.get("or")).toBe("(status.neq.done,done_at.gte.2026-12-02T09:30:00.000Z)");
+    // Quoted, as the repo's other timestamp filters in or() are: the value holds ":" and ".".
+    expect(params.get("or")).toBe('(status.neq.done,done_at.gte."2026-12-02T09:30:00.000Z")');
     expect(load).toEqual({
       ok: true,
       tasks: [

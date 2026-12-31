@@ -1,5 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { isKindKeyword, kindOfWord } from "./kinds";
+import { isDateWord, isKindKeyword, kindOfWord } from "./kinds";
+
+describe("isDateWord", () => {
+  test.each([["SAT"], ["sun"], ["Tues"], ["thurs"], ["tomorrow"], ["Tonight"], ["Dec"], ["sept"]])(
+    "%s is a word quick add reads as a date",
+    (word) => {
+      expect(isDateWord(word)).toBe(true);
+    },
+  );
+
+  test.each([["DS"], ["CA"], ["OS"], ["Calc"]])("%s isn't", (word) => {
+    expect(isDateWord(word)).toBe(false);
+  });
+});
 
 describe("kindOfWord", () => {
   test.each([

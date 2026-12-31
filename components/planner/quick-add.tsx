@@ -75,6 +75,8 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
   const [parsers, setParsers] = useState<Parsers | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  /** Counts the openings, so focus moves once the fresh form has rendered. */
+  const [openings, setOpenings] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const open = useEffectEvent(() => {
@@ -88,8 +90,8 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
     setKeepNotes(true);
     setError(null);
     setNow(Date.now());
+    setOpenings((count) => count + 1);
     element.showModal();
-    lineInput.current?.focus();
     loadParsers().then(setParsers, () => setError("Couldn't load quick add. Reload the page and try again."));
     readCourses().then(
       (reply) => (reply.ok ? setCourses(reply.courses) : setError(reply.error)),
@@ -121,6 +123,12 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  // The line field takes focus once the reset form has rendered: at showModal() the dialog may
+  // still hold the paste box from last time, which is about to go.
+  useEffect(() => {
+    if (openings > 0) lineInput.current?.focus();
+  }, [openings]);
 
   useEffect(() => {
     if (added === null) return;

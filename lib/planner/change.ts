@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { istDayAt } from "@/lib/date";
 import { MAX_ESTIMATE_MINUTES } from "./estimate";
-import { isKindKeyword } from "./kinds";
+import { isDateWord, isKindKeyword } from "./kinds";
 import { COURSE_COLOURS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, isDeadline } from "./model";
 import { NOT_THERE, type PlannerWrites, type Written } from "./store";
 
@@ -44,6 +44,9 @@ const courseInput = z
       })
       .refine((value) => !isKindKeyword(value), {
         error: (issue) => `"${String(issue.input)}" is a word quick add reads as a kind. Pick another short name.`,
+      })
+      .refine((value) => !isDateWord(value), {
+        error: (issue) => `"${String(issue.input)}" is a word quick add reads as a date. Pick another short name.`,
       }),
     credits: z
       .number({ error: "Credits are a number from 0 to 20." })

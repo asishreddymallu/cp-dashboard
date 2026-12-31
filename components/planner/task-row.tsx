@@ -34,7 +34,12 @@ export function TaskRow({ task, course, now, editHref, setStatus }: TaskRowProps
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [justDone, setJustDone] = useState(false);
+  /**
+   * Ticked off here: the status it had before, for Undo. Kept from the tick,
+   * not read from props, which another row's refresh can change to done.
+   */
+  const [undoTo, setUndoTo] = useState<TaskStatus | null>(null);
+  const justDone = undoTo !== null;
   const undoButton = useRef<HTMLButtonElement>(null);
   const done = task.status === "done" || justDone;
 
@@ -47,6 +52,7 @@ export function TaskRow({ task, course, now, editHref, setStatus }: TaskRowProps
 
   const change = (status: TaskStatus) => {
     if (pending) return;
+    const before = task.status;
     setError(null);
     startTransition(async () => {
       const result = await setStatus({ id: task.id, status });
@@ -55,15 +61,15 @@ export function TaskRow({ task, course, now, editHref, setStatus }: TaskRowProps
         return;
       }
       if (status === "done") {
-        setJustDone(true);
+        setUndoTo(before);
       } else {
-        setJustDone(false);
+        setUndoTo(null);
         router.refresh();
       }
     });
   };
   // Unticking: Undo puts back the status it had; a task that was done goes back to To do.
-  const untick = () => change(justDone ? task.status : "todo");
+  const untick = () => change(undoTo ?? "todo");
 
   return (
     <li className="flex items-start gap-3 px-5 py-3">

@@ -40,3 +40,20 @@ export function kindOfWord(word: string): DeadlineKind | null {
 export function isKindKeyword(word: string): boolean {
   return kindOfWord(word) !== null;
 }
+
+/**
+ * Words quick add's date reader (chrono-node) takes as a date on their own,
+ * or with a number: weekdays, months and "today"-like words. A course short
+ * named SAT would be read as Saturday, and lost as a course.
+ */
+const DATE_WORDS: ReadonlySet<string> = new Set([
+  ...["mon", "monday", "tue", "tues", "tuesday", "wed", "weds", "wednesday", "thu", "thur", "thurs", "thursday"],
+  ...["fri", "friday", "sat", "saturday", "sun", "sunday"],
+  ...["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+  ...["today", "tomorrow", "tmr", "tonight", "yesterday", "now", "noon", "midnight"],
+]);
+
+/** Whether quick add reads `word` as a date: a course's short name can't be one either. */
+export function isDateWord(word: string): boolean {
+  return DATE_WORDS.has(bareWord(word));
+}

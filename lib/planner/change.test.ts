@@ -110,6 +110,7 @@ describe("saveCourse", () => {
 
   it.each([
     [{ shortName: "Lab" }, '"Lab" is a word quick add reads as a kind. Pick another short name.'],
+    [{ shortName: "Sat" }, '"Sat" is a word quick add reads as a date. Pick another short name.'],
     [{ shortName: "D S" }, "A short name is a letter and up to 7 more letters or digits, like DS."],
     [{ code: "CS-2233" }, "A course code is 2 to 12 letters and digits, like CS2233."],
     [{ name: " " }, "Give the course a name."],
