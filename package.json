@@ -25,6 +25,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
     "@vercel/sandbox": "5.4.1",
+    "chrono-node": "^2.10.4",
     "katex": "0.19.4",
     "next": "16.5.3",
     "react": "19.3.1",

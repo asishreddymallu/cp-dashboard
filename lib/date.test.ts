@@ -1,5 +1,29 @@
 import { describe, expect, test } from "vitest";
-import { formatDay, formatDayLabel, formatIstDateTime, formatMonthYear, istDay, istWeekStart } from "./date";
+import {
+  formatDay,
+  formatDayLabel,
+  formatIstDateTime,
+  formatMonthYear,
+  istDay,
+  istDayAt,
+  istWeekStart,
+  shiftDay,
+} from "./date";
+
+describe("istDayAt", () => {
+  test("is that time in India on that India-time day", () => {
+    expect(new Date(istDayAt("2027-01-08", 23, 59)).toISOString()).toBe("2027-01-08T18:29:00.000Z");
+    expect(new Date(istDayAt("2027-01-05", 0, 0)).toISOString()).toBe("2027-01-04T18:30:00.000Z");
+  });
+});
+
+describe("shiftDay", () => {
+  test("moves a day forward or back across months and years", () => {
+    expect(shiftDay("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftDay("2027-01-01", 7)).toBe("2027-01-08");
+    expect(shiftDay("2027-03-01", -1)).toBe("2027-02-28");
+  });
+});
 
 // Friday 25 December 2026, 16:00 in India (10:30 UTC).
 const NOW = Date.parse("2026-12-25T10:30:00.000Z");

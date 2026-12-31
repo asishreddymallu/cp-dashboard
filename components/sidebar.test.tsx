@@ -67,13 +67,21 @@ describe("Sidebar", () => {
     expect(textOf(html)).not.toContain("CP Dashboard");
   });
 
-  test("groups the links under a Practice label, which names their list", () => {
+  test.each([["Practice"], ["Planner"]])("groups links under a %s label, which names their list", (section) => {
     const { nav } = renderAt("/today");
 
-    const label = nav.match(/<p[^>]*id="([^"]+)"[^>]*>Practice<\/p>/);
+    const label = nav.match(new RegExp(`<p[^>]*id="([^"]+)"[^>]*>${section}</p>`));
     expect(label).not.toBeNull();
     expect(nav).toMatch(new RegExp(`<ul[^>]*aria-labelledby="${label?.[1]}"`));
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalytics");
+  });
+
+  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks and Courses", () => {
+    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCourses");
+  });
+
+  test("marks Tasks on the Tasks page, and Courses while editing one", () => {
+    expect(navLink(renderAt("/tasks").nav, "/tasks")).toContain('aria-current="page"');
+    expect(navLink(renderAt("/courses").nav, "/courses")).toContain('aria-current="page"');
   });
 
   test("the section label is DESIGN.md's uppercase label, on the links' text edge", () => {
@@ -100,7 +108,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalytics");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCourses");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });

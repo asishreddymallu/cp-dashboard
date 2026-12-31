@@ -1,6 +1,6 @@
 # Kernel
 
-A personal system, one site for the things I run through college. Its first module, **Practice**, is a competitive programming dashboard: one place to see what to solve, solve it, and track progress. The **Planner** (timetable, deadlines and a daily plan) comes next. The full plan is in [docs/SPEC.md](docs/SPEC.md).
+A personal system, one site for the things I run through college. Its first module, **Practice**, is a competitive programming dashboard: one place to see what to solve, solve it, and track progress. The **Planner** (courses, deadlines and to-dos now; the timetable and a daily plan next) is its second. The plans are [docs/SPEC.md](docs/SPEC.md) and [docs/PLANNER.md](docs/PLANNER.md).
 
 Kernel was called CP Dashboard until 31 Dec 2026. It's deployed at https://kernel-asish.vercel.app; its first address, https://cp-dashboard-mu.vercel.app, serves the same deployment and still works, and Supabase's scheduled sync still calls it (`cf_sync_url` in Vault).
 
@@ -269,6 +269,17 @@ Today shows four problems for the day, each with a line on why. Three are on the
 - They need `SUPABASE_SECRET_KEY` on the server, like the rest of what the dashboard writes; without it Today says so.
 
 Function logs: `[picks]`.
+
+## Planner
+
+Kernel's second module ([docs/PLANNER.md](docs/PLANNER.md)): courses, and the deadlines and to-dos that hang off them, in India time. Its tables start with `pl_` (migration `20270101100000_pl_courses_tasks.sql`), with the same access as the `cp_` tables: the owner reads, and only the server writes, with `SUPABASE_SECRET_KEY`.
+
+- **/courses**: add, edit, archive and restore courses. The short name ("DS") is what quick add matches.
+- **/tasks**: Overdue, Today, This week, Later and No date, and Done (30 days) when asked; filter by course, or deadlines or to-dos. Tick one off (5 s to Undo); Edit has every field and Delete (8 s to Undo).
+- **Quick add**: press `q` anywhere with the sidebar (not while typing), or Add. Type one line ("DS assignment 3 fri 11:59pm", "CA quiz 2 next tue 9am", "finish portfolio hero 2h") or paste an announcement; check the preview, change anything, then Enter or Add. A kind word makes a deadline only beside a course. Dates are read day first (12/1 is 12 January).
+- **Due soon** on Today: overdue first, then the next 7 days.
+
+Function logs: `[planner]`.
 
 ## Contests
 

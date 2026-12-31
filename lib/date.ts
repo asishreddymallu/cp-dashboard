@@ -14,6 +14,16 @@ export function istDay(at: number): string {
   return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** `hour`:`minute` India time on the India-time day "YYYY-MM-DD", as epoch ms. */
+export function istDayAt(day: string, hour: number, minute: number): number {
+  return Date.parse(`${day}T00:00:00Z`) + (hour * 60 + minute) * MINUTE_MS - IST_OFFSET_MS;
+}
+
+/** The day `days` after the day "YYYY-MM-DD" (before it when negative). */
+export function shiftDay(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** Monday 00:00 in India of the week holding `now`: where "Solved this week" starts. */
 export function istWeekStart(now: number): Date {
   const midnight = Date.parse(`${istDay(now)}T00:00:00Z`);

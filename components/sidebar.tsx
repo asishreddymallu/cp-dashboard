@@ -19,6 +19,14 @@ const NAV_SECTIONS = [
       { href: "/analytics", label: "Analytics" },
     ],
   },
+  {
+    id: "nav-planner",
+    label: "Planner",
+    items: [
+      { href: "/tasks", label: "Tasks" },
+      { href: "/courses", label: "Courses" },
+    ],
+  },
 ] as const;
 
 interface SidebarProps {

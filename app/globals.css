@@ -75,6 +75,20 @@
   --color-syntax-string: #9cc98a;
   --color-syntax-comment: #7a7872;
 
+  /*
+   * Course colours (Planner): a cue beside a course's short name, never alone.
+   * The dataviz validator's dark steps, in its order; on #101113 and #17181b
+   * adjacent pairs pass (worst CVD ΔE 10.1, normal 21.1) and all clear 3:1.
+   */
+  --color-course-blue: #338ced;
+  --color-course-orange: #e76624;
+  --color-course-teal: #00a888;
+  --color-course-yellow: #d28e05;
+  --color-course-pink: #e24d8b;
+  --color-course-green: #0aac23;
+  --color-course-violet: #9887ef;
+  --color-course-red: #eb6263;
+
   --radius-*: initial;
   --radius-kbd: 4px;
   --radius-chip: 6px;
@@ -210,6 +224,40 @@
  * scroll inside their own box, never the page.
  */
 @layer components {
+  /*
+   * Quick add (Planner): a modal dialog that comes in from 95% size and fades,
+   * 180 ms ease-out, and leaves a little faster (140 ms). Reduced motion: no move.
+   */
+  .quick-add {
+    transition:
+      opacity 140ms ease-in,
+      scale 140ms ease-in,
+      overlay 140ms ease-in allow-discrete,
+      display 140ms ease-in allow-discrete;
+  }
+  .quick-add[open] {
+    transition-duration: 180ms;
+    transition-timing-function: ease-out;
+  }
+  .quick-add:not([open]) {
+    opacity: 0;
+    scale: 0.95;
+  }
+  @starting-style {
+    .quick-add[open] {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+  .quick-add::backdrop {
+    background: rgb(0 0 0 / 0.6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .quick-add {
+      transition: none;
+    }
+  }
+
   .statement {
     line-height: 1.6;
     overflow-wrap: break-word;
