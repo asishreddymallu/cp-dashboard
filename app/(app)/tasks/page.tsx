@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { DeletedNotice } from "@/components/planner/deleted-notice";
+import { QuickAddButton } from "@/components/planner/quick-add-button";
 import { TaskFilterForm } from "@/components/planner/task-filter-form";
 import { TaskForm } from "@/components/planner/task-form";
 import { TaskSectionList } from "@/components/planner/task-sections";
@@ -46,12 +46,16 @@ export default function TasksPage({ searchParams }: PageProps<"/tasks">) {
 const single = (value: string | string[] | undefined) =>
   typeof value === "string" && value !== "" && value.length <= 64 ? value : null;
 
+/** Add opens quick add (as q does); gone while the edit form is open, so the page keeps one accent button. */
 async function AddTask({ searchParams }: { searchParams: SearchParams }) {
   if (single((await searchParams).edit) !== null) return null;
   return (
-    <Link href="/tasks?edit=new" className={PRIMARY_BUTTON}>
+    <QuickAddButton className={PRIMARY_BUTTON}>
       Add
-    </Link>
+      <kbd className="ml-2 hidden rounded-kbd border border-accent-ink/40 px-1.5 font-mono text-xs font-medium md:inline">
+        Q
+      </kbd>
+    </QuickAddButton>
   );
 }
 

@@ -224,6 +224,40 @@
  * scroll inside their own box, never the page.
  */
 @layer components {
+  /*
+   * Quick add (Planner): a modal dialog that comes in from 95% size and fades,
+   * 180 ms ease-out, and leaves a little faster (140 ms). Reduced motion: no move.
+   */
+  .quick-add {
+    transition:
+      opacity 140ms ease-in,
+      scale 140ms ease-in,
+      overlay 140ms ease-in allow-discrete,
+      display 140ms ease-in allow-discrete;
+  }
+  .quick-add[open] {
+    transition-duration: 180ms;
+    transition-timing-function: ease-out;
+  }
+  .quick-add:not([open]) {
+    opacity: 0;
+    scale: 0.95;
+  }
+  @starting-style {
+    .quick-add[open] {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+  .quick-add::backdrop {
+    background: rgb(0 0 0 / 0.6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .quick-add {
+      transition: none;
+    }
+  }
+
   .statement {
     line-height: 1.6;
     overflow-wrap: break-word;

@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
+import { QuickAdd } from "@/components/planner/quick-add";
 import { Sidebar } from "@/components/sidebar";
 import { requireOwner } from "@/lib/auth/session";
 import { signOut } from "./actions";
+import { quickAddCourses, saveTask } from "./planner-actions";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -26,6 +28,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
       <main className="flex max-w-page min-w-0 flex-1 flex-col gap-6 px-5 pt-6 pb-10 md:px-10 md:pt-8 md:pb-12">
         {children}
       </main>
+      {/* Planner quick add: q or an Add button opens it on any page with the sidebar. */}
+      <QuickAdd save={saveTask} readCourses={quickAddCourses} />
     </div>
   );
 }

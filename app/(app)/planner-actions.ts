@@ -9,7 +9,19 @@ import {
   setTaskStatus as setTaskStatusWith,
   type PlannerChange,
 } from "@/lib/planner/change";
+import { getOwnerSession } from "@/lib/auth/session";
+import { loadCourses } from "@/lib/planner/load";
+import type { Course } from "@/lib/planner/model";
 import { plannerChangeDeps } from "@/lib/planner/server";
+import { createClient } from "@/lib/supabase/server";
+
+/** Quick add's courses, read when it opens, so no page reads them for it: the active ones. */
+export async function quickAddCourses(): Promise<{ ok: true; courses: Course[] } | { ok: false; error: string }> {
+  if ((await getOwnerSession()) === null) return { ok: false, error: "You're signed out. Sign in again to add tasks." };
+  const load = await loadCourses(await createClient());
+  if (!load.ok) return { ok: false, error: `Couldn't read your courses: ${load.error}` };
+  return { ok: true, courses: load.courses.filter((course) => course.archivedAt === null) };
+}
 
 /*
  * The Planner's changes, for the Courses and Tasks pages, quick add and the
