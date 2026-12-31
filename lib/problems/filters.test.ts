@@ -11,6 +11,7 @@ import {
   parseBrowse,
   practiceHref,
   queryFor,
+  sortLinks,
   toArgs,
   type BrowseView,
 } from "./filters";
@@ -219,5 +220,18 @@ describe("toArgs", () => {
   it("knows when the filters filter nothing", () => {
     expect(filtersNothing({ ...NO_FILTERS, sort: "solved", page: 4 })).toBe(true);
     expect(filtersNothing({ ...NO_FILTERS, status: "solved" })).toBe(false);
+  });
+});
+
+describe("sortLinks", () => {
+  it("offers each sort in its natural direction, and the one in use turned around", () => {
+    expect(sortLinks("rating")).toEqual([
+      { label: "Rating", sort: "rating-desc", active: true, direction: "ascending" },
+      { label: "Newest", sort: "newest", active: false, direction: null },
+      { label: "Most solved", sort: "solved", active: false, direction: null },
+    ]);
+    expect(sortLinks("newest")[1]).toEqual({ label: "Newest", sort: "oldest", active: true, direction: "descending" });
+    expect(sortLinks("solved-asc")[2]).toEqual({ label: "Most solved", sort: "solved", active: true, direction: "ascending" });
+    expect(sortLinks("rating-desc")[0]).toMatchObject({ sort: "rating", direction: "descending" });
   });
 });

@@ -53,6 +53,38 @@ export const SORT_LABELS: Readonly<Record<Sort, string>> = {
 
 export type Match = "any" | "all";
 
+/** The three things a list sorts by, each with the sort that is its two directions. */
+export const SORT_GROUPS = [
+  { key: "rating", label: "Rating", ascending: "rating", descending: "rating-desc", first: "rating" },
+  { key: "newest", label: "Newest", ascending: "oldest", descending: "newest", first: "newest" },
+  { key: "solved", label: "Most solved", ascending: "solved-asc", descending: "solved", first: "solved" },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  ascending: Sort;
+  descending: Sort;
+  first: Sort;
+}[];
+
+export interface SortLink {
+  label: string;
+  /** The sort the link goes to: the group's other direction when it is the one in use, else its natural one. */
+  sort: Sort;
+  active: boolean;
+  /** Which way the active one runs, by value: ascending is low to high, oldest to newest, least to most solved. */
+  direction: "ascending" | "descending" | null;
+}
+
+/** The sort links for the sort in use: clicking the active one turns it around. */
+export function sortLinks(current: Sort): SortLink[] {
+  return SORT_GROUPS.map((group) => {
+    const active = current === group.ascending || current === group.descending;
+    const direction = !active ? null : current === group.ascending ? "ascending" : "descending";
+    const sort = !active ? group.first : direction === "ascending" ? group.descending : group.ascending;
+    return { label: group.label, sort, active, direction };
+  });
+}
+
 export interface BrowseFilters {
   /** What was typed in the search box: an id or part of a name; "" for none. */
   q: string;
