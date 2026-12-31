@@ -50,6 +50,8 @@ Your Codeforces submissions, rating history, the contest list and the problemset
 
 **Sync now** on the Today page runs the same sync at once. A 90-second lease keeps a scheduled run and Sync now from overlapping. Calls to Codeforces are spaced 2 s apart, through one slot in Postgres that the verdict watch and the contest view share, and retried with backoff. After a run, the sync also reads one finished round's standings that are due, for rounds you were in (see "Contests"). A part that fails keeps its data, records why in `cp_sync_state.last_error`, and is tried again on the next run. Today shows the reason under the "Last synced" line.
 
+If you change your Codeforces handle, the old one stops working: `user.status` and `user.rating` answer "not found". The sync then asks `user.info` about the old handle, which still answers with the new one, saves the new handle in `cp_accounts`, keeps the old one in `previous_handles`, and carries on. A contest table read under an old handle still marks your line.
+
 ### Env vars
 
 The sync needs two more variables, both server only:
@@ -282,7 +284,7 @@ Owner-only `GET` endpoints. Open them in the browser while signed in. Each retur
 | Endpoint | Checks | Verdicts |
 | --- | --- | --- |
 | `/api/probe/cf-problem` | This server can fetch a Codeforces problem page (4A) without Cloudflare stopping it | `statement_fetched`, `cloudflare_challenge`, `cloudflare_blocked`, `unexpected_page` |
-| `/api/probe/cf-api` | The Codeforces API answers `user.status` for `Asish_Uchiha` | `ok`, `api_failed`, `cloudflare_*`, `unexpected_response` |
+| `/api/probe/cf-api` | The Codeforces API answers `user.status` for `MalluAsishReddy` | `ok`, `api_failed`, `cloudflare_*`, `unexpected_response` |
 | `/api/probe/leetcode-auth` | LeetCode accepts the session cookie from this server (read-only `userStatus` query, nothing is submitted) | `signed_in`, `cookie_expired`, `graphql_error`, `cloudflare_*`, `not_configured` |
 | `/api/probe/judge0` | Judge0 compiles and runs one C++ program. Uses one submission of quota. | `compiled_and_ran`, `compile_error`, `wrong_output`, `run_failed`, `auth_failed`, `rate_limited`, `timeout_waiting`, `not_configured` |
 

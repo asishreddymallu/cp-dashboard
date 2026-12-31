@@ -33,6 +33,8 @@ export interface StandingsDeps {
   client: Pick<CodeforcesClient, "contestStandings" | "userFriends" | "userInfo">;
   /** Your Codeforces handle. */
   handle: string;
+  /** What it was before a rename: standings and lines under those are yours too. */
+  previousHandles: readonly string[];
   friends: FriendsSetup;
   now?: () => number;
 }
@@ -107,13 +109,14 @@ export async function refreshStandings(contestId: string, round: RoundTimes, dep
 
   try {
     const friends = await loadFriends(deps);
-    const handles = [deps.handle, ...(friends?.friends.map((friend) => friend.handle) ?? [])];
+    const yours = [deps.handle, ...deps.previousHandles];
+    const handles = [...yours, ...(friends?.friends.map((friend) => friend.handle) ?? [])];
     const standings = await deps.client.contestStandings(Number(contestId), handles);
     await deps.store.insertProblems(standings.problems.map((problem) => toProblemRow(problem)));
     await deps.store.saveStandings(contestId, {
       phase: standings.contest.phase,
       problems: standings.problems.map((problem) => ({ index: problem.index, name: problem.name, points: problem.points ?? null })),
-      rows: standings.rows.map((row) => lineOf(row, deps.handle)),
+      rows: standings.rows.map((row) => lineOf(row, yours)),
       fetchedAt: iso((deps.now ?? Date.now)()),
     });
   } catch (error: unknown) {
@@ -148,15 +151,16 @@ export async function finalizeOneRound(deps: StandingsDeps): Promise<void> {
   }
 }
 
-/** A standings line as cp_contest_standings keeps it. */
-function lineOf(row: CfStandingsRow, handle: string): StoredLine {
+/** A standings line as cp_contest_standings keeps it; yours when a member has one of `yours` (any case). */
+function lineOf(row: CfStandingsRow, yours: readonly string[]): StoredLine {
   const handles = row.party.members.map((member) => member.handle);
+  const mine = new Set(yours.map((handle) => handle.toLowerCase()));
   return {
     handles,
     rank: row.rank,
     points: row.points,
     penalty: row.penalty,
-    yours: handles.some((member) => member.toLowerCase() === handle.toLowerCase()),
+    yours: handles.some((member) => mine.has(member.toLowerCase())),
     results: row.problemResults.map((result) => ({
       points: result.points,
       rejected: result.rejectedAttemptCount,

@@ -42,20 +42,24 @@ export async function assembleView(
 ): Promise<LiveView | null> {
   const contest = await store.readContest(contestId);
   if (contest === null) return null;
-  const [takingPart, problems, submissions, standings, friends, handle, myRating] = await Promise.all([
+  const [takingPart, problems, submissions, standings, friends, handle, previousHandles, myRating] = await Promise.all([
     store.readTakingPart(contestId),
     store.readProblems(contestId),
     store.readSubmissions(contestId),
     store.readStandings(contestId),
     store.readFriendList(),
     store.readHandle(),
+    store.readPreviousHandles(),
     store.readMyRating(),
   ]);
   const ratings = new Map<string, number>();
   for (const friend of friends?.friends ?? []) {
     if (friend.rating !== null) ratings.set(friend.handle.toLowerCase(), friend.rating);
   }
-  if (handle && myRating !== null) ratings.set(handle.toLowerCase(), myRating);
+  if (handle && myRating !== null) {
+    // A line read before a rename shows your old handle: it's still you.
+    for (const yours of [handle, ...previousHandles]) ratings.set(yours.toLowerCase(), myRating);
+  }
   return buildLiveView({ contest, takingPart, problems, submissions, standings, ratings, friendsFrom: from });
 }
 
@@ -95,7 +99,7 @@ export async function liveState(input: unknown, deps: LiveDeps): Promise<LiveRep
       await refreshStandings(
         contestId,
         { startAt: contest.startAt, endAt: contestEnd(contest) },
-        { store, client, handle, friends, now: deps.now },
+        { store, client, handle, previousHandles: await store.readPreviousHandles(), friends, now: deps.now },
       );
     }
     const view = await assembleView(store, contestId, friendsFrom(friends));

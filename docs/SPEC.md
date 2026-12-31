@@ -143,7 +143,7 @@ Other modules (planner, fitness, food) will share this database, so this dashboa
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
-| `cp_accounts` | Your handle per platform | platform, handle, last\_synced\_at, sync\_lease\_until |
+| `cp_accounts` | Your handle per platform, and what it was before a rename | platform, handle, previous\_handles, last\_synced\_at, sync\_lease\_until |
 | `cp_problems` | Problem catalogue, synced from each platform | platform, problem\_id, contest\_id, problem\_index, name, rating, points, tags\[\], solved\_count, url |
 | `cp_submissions` | Every submission, synced plus ones made from the site | platform, submission\_id, problem\_id, contest\_id, verdict, time\_ms, memory\_kb, language, submitted\_at, in\_contest, participant\_type, passed\_test\_count |
 | `cp_contests` | Upcoming, live and past contests | platform, contest\_id, name, kind (CF, ICPC or IOI rules), phase, start\_at, duration\_s, registered, followed\_at |

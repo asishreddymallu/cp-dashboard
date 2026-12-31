@@ -12,7 +12,7 @@ vi.mock("./api", () => ({ createCodeforcesClient: vi.fn(() => ({ client: true })
 vi.mock("@/lib/solutions/save", () => ({ commitPendingSolutions: vi.fn(async () => 0) }));
 vi.mock("@/lib/contests/standings", () => ({ finalizeOneRound: vi.fn(async () => undefined) }));
 vi.mock("@/lib/contests/store", () => ({
-  createSupabaseContestStore: vi.fn(() => ({ readHandle: vi.fn(async () => handle) })),
+  createSupabaseContestStore: vi.fn(() => ({ readHandle: vi.fn(async () => handle), readPreviousHandles: vi.fn(async () => ["Old_Handle"]) })),
 }));
 
 let handle: string | null = "Asish_Uchiha";
@@ -66,6 +66,7 @@ describe("syncCodeforces", () => {
     expect(commitPendingSolutions).toHaveBeenCalledTimes(1);
     const deps = vi.mocked(finalizeOneRound).mock.calls[0]![0];
     expect(deps.handle).toBe("Asish_Uchiha");
+    expect(deps.previousHandles).toEqual(["Old_Handle"]);
     expect(deps.friends).toEqual({ keyed: false, envHandles: ["tourist", "Benq"] });
     expect(createCodeforcesClient).toHaveBeenLastCalledWith({
       deadline: expect.any(Number),
