@@ -6,6 +6,7 @@ import { ContestRowsSkeleton, UpcomingCard } from "@/components/contests/contest
 import { LivePanel } from "@/components/contests/live-contest";
 import { LastRoundCard } from "@/components/contests/past-rounds";
 import { PageHeader } from "@/components/page-header";
+import { DueSoonCard } from "@/components/planner/due-soon-card";
 import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
 import { PicksCard, PicksSkeleton } from "@/components/today/picks-card";
@@ -17,12 +18,14 @@ import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
 import { friendsFrom } from "@/lib/contests/standings";
 import { createSupabaseContestStore } from "@/lib/contests/store";
 import { readCodeforcesAuth, readFriendHandles } from "@/lib/env";
+import { loadCourses, loadDueSoonTasks } from "@/lib/planner/load";
 import { loadTodaysPicks } from "@/lib/picks/service";
 import { createServerPicksStore } from "@/lib/picks/server";
 import { formatDayLabel } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
 import { loadUpsolveQueue } from "@/lib/upsolve/load";
+import { setTaskStatus } from "../planner-actions";
 import { dismissUpsolve, hidePickToday, restorePick, restoreUpsolve, skipPick, syncNow } from "./actions";
 
 export const metadata: Metadata = { title: "Today" };
@@ -62,7 +65,11 @@ export default function TodayPage() {
             <Upsolve />
           </Suspense>
         </div>
-        <div className="min-w-0 flex-[2_1_20rem]">
+        {/* Due soon sits top-right, above the picks: a missed deadline costs more than a missed pick. */}
+        <div className="flex min-w-0 flex-[2_1_20rem] flex-col gap-6">
+          <Suspense fallback={<DueSoonSkeleton />}>
+            <DueSoon />
+          </Suspense>
           <Suspense fallback={<PicksSkeleton />}>
             <Picks />
           </Suspense>
@@ -112,6 +119,37 @@ async function readPicks() {
 
 async function Picks() {
   return <PicksCard load={await readPicks()} actions={{ skip: skipPick, hide: hidePickToday, restore: restorePick }} />;
+}
+
+/**
+ * The Planner's Due soon: open tasks overdue or due within 7 days, and the
+ * courses to name them, read with the session (RLS), and the clock it goes by.
+ */
+async function loadDueSoon() {
+  const supabase = await createClient();
+  const renderedAt = Date.now();
+  const [load, courses] = await Promise.all([loadDueSoonTasks(supabase, renderedAt), loadCourses(supabase)]);
+  return { load, courses: courses.ok ? courses.courses : [], renderedAt };
+}
+
+async function DueSoon() {
+  const { load, courses, renderedAt } = await loadDueSoon();
+  return <DueSoonCard load={load} courses={courses} now={renderedAt} setStatus={setTaskStatus} />;
+}
+
+function DueSoonSkeleton() {
+  return (
+    <Card title="Due soon" meta="Next 7 days">
+      <ul aria-hidden className="divide-y divide-border-subtle">
+        {[0, 1, 2].map((row) => (
+          <li key={row} className="flex items-center gap-3 px-5 py-3.5">
+            <span className="size-4 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
+            <span className="h-4 w-40 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 /** The contest calendar, read with the session (RLS), and the clock its countdowns start from. */
