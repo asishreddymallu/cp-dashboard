@@ -196,6 +196,18 @@ describe("loadTodaysPicks", () => {
     expect(load).toEqual({ ok: true, data: { day: DAY, picks: [] } });
   });
 
+  it("stores nothing for a day when nothing fits, so the next load tries again", async () => {
+    const candidates = store.candidates;
+    store.candidates = [];
+    await loadTodaysPicks(deps());
+    expect(store.offers).toHaveLength(0);
+
+    store.candidates = candidates;
+    const later = await loadTodaysPicks(deps(NOW + 60_000));
+
+    expect(later.ok && later.data.picks).toHaveLength(4);
+  });
+
   it("says why, and logs it, when the database fails", async () => {
     store.failing.add("readTagStats");
 

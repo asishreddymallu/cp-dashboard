@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jsonResponse } from "@/test/fake-fetch";
+import { createClient } from "@supabase/supabase-js";
+import { fakeFetch } from "@/test/fake-fetch";
 import { on, refused, sent, supabaseWith } from "@/test/supabase-fake";
 import { createSupabasePicksStore, type Offer } from "./store";
 
@@ -155,5 +157,46 @@ describe("readRating", () => {
     const { store } = stores(on("GET", "cp_rating_changes", refused("timeout", 500, "XX000")));
 
     await expect(store.readRating()).rejects.toThrow("Supabase couldn't read your rating: timeout");
+  });
+});
+
+describe("reading the picks again after a write, in one server render", () => {
+  /**
+   * A client whose fetch memoizes as Next.js does while it renders a Server
+   * Component: a GET with the same URL and no AbortSignal gets the first
+   * answer again.
+   */
+  function renderingStore() {
+    let stored: unknown[] = [];
+    const fake = fakeFetch(
+      on("GET", "cp_daily_picks", () => jsonResponse(stored)),
+      on("POST", "cp_daily_picks", () => {
+        stored = [{ day: "2026-12-31", slot: 1, attempt: 1, problem_id: "1985F", kind: "weak", tag: "dp", reason: "dp at 1500", state: "shown" }];
+        return jsonResponse([], 201);
+      }),
+    );
+    const memo = new Map<string, Response>();
+    const memoizing = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const memoized = (init?.method ?? "GET") === "GET" && !init?.signal;
+      if (memoized && memo.has(url)) return memo.get(url)!.clone();
+      const response = await fake(url, init);
+      if (memoized) memo.set(url, response.clone());
+      return response;
+    };
+    const client = createClient("https://abc.supabase.co", "sb_secret_test", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: memoizing },
+    });
+    return createSupabasePicksStore({ read: client, write: client });
+  }
+
+  it("sees the picks it just stored, though the first read found none", async () => {
+    const store = renderingStore();
+
+    await expect(store.readOffers("2026-12-17")).resolves.toEqual([]);
+    await store.insertOffers([OFFER]);
+
+    await expect(store.readOffers("2026-12-17")).resolves.toEqual([OFFER]);
   });
 });

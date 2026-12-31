@@ -137,7 +137,10 @@ export function createSupabasePicksStore({ read, write }: PicksClients): PicksSt
           .gte("day", sinceDay)
           .order("day", { ascending: false })
           .order("slot")
-          .order("attempt"),
+          .order("attempt")
+          // Read again after a write in the same render: Next.js would hand back its first answer for an
+          // identical GET (fetch memoization), the picks just stored missing from it. A signal opts out.
+          .abortSignal(new AbortController().signal),
       );
       return found.map((row) => ({
         day: row.day,
