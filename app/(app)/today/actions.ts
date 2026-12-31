@@ -5,6 +5,14 @@ import { getOwnerSession } from "@/lib/auth/session";
 import { syncCodeforces } from "@/lib/codeforces/run";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
 import { readSyncEnv } from "@/lib/env";
+import {
+  hidePickToday as hidePickWith,
+  restorePick as restorePickWith,
+  skipPick as skipPickWith,
+  type ChangeDeps,
+  type PickChange,
+} from "@/lib/picks/change";
+import { createServerPicksStore } from "@/lib/picks/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeFailure } from "@/lib/supabase/reason";
 import { runSyncNow, type SyncNowState } from "@/lib/today/sync-now";
@@ -60,4 +68,28 @@ export async function dismissUpsolve(input: unknown): Promise<UpsolveChange> {
 /** Undo after Dismiss: the problem goes back on the queue. */
 export async function restoreUpsolve(input: unknown): Promise<UpsolveChange> {
   return restoreWith(input, dismissDeps);
+}
+
+/** What a change to Today's picks runs on: the owner check, and a store reading with the session and writing with the secret key. */
+async function picksDeps(): Promise<ChangeDeps> {
+  return {
+    isOwner: async () => (await getOwnerSession()) !== null,
+    store: await createServerPicksStore(),
+    now: Date.now,
+  };
+}
+
+/** Skip on a pick: the next best problem takes its slot, and this one rests for 2 weeks. */
+export async function skipPick(input: unknown): Promise<PickChange> {
+  return skipPickWith(input, await picksDeps());
+}
+
+/** Not today: the pick is hidden for today, with no replacement. */
+export async function hidePickToday(input: unknown): Promise<PickChange> {
+  return hidePickWith(input, await picksDeps());
+}
+
+/** Undo after Not today: the pick shows again. */
+export async function restorePick(input: unknown): Promise<PickChange> {
+  return restorePickWith(input, await picksDeps());
 }

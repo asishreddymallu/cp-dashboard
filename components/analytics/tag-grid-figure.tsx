@@ -1,3 +1,5 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { WarnIcon } from "@/components/ui/icons";
 import { RatingChip } from "@/components/ui/rating-chip";
 import {
@@ -10,6 +12,7 @@ import {
   type TagRow,
   type Tone,
 } from "@/lib/analytics/tag-grid";
+import { practiceHref } from "@/lib/problems/filters";
 import { LeftOutNote } from "./left-out-note";
 
 // Whole class names, so Tailwind finds them when it scans the source.
@@ -101,6 +104,15 @@ function RatingSpan({ columns }: { columns: number[] }) {
   );
 }
 
+/** A link to the problem browser on one tag and one rating: unsolved, most solved first. */
+function PracticeLink({ tag, rating, children, className }: { tag: string; rating: number; children: ReactNode; className?: string }) {
+  return (
+    <Link href={practiceHref(tag, rating)} className={className}>
+      {children}
+    </Link>
+  );
+}
+
 function WeakestList({ cells }: { cells: TagCell[] }) {
   return (
     <div className="flex flex-col gap-2">
@@ -118,7 +130,10 @@ function WeakestList({ cells }: { cells: TagCell[] }) {
               <>
                 , <span className="font-mono">{formatAvgWrong(cell.avgWrong)}</span> wrong attempts per solve
               </>
-            )}
+            )}{" "}
+            <PracticeLink tag={cell.tag} rating={cell.rating} className="font-medium text-text underline underline-offset-2">
+              Practise<span className="sr-only"> {cell.tag} at {cell.rating}</span>
+            </PracticeLink>
           </li>
         ))}
       </ol>
@@ -243,10 +258,17 @@ function TagBlocks({ rows, hiddenFrom }: TagBlocksProps) {
   );
 }
 
-/** A cell's solve rate over its wrong attempts per solve, worded for screen readers, and the weak mark. */
+/**
+ * A cell's solve rate over its wrong attempts per solve, worded for screen
+ * readers, and the weak mark. The whole cell is a link to the problem browser
+ * on that tag and rating, and says so first for a screen reader.
+ */
 function CellBody({ cell }: { cell: TagCell }) {
   return (
-    <>
+    <PracticeLink tag={cell.tag} rating={cell.rating} className="block rounded-kbd hover:underline">
+      <span className="sr-only">
+        Practise {cell.tag} at {cell.rating}:{" "}
+      </span>
       <span className="block font-mono text-sm text-text">
         {formatSolveRate(cell.solveRate)}
         <span className="sr-only"> solved</span>
@@ -271,6 +293,6 @@ function CellBody({ cell }: { cell: TagCell }) {
           </span>
         </span>
       ) : null}
-    </>
+    </PracticeLink>
   );
 }

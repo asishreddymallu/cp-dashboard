@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
-import { CrossIcon } from "@/components/ui/icons";
+import { LoadError } from "@/components/ui/load-error";
 import { contestEnd, contestFacts, contestState, formatStart, registerUrl } from "@/lib/contests/format";
 import { BANNER_AHEAD_MS, type CalendarLoad, type ContestSummary } from "@/lib/contests/load";
 import { Countdown } from "./countdown";
@@ -115,15 +115,6 @@ export function UpcomingCard({ load, now }: UpcomingCardProps) {
         </>
       )}
     </Card>
-  );
-}
-
-export function LoadError({ error }: { error: string }) {
-  return (
-    <p role="alert" className="flex items-start gap-2 px-5 py-4 text-bad">
-      <CrossIcon className="mt-0.75 shrink-0" />
-      {error}
-    </p>
   );
 }
 

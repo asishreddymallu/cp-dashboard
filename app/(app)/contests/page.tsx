@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContestRows, ContestRowsSkeleton, LoadError } from "@/components/contests/contest-list";
+import { ContestRows, ContestRowsSkeleton } from "@/components/contests/contest-list";
+import { LoadError } from "@/components/ui/load-error";
 import { RecentRoundsCard } from "@/components/contests/past-rounds";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";

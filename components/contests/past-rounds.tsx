@@ -4,7 +4,7 @@ import type { ContestKind } from "@/lib/codeforces/rows";
 import { formatStart } from "@/lib/contests/format";
 import type { StandingsTable } from "@/lib/contests/live-protocol";
 import { LAST_ROUND_SHOWN_MS, type PastRound, type PastRoundsLoad } from "@/lib/contests/rounds";
-import { LoadError } from "./contest-list";
+import { LoadError } from "@/components/ui/load-error";
 import { FriendsStandings } from "./friends-standings";
 
 const MINUS = "\u2212";
