@@ -39,8 +39,12 @@ export function requestScopes(step: GoogleStep): string[] {
   return [...IDENTITY, ...STEP_SCOPES[step]];
 }
 
-/** Whether Google granted everything `step` asks for; you can untick a scope on its consent screen. */
+/**
+ * Whether Google granted what `step` adds: who you are for Connect, the
+ * step's own scopes for the rest. You can untick a scope on its consent screen.
+ */
 export function stepGranted(step: GoogleStep, granted: readonly string[]): boolean {
   const have = new Set(granted);
-  return requestScopes(step).every((scope) => have.has(scope) || have.has(LONG_NAMES[scope] ?? scope));
+  const needed = step === "connect" ? IDENTITY : STEP_SCOPES[step];
+  return needed.every((scope) => have.has(scope) || have.has(LONG_NAMES[scope] ?? scope));
 }
