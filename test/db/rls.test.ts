@@ -112,6 +112,25 @@ describe("Codeforces tables (cp_ migration)", () => {
     expect(rows).toEqual([{ handle: "Asish_Uchiha", last_synced_at: null }]);
   });
 
+  it("keeps no previous handles until a rename, and records the 31 Dec rename when the handle is the new one", async () => {
+    const before = await db.query<{ previous_handles: string[] }>("select previous_handles from public.cp_accounts where platform = 'cf'");
+    expect(before.rows).toEqual([{ previous_handles: [] }]);
+
+    // The migration's own update, run again on an account already renamed by hand: it keeps the old handle once.
+    await db.transaction(async (tx) => {
+      await tx.exec("update public.cp_accounts set handle = 'MalluAsishReddy' where platform = 'cf'");
+      const update = `update public.cp_accounts set previous_handles = array['Asish_Uchiha']
+        where platform = 'cf' and handle = 'MalluAsishReddy' and previous_handles = '{}'`;
+      await tx.exec(update);
+      await tx.exec(update);
+      const after = await tx.query<{ handle: string; previous_handles: string[] }>(
+        "select handle, previous_handles from public.cp_accounts where platform = 'cf'",
+      );
+      expect(after.rows).toEqual([{ handle: "MalluAsishReddy", previous_handles: ["Asish_Uchiha"] }]);
+      await tx.rollback();
+    });
+  });
+
   it("only accepts the platforms in the spec", async () => {
     await expect(
       db.exec(

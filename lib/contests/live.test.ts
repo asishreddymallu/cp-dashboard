@@ -120,6 +120,15 @@ describe("liveState", () => {
     expect(client.contestStandings).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the standings for your handles from before a rename too", async () => {
+    store.handle = "MalluAsishReddy";
+    store.previousHandles = ["Asish_Uchiha"];
+
+    await liveState({ contestId: "2301" }, deps());
+
+    expect(client.contestStandings).toHaveBeenCalledWith(2301, ["MalluAsishReddy", "Asish_Uchiha"]);
+  });
+
   it("shows a run that failed on test 1 as that, not as a wrong attempt, as Codeforces' standings count it", async () => {
     client.userStatus.mockResolvedValueOnce([
       cf(9, "A", "OK"),
@@ -271,6 +280,24 @@ describe("assembleView", () => {
     const view = await assembleView(store, "2301", "env");
 
     expect(view?.standings?.lines.map((line) => line.rating)).toEqual([3800, 1432]);
+  });
+
+  it("colours a line under a handle you had before a rename by your rating too", async () => {
+    store.takingPart.add("2301");
+    store.handle = "MalluAsishReddy";
+    store.previousHandles = ["Asish_Uchiha"];
+    store.standings.set("2301", {
+      phase: "FINISHED",
+      problems: [{ index: "A", name: "First", points: 500 }],
+      rows: [{ handles: ["Asish_Uchiha"], rank: 9, points: 400, penalty: 0, yours: true, results: [] }],
+      fetchedAt: "2026-12-29T18:00:00.000Z",
+      lastError: null,
+      fetchingUntil: null,
+    });
+
+    const view = await assembleView(store, "2301", "none");
+
+    expect(view?.standings?.lines.map((line) => [line.rating, line.yours])).toEqual([[1432, true]]);
   });
 
   it("is null for a round the sync hasn't stored", async () => {

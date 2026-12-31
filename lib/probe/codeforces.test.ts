@@ -130,7 +130,7 @@ describe("probe requests", () => {
     const outcome = await probeCodeforcesApi(fetchFn);
 
     expect(fetchFn.calls[0]?.url).toBe(
-      "https://codeforces.com/api/user.status?handle=Asish_Uchiha&from=1&count=5",
+      "https://codeforces.com/api/user.status?handle=MalluAsishReddy&from=1&count=5",
     );
     expect(outcome).toMatchObject({ ok: true, verdict: "ok" });
   });

@@ -39,6 +39,12 @@ export interface SyncStore {
   claimLease(now: string, until: string): Promise<string | null>;
   /** Frees the lease, unless another run has taken it over since. */
   releaseLease(until: string): Promise<void>;
+  /**
+   * Codeforces renamed the account: saves `to` as its handle and adds `from`
+   * to previous_handles, so standings read before still find your line.
+   * Fails when the stored handle isn't `from` any more.
+   */
+  renameHandle(from: string, to: string): Promise<void>;
   /** Records who may read the data: RLS checks every read against it. */
   setOwner(userId: string): Promise<void>;
   readSyncStates(): Promise<SyncState[]>;
@@ -113,6 +119,7 @@ const CONTESTS: UpsertTarget<ContestRow> = {
 };
 
 const handleRowsSchema = z.array(z.object({ handle: z.string() }));
+const accountRowsSchema = z.array(z.object({ handle: z.string(), previous_handles: z.array(z.string()) }));
 const contestIdRowsSchema = z.array(z.object({ contest_id: z.string() }));
 
 const syncStateRowsSchema = z.array(
@@ -214,6 +221,27 @@ export function createSupabaseSyncStore(supabase: SupabaseClient): SyncStore & W
         .eq("platform", CF_PLATFORM)
         .eq("sync_lease_until", until);
       if (error) throw storeError("release the sync lease", error, status);
+    },
+
+    async renameHandle(from, to) {
+      const { data, error, status } = await supabase
+        .from("cp_accounts")
+        .select("handle, previous_handles")
+        .eq("platform", CF_PLATFORM);
+      if (error) throw storeError("read the Codeforces account", error, status);
+      const [account] = parseRows(accountRowsSchema, data, "the account");
+      const changed = new Error("The Codeforces account changed while it was being renamed.");
+      if (account?.handle !== from) throw changed;
+      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+      const previous = [...account.previous_handles.filter((one) => !same(one, from) && !same(one, to)), from];
+      const update = await supabase
+        .from("cp_accounts")
+        .update({ handle: to, previous_handles: previous })
+        .eq("platform", CF_PLATFORM)
+        .eq("handle", from)
+        .select("handle");
+      if (update.error) throw storeError("save the new Codeforces handle", update.error, update.status);
+      if (parseRows(handleRowsSchema, update.data, "the account").length === 0) throw changed;
     },
 
     async setOwner(userId) {

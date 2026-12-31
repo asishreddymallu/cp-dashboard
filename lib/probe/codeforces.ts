@@ -10,7 +10,8 @@ import {
   type ProbeOutcome,
 } from "./run";
 
-export const CF_HANDLE = "Asish_Uchiha";
+/** Your Codeforces handle since the rename of 31 December 2026 (it was Asish_Uchiha). */
+export const CF_HANDLE = "MalluAsishReddy";
 /** 4A "Watermelon": a stable, always-public problem page. */
 export const CF_PROBLEM_URL = "https://codeforces.com/problemset/problem/4/A";
 const CF_API_BASE = "https://codeforces.com/api";

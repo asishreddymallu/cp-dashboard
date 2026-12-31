@@ -13,6 +13,8 @@ type Method = keyof (SyncStore & WatchStore);
 export interface MemorySyncStore extends SyncStore, WatchStore {
   /** The cp_accounts handle; null when the account row is missing. */
   handle: string | null;
+  /** cp_accounts.previous_handles: what the account was called before, oldest first. */
+  previousHandles: string[];
   leaseUntil: string | null;
   lastSyncedAt: string | null;
   ownerUserId: string | null;
@@ -30,6 +32,7 @@ export interface MemorySyncStore extends SyncStore, WatchStore {
 export function memorySyncStore(handle: string | null = "Asish_Uchiha"): MemorySyncStore {
   const store: MemorySyncStore = {
     handle,
+    previousHandles: [],
     leaseUntil: null,
     lastSyncedAt: null,
     ownerUserId: null,
@@ -47,6 +50,12 @@ export function memorySyncStore(handle: string | null = "Asish_Uchiha"): MemoryS
       if (store.leaseUntil !== null && Date.parse(store.leaseUntil) >= Date.parse(now)) return null;
       store.leaseUntil = until;
       return store.handle;
+    },
+    async renameHandle(from, to) {
+      enter("renameHandle");
+      if (store.handle !== from) throw new Error("The Codeforces account changed while it was being renamed.");
+      store.previousHandles = [...store.previousHandles.filter((one) => one !== from && one !== to), from];
+      store.handle = to;
     },
     async releaseLease(until) {
       enter("releaseLease");

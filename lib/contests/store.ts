@@ -37,6 +37,8 @@ export interface StandingsToSave {
  */
 export interface ContestStore {
   readHandle(): Promise<string | null>;
+  /** What your Codeforces account was called before a rename, oldest first; empty without one. */
+  readPreviousHandles(): Promise<string[]>;
   readContest(contestId: string): Promise<(ContestInfo & { registered: boolean | null }) | null>;
   /** Registered, submitted to it as a contestant, or followed in its view while it ran (cp_my_contests). */
   readTakingPart(contestId: string): Promise<boolean>;
@@ -121,6 +123,7 @@ const friendRowsSchema = z.array(
   }),
 );
 const handleRowsSchema = z.array(z.object({ handle: z.string() }));
+const previousHandleRowsSchema = z.array(z.object({ previous_handles: z.array(z.string()) }));
 const ratingRowsSchema = z.array(z.object({ new_rating: z.number().int() }));
 const tableRowsSchema = z.array(
   z.object({ contest_id: z.string(), phase: z.string().nullable(), fetched_at: z.string().nullable() }),
@@ -148,6 +151,15 @@ export function createSupabaseContestStore(supabase: SupabaseClient): ContestSto
     async readHandle() {
       const found = await rows("the Codeforces account", handleRowsSchema, supabase.from("cp_accounts").select("handle").eq("platform", CF_PLATFORM));
       return found[0]?.handle ?? null;
+    },
+
+    async readPreviousHandles() {
+      const found = await rows(
+        "the Codeforces account",
+        previousHandleRowsSchema,
+        supabase.from("cp_accounts").select("previous_handles").eq("platform", CF_PLATFORM),
+      );
+      return found[0]?.previous_handles ?? [];
     },
 
     async readContest(contestId) {

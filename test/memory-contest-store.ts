@@ -9,6 +9,8 @@ interface StandingsRow extends CachedStandings {
 /** An in-memory ContestStore that keeps cp_contest_standings' lease and cp_friend_lists' one list. */
 export class MemoryContestStore implements ContestStore {
   handle: string | null = "Asish_Uchiha";
+  /** cp_accounts.previous_handles. */
+  previousHandles: string[] = [];
   readonly contests = new Map<string, ContestInfo & { registered: boolean | null }>();
   readonly takingPart = new Set<string>();
   readonly problems: ProblemInfo[] = [];
@@ -26,6 +28,9 @@ export class MemoryContestStore implements ContestStore {
 
   async readHandle() {
     return this.handle;
+  }
+  async readPreviousHandles() {
+    return this.previousHandles;
   }
   async readContest(contestId: string) {
     this.check("readContest");

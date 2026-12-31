@@ -11,6 +11,17 @@ const ROW = {
   submitted_at: "2026-12-29T14:48:20+00:00",
 };
 
+describe("readPreviousHandles", () => {
+  it("reads what your Codeforces account was called before, or nothing without an account", async () => {
+    const renamed = supabaseWith(on("GET", "cp_accounts", () => jsonResponse([{ previous_handles: ["Asish_Uchiha"] }])));
+    const none = supabaseWith(on("GET", "cp_accounts", () => jsonResponse([])));
+
+    await expect(createSupabaseContestStore(renamed.supabase).readPreviousHandles()).resolves.toEqual(["Asish_Uchiha"]);
+    expect([sent(renamed.fake, 0).params.get("select"), sent(renamed.fake, 0).params.get("platform")]).toEqual(["previous_handles", "eq.cf"]);
+    await expect(createSupabaseContestStore(none.supabase).readPreviousHandles()).resolves.toEqual([]);
+  });
+});
+
 describe("listFinishedRounds", () => {
   const STARTED = "2026-12-29T14:35:00+00:00";
   const ENDED = "2026-12-29T17:35:00+00:00";
