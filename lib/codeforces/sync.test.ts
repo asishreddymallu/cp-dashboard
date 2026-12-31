@@ -20,9 +20,10 @@ const history: CfSubmission[] = userStatus.result;
 /** The newest recorded submission: 2305C, accepted in a live Div. 3 round. */
 const NEWEST = history[0]!;
 
-type Method = "user.status" | "user.rating" | "contest.list" | "problemset.problems";
+type Method = "user.status" | "user.rating" | "user.info" | "contest.list" | "problemset.problems";
 
 const ok = (result: unknown) => jsonResponse({ status: "OK", result });
+const notFound = (comment: string) => jsonResponse({ status: "FAILED", comment }, 400);
 
 interface ApiOptions {
   /** The account's submissions, newest first; the recording by default. */
@@ -31,16 +32,22 @@ interface ApiOptions {
   replies?: Partial<Record<Method, () => Response>>;
   /** Runs on every call, before the reply. */
   onCall?: () => void;
+  /** The account was renamed: Codeforces no longer knows `from`, and user.info answers `to` for it. */
+  rename?: { from: string; to: string };
 }
 
 /** Codeforces' API answering from the recorded fixtures. */
-function codeforcesApi({ submissions = history, replies = {}, onCall }: ApiOptions = {}): FakeFetch {
+function codeforcesApi({ submissions = history, replies = {}, onCall, rename }: ApiOptions = {}): FakeFetch {
   return fakeFetch((url) => {
     onCall?.();
     const { pathname, searchParams } = new URL(url);
     const method = pathname.replace("/api/", "") as Method;
     const replace = replies[method];
     if (replace) return replace();
+    const handle = searchParams.get("handle");
+    // Codeforces' own wording, which differs between the two methods.
+    if (rename && handle === rename.from && method === "user.status") return notFound(`handle: User with handle ${handle} not found`);
+    if (rename && handle === rename.from && method === "user.rating") return notFound(`handle: User ${handle} not found`);
     switch (method) {
       case "user.status": {
         const from = Number(searchParams.get("from") ?? "1");
@@ -49,6 +56,10 @@ function codeforcesApi({ submissions = history, replies = {}, onCall }: ApiOptio
       }
       case "user.rating":
         return ok(userRating.result);
+      case "user.info": {
+        const asked = (searchParams.get("handles") ?? "").split(";");
+        return ok(asked.map((one) => ({ handle: rename && one === rename.from ? rename.to : one, rating: 1470 })));
+      }
       case "contest.list":
         return ok(contestList.result);
       case "problemset.problems":
@@ -619,5 +630,76 @@ describe("the lease", () => {
     await expect(run(memorySyncStore(null), codeforcesApi())).rejects.toThrow(
       "There's no Codeforces account to sync.",
     );
+  });
+});
+
+describe("a renamed account", () => {
+  const RENAME = { from: "Asish_Uchiha", to: "MalluAsishReddy" };
+
+  it("follows the rename: asks user.info, saves the new handle with the old one kept, and syncs with it", async () => {
+    const store = memorySyncStore("Asish_Uchiha");
+    const api = codeforcesApi({ rename: RENAME });
+
+    const result = await run(store, api);
+
+    expect(result).toMatchObject({ status: "done", ok: true });
+    expect(result.status === "done" && result.resources.slice(0, 2)).toEqual([
+      { resource: "submissions", status: "synced", rows: 40 },
+      { resource: "rating", status: "synced", rows: 29 },
+    ]);
+    expect(store.handle).toBe("MalluAsishReddy");
+    expect(store.previousHandles).toEqual(["Asish_Uchiha"]);
+    // One user.info, and the rating read with the new handle straight away.
+    expect(methodsCalled(api).filter((method) => method === "user.info")).toHaveLength(1);
+    const ratingHandles = api.calls
+      .map((call) => new URL(call.url))
+      .filter((url) => url.pathname === "/api/user.rating")
+      .map((url) => url.searchParams.get("handle"));
+    expect(ratingHandles).toEqual(["MalluAsishReddy"]);
+  });
+
+  it("keeps the failure when user.info gives back the same handle", async () => {
+    const store = memorySyncStore("Asish_Uchiha");
+    // Not a rename: Codeforces doesn't know the handle at all, and user.info echoes it.
+    const api = codeforcesApi({ rename: { from: "Asish_Uchiha", to: "Asish_Uchiha" } });
+
+    const result = await run(store, api);
+
+    expect(result.status === "done" && result.resources[0]).toEqual({
+      resource: "submissions",
+      status: "failed",
+      error: "Codeforces user.status: handle: User with handle Asish_Uchiha not found",
+    });
+    expect(store.handle).toBe("Asish_Uchiha");
+    expect(store.previousHandles).toEqual([]);
+  });
+
+  it("keeps the first failure, and logs, when user.info fails too", async () => {
+    const store = memorySyncStore("Asish_Uchiha");
+    const api = codeforcesApi({ rename: RENAME, replies: { "user.info": () => notFound("handles: User with handle Asish_Uchiha not found") } });
+
+    const result = await run(store, api);
+
+    expect(result.status === "done" && result.resources[0]).toMatchObject({
+      status: "failed",
+      error: "Codeforces user.status: handle: User with handle Asish_Uchiha not found",
+    });
+    expect(store.handle).toBe("Asish_Uchiha");
+    expect(consoleError).toHaveBeenCalledWith(
+      "[sync] couldn't check whether Codeforces renamed Asish_Uchiha:",
+      expect.stringContaining("user.info"),
+    );
+  });
+
+  it("asks user.info only when Codeforces says the handle isn't found", async () => {
+    const store = memorySyncStore("Asish_Uchiha");
+    const api = codeforcesApi({
+      replies: { "user.rating": () => jsonResponse({ status: "FAILED", comment: "contestId: Contest with id 1 has not started" }, 400) },
+    });
+
+    await run(store, api);
+
+    expect(methodsCalled(api)).not.toContain("user.info");
+    expect(store.handle).toBe("Asish_Uchiha");
   });
 });

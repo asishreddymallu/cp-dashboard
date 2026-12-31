@@ -114,6 +114,48 @@ describe("claimLease", () => {
   });
 });
 
+describe("renameHandle", () => {
+  test("saves the new handle and keeps the old one after the earlier ones, guarded by the old handle", async () => {
+    const { store, fake } = storeWith(
+      on("GET", "cp_accounts", () => jsonResponse([{ handle: "Asish_Uchiha", previous_handles: ["First_Handle"] }])),
+      on("PATCH", "cp_accounts", () => jsonResponse([{ handle: "MalluAsishReddy" }])),
+    );
+
+    await store.renameHandle("Asish_Uchiha", "MalluAsishReddy");
+
+    const update = sent(fake, 1);
+    expect(update.method).toBe("PATCH");
+    expect(update.body).toEqual({ handle: "MalluAsishReddy", previous_handles: ["First_Handle", "Asish_Uchiha"] });
+    expect([update.params.get("platform"), update.params.get("handle")]).toEqual(["eq.cf", "eq.Asish_Uchiha"]);
+  });
+
+  test("drops the new handle from the old ones when the account goes back to it", async () => {
+    const { store, fake } = storeWith(
+      on("GET", "cp_accounts", () => jsonResponse([{ handle: "B", previous_handles: ["A"] }])),
+      on("PATCH", "cp_accounts", () => jsonResponse([{ handle: "A" }])),
+    );
+
+    await store.renameHandle("B", "A");
+
+    expect(sent(fake, 1).body).toEqual({ handle: "A", previous_handles: ["B"] });
+  });
+
+  test("fails when the account changed in between, and when Supabase refuses", async () => {
+    const changed = storeWith(
+      on("GET", "cp_accounts", () => jsonResponse([{ handle: "Asish_Uchiha", previous_handles: [] }])),
+      on("PATCH", "cp_accounts", () => jsonResponse([])),
+    );
+    await expect(changed.store.renameHandle("Asish_Uchiha", "MalluAsishReddy")).rejects.toThrow(
+      "The Codeforces account changed while it was being renamed.",
+    );
+
+    const denied = storeWith(on("GET", "cp_accounts", refused("permission denied")));
+    await expect(denied.store.renameHandle("Asish_Uchiha", "MalluAsishReddy")).rejects.toThrow(
+      "Supabase couldn't read the Codeforces account: permission denied",
+    );
+  });
+});
+
 describe("readHandle", () => {
   test("reads the Codeforces handle", async () => {
     const { store, fake } = storeWith(on("GET", "cp_accounts", () => jsonResponse([{ handle: "Asish_Uchiha" }])));

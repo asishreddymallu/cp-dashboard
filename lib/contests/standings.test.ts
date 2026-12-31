@@ -48,6 +48,7 @@ function deps(overrides: Partial<StandingsDeps> = {}): StandingsDeps {
     store,
     client: client as unknown as StandingsDeps["client"],
     handle: "Asish_Uchiha",
+    previousHandles: [],
     friends: { keyed: true, envHandles: [] },
     now: () => NOW,
     ...overrides,
@@ -101,6 +102,14 @@ describe("refreshStandings", () => {
       ["2301A", 500],
       ["2301B", 1000],
     ]);
+  });
+
+  it("asks for, and marks as yours, a line under a handle you had before a rename", async () => {
+    await refreshStandings("2301", ROUND, deps({ handle: "MalluAsishReddy", previousHandles: ["Asish_Uchiha"] }));
+
+    expect(client.contestStandings).toHaveBeenCalledWith(2301, ["MalluAsishReddy", "Asish_Uchiha", "tourist"]);
+    const saved = await store.readStandings("2301");
+    expect(saved?.rows.map((row) => [row.handles[0], row.yours])).toEqual([["tourist", false], ["Asish_Uchiha", true]]);
   });
 
   it("reads them at most every 5 minutes, and not before the round starts", async () => {

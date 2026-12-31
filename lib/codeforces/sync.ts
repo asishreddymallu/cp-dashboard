@@ -31,6 +31,14 @@ export const REFRESH_AFTER_MS: Readonly<Record<SyncResource, number>> = {
   problemset: 24 * HOUR_MS - SCHEDULE_SLACK_MS,
 };
 
+/** The resources read by your handle: a "not found" from them may be a rename. */
+const BY_HANDLE: ReadonlySet<SyncResource> = new Set(["submissions", "rating"]);
+/**
+ * Codeforces' answer for a handle it doesn't know, in user.status's wording
+ * ("User with handle X not found") and user.rating's ("User X not found").
+ */
+const UNKNOWN_HANDLE = /\bhandle: User (?:with handle )?\S+ not found\b/;
+
 /** Submissions first, since the Today page runs on them; the big problemset last. */
 export const SYNC_ORDER: readonly SyncResource[] = ["submissions", "rating", "contests", "problemset"];
 
@@ -122,11 +130,14 @@ export async function runCodeforcesSync(options: SyncOptions): Promise<SyncResul
   try {
     await store.setOwner(ownerUserId);
     const states = new Map((await store.readSyncStates()).map((state) => [state.resource, state]));
-    const context: RunContext = { store, client: makeClient(startedAt + RUN_BUDGET_MS), handle, startedAt };
+    let context: RunContext = { store, client: makeClient(startedAt + RUN_BUDGET_MS), handle, startedAt };
 
     let resources: ResourceOutcome[] = [];
     for (const resource of SYNC_ORDER) {
-      resources = [...resources, await syncResource(resource, states.get(resource), context)];
+      const { outcome, handle: current } = await syncResource(resource, states.get(resource), context);
+      // After a rename, the rest of the run uses the new handle.
+      context = { ...context, handle: current };
+      resources = [...resources, outcome];
     }
     const ok = resources.every((outcome) => outcome.status !== "failed");
     if (ok) await store.markSynced(iso(startedAt));
@@ -144,18 +155,27 @@ async function releaseQuietly(store: SyncStore, leaseUntil: string): Promise<voi
   });
 }
 
+/** A resource's outcome, and the handle the run goes on with: a new one when this resource found a rename. */
+interface ResourceRun {
+  outcome: ResourceOutcome;
+  handle: string;
+}
+
 async function syncResource(
   resource: SyncResource,
   previous: SyncState | undefined,
   context: RunContext,
-): Promise<ResourceOutcome> {
-  if (!isDue(resource, previous, context.startedAt)) return { resource, status: "skipped" };
+): Promise<ResourceRun> {
+  if (!isDue(resource, previous, context.startedAt)) return { outcome: { resource, status: "skipped" }, handle: context.handle };
 
   const ranAt = iso(context.startedAt);
+  let handle = context.handle;
   try {
-    const { rows, cursor } = await STEPS[resource](context, previous);
+    const { rows, cursor } = await runStep(resource, previous, context, (renamed) => {
+      handle = renamed;
+    });
     await context.store.saveSyncState({ resource, cursor, lastRunAt: ranAt, lastSuccessAt: ranAt, lastError: null });
-    return { resource, status: "synced", rows };
+    return { outcome: { resource, status: "synced", rows }, handle };
   } catch (error: unknown) {
     const message = describeFailure(error);
     console.error(`[sync] Codeforces ${resource} failed:`, message);
@@ -166,7 +186,44 @@ async function syncResource(
       lastSuccessAt: previous?.lastSuccessAt ?? null,
       lastError: message,
     });
-    return { resource, status: "failed", error: message };
+    return { outcome: { resource, status: "failed", error: message }, handle };
+  }
+}
+
+/**
+ * One resource's step. When Codeforces says it doesn't know your handle, the
+ * account may have been renamed: user.info still answers for the old handle,
+ * with the new one. Then the new handle is saved (the old one kept) and the
+ * step runs once more with it; otherwise the first failure stands.
+ */
+async function runStep(
+  resource: SyncResource,
+  previous: SyncState | undefined,
+  context: RunContext,
+  onRename: (handle: string) => void,
+): Promise<StepResult> {
+  try {
+    return await STEPS[resource](context, previous);
+  } catch (error: unknown) {
+    if (!BY_HANDLE.has(resource) || !(error instanceof CodeforcesApiError) || !UNKNOWN_HANDLE.test(error.message)) throw error;
+    const renamed = await followRename(context);
+    if (renamed === null) throw error;
+    onRename(renamed);
+    return STEPS[resource]({ ...context, handle: renamed }, previous);
+  }
+}
+
+/** The account's new handle when Codeforces renamed it, saved; null when it wasn't renamed or that can't be told. */
+async function followRename({ client, store, handle }: RunContext): Promise<string | null> {
+  try {
+    const [user] = await client.userInfo([handle]);
+    if (user === undefined || user.handle.toLowerCase() === handle.toLowerCase()) return null;
+    await store.renameHandle(handle, user.handle);
+    console.info(`[sync] Codeforces renamed ${handle} to ${user.handle}: saved, and the old handle kept.`);
+    return user.handle;
+  } catch (error: unknown) {
+    console.error(`[sync] couldn't check whether Codeforces renamed ${handle}:`, describeFailure(error));
+    return null;
   }
 }
 

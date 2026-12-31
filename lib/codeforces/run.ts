@@ -64,6 +64,7 @@ async function finalizeStandings(supabase: ReturnType<typeof createAdminClient>,
       store,
       client: createCodeforcesClient({ deadline: runEnd, reserve: createApiSlot(supabase), auth: auth ?? undefined }),
       handle,
+      previousHandles: await store.readPreviousHandles(),
       friends: { keyed: auth !== null, envHandles: readFriendHandles() },
     });
   } catch (error: unknown) {
