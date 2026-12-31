@@ -9,9 +9,13 @@ import { HANDOFF_EVENT, handOffToUserscript } from "@/lib/workspace/handoff";
 // Violentmonkey gives them, and send Submit through the app's own sender.
 
 const SOURCE = readFileSync(path.resolve(import.meta.dirname, "../public/capture.user.js"), "utf8");
-const DEPLOYED = "https://cp-dashboard-mu.vercel.app";
+const DEPLOYED = "https://kernel-asish.vercel.app";
+/** Kernel's first address, from when it was CP Dashboard: it still serves the same deployment. */
+const OLD_DEPLOYED = "https://cp-dashboard-mu.vercel.app";
 const PREVIEW = "https://cp-dashboard-git-m6-submit-asish5.vercel.app";
 const OTHER_PREVIEW = "https://cp-dashboard-git-m5-workspace-asish5.vercel.app";
+/** A preview once the Vercel project is renamed to kernel. */
+const KERNEL_PREVIEW = "https://kernel-git-m9-planner-asish5.vercel.app";
 const SUBMIT = { problemId: "2227A", language: "cpp", code: "int main() {}\n" } as const;
 
 interface Opened {
@@ -142,6 +146,27 @@ describe("the userscript on a dashboard page", () => {
     expect(submit(page)).toBe(true);
   });
 
+  it("takes it on the old address too, which serves the same deployment", () => {
+    const page = open(`${OLD_DEPLOYED}/problems/2227A`, { origin: PREVIEW });
+
+    expect(submit(page)).toBe(true);
+    expect(page.values.get("handoff")).toMatchObject(SUBMIT);
+  });
+
+  it("on the old address, its menu entry says the new address is the one used", () => {
+    const page = open(`${OLD_DEPLOYED}/problems/2227A`, { origin: PREVIEW });
+
+    page.menu.get("Use this site as my dashboard address")?.();
+
+    expect(page.badges).toEqual([`Kernel: Submit and statements now go to ${DEPLOYED}`]);
+  });
+
+  it("takes it on a preview of the renamed project once that's the address", () => {
+    const page = open(`${KERNEL_PREVIEW}/problems/2227A`, { origin: KERNEL_PREVIEW });
+
+    expect(submit(page)).toBe(true);
+  });
+
   it("says why, on the page and in the console, when this isn't the dashboard address", () => {
     const page = open(`${PREVIEW}/problems/2227A`, { origin: OTHER_PREVIEW });
 
@@ -200,11 +225,46 @@ describe("the userscript on a dashboard page", () => {
     expect(page.menu.size).toBe(0);
   });
 
-  it("does nothing on a lookalike of the dashboard's name", () => {
-    const page = open("https://cp-dashboard-mu.vercel.app.example.com/");
+  it.each([
+    ["https://cp-dashboard-mu.vercel.app.example.com/"],
+    ["https://kernel-asish.vercel.app.example.com/"],
+    // Anyone can name a Vercel project kernel-something or cp-dashboard-something; only this team's previews count.
+    ["https://kernel-os.vercel.app/"],
+    ["https://cp-dashboard-clone.vercel.app/"],
+  ])("does nothing on %s, a lookalike of the dashboard's name", (address) => {
+    const page = open(address);
 
     expect(submit(page)).toBe(false);
     expect(page.logs).toEqual([]);
+    expect(page.menu.size).toBe(0);
+  });
+});
+
+describe("where the userscript sends what it reads", () => {
+  const sendRegistrations = async (stored: Record<string, unknown>) => {
+    const rows: ContestRowFake[] = [{ id: "2306", text: "Hello 2027 … Register » x812", register: "Register »" }];
+    const page = open("https://codeforces.com/contests", { token: "secret-token", ...stored }, { signedIn: true, rows });
+    await page.done;
+    return page.requests;
+  };
+
+  it("sends to the new address when the old one was saved as the address", async () => {
+    const [request] = await sendRegistrations({ origin: OLD_DEPLOYED });
+
+    expect(request?.url).toBe(`${DEPLOYED}/api/contests/registrations`);
+  });
+
+  it.each([[DEPLOYED], [OLD_DEPLOYED]])("never sends the Vercel bypass secret to %s", async (origin) => {
+    const [request] = await sendRegistrations({ origin, bypass: "bypass-secret" });
+
+    expect(request?.headers).not.toHaveProperty("x-vercel-protection-bypass");
+  });
+
+  it("sends the Vercel bypass secret to a preview set as the address", async () => {
+    const [request] = await sendRegistrations({ origin: PREVIEW, bypass: "bypass-secret" });
+
+    expect(request?.url).toBe(`${PREVIEW}/api/contests/registrations`);
+    expect(request?.headers).toHaveProperty("x-vercel-protection-bypass", "bypass-secret");
   });
 });
 
@@ -252,7 +312,7 @@ describe("the userscript on Codeforces' contests page", () => {
         },
       },
     ]);
-    expect(page.badges).toEqual(["Registrations sent to CP Dashboard"]);
+    expect(page.badges).toEqual(["Registrations sent to Kernel"]);
   });
 
   it("reads nothing while you're signed out, when every round offers Register", async () => {
@@ -289,7 +349,7 @@ describe("the userscript on Codeforces' contests page", () => {
     );
     await page.done;
 
-    expect(page.badges).toEqual(["CP Dashboard: Wrong token."]);
+    expect(page.badges).toEqual(["Kernel: Wrong token."]);
   });
 });
 
@@ -321,6 +381,26 @@ describe("the userscript's metadata", () => {
     expect(field("version")).toEqual([/const VERSION = "([^"]+)"/.exec(SOURCE)?.[1]]);
   });
 
+  it("keeps the name and namespace 1.3.0 was installed with, so Violentmonkey updates it in place", () => {
+    // Violentmonkey knows a script by these two: changing either installs a second copy, without your token.
+    expect(field("name")).toEqual(["CP Dashboard: save Codeforces statements"]);
+    expect(field("namespace")).toEqual(["https://cp-dashboard-mu.vercel.app"]);
+  });
+
+  it("updates from the new address, and may reach both", () => {
+    expect(field("updateURL")).toEqual([`${DEPLOYED}/capture.user.js`]);
+    expect(field("downloadURL")).toEqual([`${DEPLOYED}/capture.user.js`]);
+    expect(field("connect")).toEqual(expect.arrayContaining(["kernel-asish.vercel.app", "cp-dashboard-mu.vercel.app"]));
+  });
+
+  it("says Kernel wherever it names the app, apart from the pinned name", () => {
+    // Comments may tell the history; metadata (`// @…`) and code are what you see.
+    const comment = /^\s*(?:\/\/(?! @)|\/?\*)/;
+    const named = SOURCE.split("\n").filter((line) => line.includes("CP Dashboard") && !comment.test(line));
+
+    expect(named).toEqual(["// @name         CP Dashboard: save Codeforces statements"]);
+  });
+
   it("has only match patterns Violentmonkey reads without a warning", () => {
     for (const pattern of field("match")) {
       const [, host] = /^(?:https?|\*):\/\/([^/]+)\//.exec(pattern) ?? [];
@@ -330,7 +410,9 @@ describe("the userscript's metadata", () => {
 
   it.each([
     [`${DEPLOYED}/problems/2227A`],
+    [`${OLD_DEPLOYED}/problems/2227A`],
     [`${PREVIEW}/problems/2227A`],
+    [`${KERNEL_PREVIEW}/problems/2227A`],
     [`${OTHER_PREVIEW}/`],
     ["http://localhost:3000/problems/2227A"],
     ["https://codeforces.com/problemset/problem/2227/A"],

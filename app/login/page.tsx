@@ -22,10 +22,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="flex flex-col gap-4">
           <LogoMark />
           <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold">CP Dashboard</h1>
-            <p className="text-pretty text-text-muted">
-              Private dashboard. Only its owner can sign in.
-            </p>
+            <h1 className="text-xl font-semibold">Kernel</h1>
+            <p className="text-pretty text-text-muted">Private. Only its owner can sign in.</p>
           </div>
         </div>
         <form action={signInWithGitHub}>

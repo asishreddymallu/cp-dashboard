@@ -1,4 +1,4 @@
-/** The CP Dashboard mark: a prompt in a rounded square, in the accent colour. */
+/** Kernel's mark: a prompt in a rounded square, in the accent colour. */
 export function LogoMark() {
   return (
     <svg

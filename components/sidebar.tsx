@@ -7,11 +7,18 @@ import { LogoMark } from "@/components/logo-mark";
 import { HOME_PATH } from "@/lib/auth/access";
 import { isActivePath } from "@/lib/nav";
 
-const NAV_ITEMS = [
-  { href: "/today", label: "Today" },
-  { href: "/problems", label: "Problems" },
-  { href: "/contests", label: "Contests" },
-  { href: "/analytics", label: "Analytics" },
+/** Kernel's modules, each a labelled group of links. Practice is the first; the Planner comes next. */
+const NAV_SECTIONS = [
+  {
+    id: "nav-practice",
+    label: "Practice",
+    items: [
+      { href: "/today", label: "Today" },
+      { href: "/problems", label: "Problems" },
+      { href: "/contests", label: "Contests" },
+      { href: "/analytics", label: "Analytics" },
+    ],
+  },
 ] as const;
 
 interface SidebarProps {
@@ -32,7 +39,7 @@ export function Sidebar({ footer }: SidebarProps) {
         className="flex items-center gap-2.5 self-start rounded-control md:mb-6 md:px-3"
       >
         <LogoMark />
-        <span className="text-[15px] font-semibold">CP Dashboard</span>
+        <span className="text-[15px] font-semibold">Kernel</span>
       </Link>
 
       <nav aria-label="Main">
@@ -41,8 +48,8 @@ export function Sidebar({ footer }: SidebarProps) {
          * known while the shell is prerendered: the links show unmarked until
          * it is, and the rest of the sidebar never waits.
          */}
-        <Suspense fallback={<NavLinks pathname={null} />}>
-          <CurrentNavLinks />
+        <Suspense fallback={<NavSections pathname={null} />}>
+          <CurrentNavSections />
         </Suspense>
       </nav>
 
@@ -60,32 +67,45 @@ export function Sidebar({ footer }: SidebarProps) {
   );
 }
 
-function CurrentNavLinks() {
-  return <NavLinks pathname={usePathname()} />;
+function CurrentNavSections() {
+  return <NavSections pathname={usePathname()} />;
 }
 
-/** The main links, the current page's marked; none marked while the path isn't known. */
-function NavLinks({ pathname }: { pathname: string | null }) {
+/**
+ * Each module's links under its label, the current page's marked; none marked
+ * while the path isn't known. The label sits on the links' text edge (both
+ * have 12 px of padding) and names its list for screen readers.
+ */
+function NavSections({ pathname }: { pathname: string | null }) {
   return (
-    <ul className="flex flex-wrap gap-1 md:flex-col">
-      {NAV_ITEMS.map(({ href, label }) => {
-        const isActive = pathname !== null && isActivePath(pathname, href);
-        return (
-          <li key={href}>
-            <Link
-              href={href}
-              aria-current={isActive ? "page" : undefined}
-              className={`block rounded-control px-3 py-2.5 ${
-                isActive
-                  ? "bg-surface-active font-medium text-text"
-                  : "text-text-muted hover:bg-surface-hover hover:text-text"
-              }`}
-            >
-              {label}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-4">
+      {NAV_SECTIONS.map((section) => (
+        <div key={section.id} className="flex flex-col gap-1.5">
+          <p id={section.id} className="px-3 text-xs font-semibold tracking-[0.06em] text-text-muted uppercase">
+            {section.label}
+          </p>
+          <ul aria-labelledby={section.id} className="flex flex-wrap gap-1 md:flex-col">
+            {section.items.map(({ href, label }) => {
+              const isActive = pathname !== null && isActivePath(pathname, href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`block rounded-control px-3 py-2.5 ${
+                      isActive
+                        ? "bg-surface-active font-medium text-text"
+                        : "text-text-muted hover:bg-surface-hover hover:text-text"
+                    }`}
+                  >
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }

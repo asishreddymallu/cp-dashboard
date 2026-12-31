@@ -60,10 +60,28 @@ describe("Sidebar", () => {
     expect(allClasses(nav).filter((name) => /^(transition|duration)/.test(name))).toEqual([]);
   });
 
-  test("the logo links home", () => {
+  test("the logo says Kernel and links home", () => {
     const { html } = renderAt("/analytics");
 
-    expect(html).toMatch(/<a[^>]*href="\/today"[^>]*>[\s\S]*CP Dashboard<\/span><\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/today"[^>]*>[\s\S]*Kernel<\/span><\/a>/);
+    expect(textOf(html)).not.toContain("CP Dashboard");
+  });
+
+  test("groups the links under a Practice label, which names their list", () => {
+    const { nav } = renderAt("/today");
+
+    const label = nav.match(/<p[^>]*id="([^"]+)"[^>]*>Practice<\/p>/);
+    expect(label).not.toBeNull();
+    expect(nav).toMatch(new RegExp(`<ul[^>]*aria-labelledby="${label?.[1]}"`));
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalytics");
+  });
+
+  test("the section label is DESIGN.md's uppercase label, on the links' text edge", () => {
+    const { nav } = renderAt("/today");
+
+    expect(classesAround(nav, "Practice")).toEqual(
+      expect.arrayContaining(["text-xs", "font-semibold", "tracking-[0.06em]", "text-text-muted", "uppercase", "px-3"]),
+    );
   });
 
   test("shows the account footer and the Ctrl K hint as one phrase", () => {
@@ -82,7 +100,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("TodayProblemsContestsAnalytics");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalytics");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });
