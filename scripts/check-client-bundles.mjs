@@ -22,6 +22,8 @@ export const SECRET_NAMES = [
   "VERCEL_OIDC_TOKEN",
   "GITHUB_SOLUTIONS_TOKEN",
   "CF_API_SECRET",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_TOKEN_KEY",
 ];
 
 /** Shorter values aren't searched for: they could turn up by chance. */

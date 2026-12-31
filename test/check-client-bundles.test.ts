@@ -33,6 +33,8 @@ describe("SECRET_NAMES", () => {
       "VERCEL_OIDC_TOKEN",
       "GITHUB_SOLUTIONS_TOKEN",
       "CF_API_SECRET",
+      "GOOGLE_CLIENT_SECRET",
+      "GOOGLE_TOKEN_KEY",
     ]);
   });
 });
