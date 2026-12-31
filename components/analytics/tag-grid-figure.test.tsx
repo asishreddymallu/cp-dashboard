@@ -70,10 +70,14 @@ describe("TagGridFigure", () => {
 
     expect(textOf(part(html, /<h3[\s\S]*?<\/h3>/))).toBe("Weakest");
     expect(items(part(html, /<ol[\s\S]*?<\/ol>/)).map(textOf)).toEqual([
-      "math at 1200: 0 of 3 solved (0%)",
-      "greedy at 1000: 1 of 4 solved (25%), 2.0 wrong attempts per solve",
-      "math at 800: 2 of 5 solved (40%), 0.5 wrong attempts per solve",
+      "math at 1200: 0 of 3 solved (0%) Practise math at 1200",
+      "greedy at 1000: 1 of 4 solved (25%), 2.0 wrong attempts per solve Practise greedy at 1000",
+      "math at 800: 2 of 5 solved (40%), 0.5 wrong attempts per solve Practise math at 800",
     ]);
+    expect(visibleTextOf(part(html, /<ol[\s\S]*?<\/ol>/))).toContain("0%) Practise");
+    expect(part(html, /<ol[\s\S]*?<\/ol>/)).toContain(
+      'href="/problems?tag=math&amp;min=1200&amp;max=1200&amp;status=unsolved&amp;sort=solved"',
+    );
     expect(html.indexOf("<ol")).toBeLessThan(html.indexOf("<table"));
   });
 
@@ -138,12 +142,29 @@ describe("TagGridFigure", () => {
     expect(part(html, /<table[\s\S]*?<\/table>/)).toContain(
       '<caption class="sr-only">Solve rate and wrong attempts per solve, by tag and problem rating</caption>',
     );
-    expect(spokenTextOf(cell(html, "90%0.3").inner)).toBe("90% solved, 0.3 wrong attempts per solve");
-    expect(spokenTextOf(cell(html, "25%2.0weak").inner)).toBe(
-      "25% solved, 2.0 wrong attempts per solve, weak",
+    expect(spokenTextOf(cell(html, "90%0.3").inner)).toBe(
+      "Practise greedy at 800: 90% solved, 0.3 wrong attempts per solve",
     );
-    expect(spokenTextOf(cell(html, "0%–weak").inner)).toBe("0% solved, weak");
-    expect(spokenTextOf(cell(html, "0%–").inner)).toBe("0% solved");
+    expect(spokenTextOf(cell(html, "25%2.0weak").inner)).toBe(
+      "Practise greedy at 1000: 25% solved, 2.0 wrong attempts per solve, weak",
+    );
+    expect(spokenTextOf(cell(html, "0%–weak").inner)).toBe("Practise math at 1200: 0% solved, weak");
+    expect(spokenTextOf(cell(html, "0%–").inner)).toBe("Practise dp at 1200: 0% solved");
+  });
+
+  test("makes each cell a link to that tag's unsolved problems at that rating, most solved first, in the table and the blocks", () => {
+    const html = figure();
+    const href = 'href="/problems?tag=greedy&amp;min=1000&amp;max=1000&amp;status=unsolved&amp;sort=solved"';
+
+    expect(part(html, /<table[\s\S]*?<\/table>/)).toContain(href);
+    expect(part(html, /<ul class="flex flex-col divide-y[\s\S]*$/)).toContain(href);
+    expect(cell(html, "25%2.0weak").inner).toMatch(/^<a [^>]*href="\/problems\?tag=greedy/);
+  });
+
+  test("links a tag with spaces in its name properly", () => {
+    const html = figure([row("data structures", 1200, 4, 1)]);
+
+    expect(html).toContain("tag=data+structures&amp;min=1200&amp;max=1200");
   });
 
   test("shows the table on wide cards and, on narrow ones, a block per tag with only the ratings it tried", () => {
@@ -162,10 +183,10 @@ describe("TagGridFigure", () => {
       "dp",
     ]);
     expect(bands("greedy")).toEqual([
-      "800: 90% solved, 0.3 wrong attempts per solve",
-      "1000: 25% solved, 2.0 wrong attempts per solve, weak",
+      "800: Practise greedy at 800: 90% solved, 0.3 wrong attempts per solve",
+      "1000: Practise greedy at 1000: 25% solved, 2.0 wrong attempts per solve, weak",
     ]);
-    expect(bands("dp")).toEqual(["1200: 0% solved"]);
+    expect(bands("dp")).toEqual(["1200: Practise dp at 1200: 0% solved"]);
   });
 
   test("lines the table's first column up with the text above it, despite the cell spacing", () => {

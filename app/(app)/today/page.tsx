@@ -8,6 +8,7 @@ import { LastRoundCard } from "@/components/contests/past-rounds";
 import { PageHeader } from "@/components/page-header";
 import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-tiles";
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
+import { PicksCard, PicksSkeleton } from "@/components/today/picks-card";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { Card } from "@/components/ui/card";
 import { assembleView } from "@/lib/contests/live";
@@ -16,11 +17,13 @@ import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
 import { friendsFrom } from "@/lib/contests/standings";
 import { createSupabaseContestStore } from "@/lib/contests/store";
 import { readCodeforcesAuth, readFriendHandles } from "@/lib/env";
+import { loadTodaysPicks } from "@/lib/picks/service";
+import { createServerPicksStore } from "@/lib/picks/server";
 import { formatDayLabel } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
 import { loadUpsolveQueue } from "@/lib/upsolve/load";
-import { dismissUpsolve, restoreUpsolve, syncNow } from "./actions";
+import { dismissUpsolve, hidePickToday, restorePick, restoreUpsolve, skipPick, syncNow } from "./actions";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -60,9 +63,9 @@ export default function TodayPage() {
           </Suspense>
         </div>
         <div className="min-w-0 flex-[2_1_20rem]">
-          <Card title="Not built yet">
-            <p className="px-5 py-4 text-text-soft">Today&apos;s picks arrive in milestone 8.</p>
-          </Card>
+          <Suspense fallback={<PicksSkeleton />}>
+            <Picks />
+          </Suspense>
         </div>
       </div>
       <div className="flex flex-wrap items-start gap-6">
@@ -96,6 +99,19 @@ const loadUpsolve = cache(async () => {
 async function Upsolve() {
   const { load, renderedAt } = await loadUpsolve();
   return <UpsolveCard load={load} now={renderedAt} dismiss={dismissUpsolve} restore={restoreUpsolve} />;
+}
+
+/**
+ * Today's picks: made the first time anyone asks on an India-time day and kept
+ * for the rest of it. They read with the session and are written with the
+ * secret key; the clock is read once the request has started.
+ */
+async function readPicks() {
+  return loadTodaysPicks({ store: await createServerPicksStore(), now: Date.now });
+}
+
+async function Picks() {
+  return <PicksCard load={await readPicks()} actions={{ skip: skipPick, hide: hidePickToday, restore: restorePick }} />;
 }
 
 /** The contest calendar, read with the session (RLS), and the clock its countdowns start from. */
