@@ -18,6 +18,10 @@ interface TaskFieldsProps {
   showStatus?: boolean;
   showNotes?: boolean;
   titleRef?: Ref<HTMLInputElement>;
+  /** What the course field says it needs, in place of "A deadline needs a course": "No course called CA". */
+  courseNeed?: string | null;
+  /** Shown under the course field, which then spans the row: quick add's way to add the course. */
+  courseExtra?: ReactNode;
 }
 
 /**
@@ -33,9 +37,13 @@ export function TaskFields({
   showStatus = false,
   showNotes = false,
   titleRef,
+  courseNeed = null,
+  courseExtra,
 }: TaskFieldsProps) {
   const id = (name: string) => `${idPrefix}-${name}`;
   const needs = (field: Missing) => missing.includes(field);
+  /** The id of the words under a field, for its control to be described by, when there are any. */
+  const noteOf = (name: string, shown: boolean) => (shown ? `${id(name)}-note` : undefined);
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -46,15 +54,23 @@ export function TaskFields({
           value={values.title}
           maxLength={200}
           aria-invalid={needs("title") || undefined}
+          aria-describedby={noteOf("title", needs("title"))}
           onChange={(event) => onChange({ title: event.target.value })}
           className={CONTROL}
         />
       </Field>
-      <Field id={id("course")} label="Course" need={needs("course") ? "A deadline needs a course" : null}>
+      <Field
+        id={id("course")}
+        label="Course"
+        need={needs("course") ? (courseNeed ?? "A deadline needs a course") : null}
+        wide={courseExtra !== undefined}
+        extra={courseExtra}
+      >
         <select
           id={id("course")}
           value={values.courseId}
           aria-invalid={needs("course") || undefined}
+          aria-describedby={noteOf("course", needs("course"))}
           onChange={(event) => onChange({ courseId: event.target.value })}
           className={CONTROL}
         >
@@ -86,6 +102,7 @@ export function TaskFields({
           type="date"
           value={values.day}
           aria-invalid={needs("due") || undefined}
+          aria-describedby={noteOf("day", needs("due"))}
           onChange={(event) => onChange({ day: event.target.value })}
           className={CONTROL}
         />
@@ -95,6 +112,7 @@ export function TaskFields({
           id={id("time")}
           type="time"
           value={values.time}
+          aria-describedby={noteOf("time", true)}
           onChange={(event) => onChange({ time: event.target.value })}
           className={CONTROL}
         />
@@ -105,6 +123,7 @@ export function TaskFields({
           value={values.estimate}
           maxLength={20}
           autoComplete="off"
+          aria-describedby={noteOf("estimate", true)}
           onChange={(event) => onChange({ estimate: event.target.value })}
           className={CONTROL}
         />
@@ -148,17 +167,29 @@ interface FieldProps {
   /** What this field still needs, said under it in words. */
   need?: string | null;
   wide?: boolean;
+  /** Anything more under the field, after its words. */
+  extra?: ReactNode;
   children: ReactNode;
 }
 
-function Field({ id, label, hint, need = null, wide = false, children }: FieldProps) {
+/** A label, the control, and the words under it, with the id `${id}-note` its control is described by. */
+function Field({ id, label, hint, need = null, wide = false, extra, children }: FieldProps) {
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
       {children}
-      {need ? <p className="text-xs text-warn">{need}</p> : hint ? <p className="text-xs text-text-muted">{hint}</p> : null}
+      {need ? (
+        <p id={`${id}-note`} className="text-xs text-warn">
+          {need}
+        </p>
+      ) : hint ? (
+        <p id={`${id}-note`} className="text-xs text-text-muted">
+          {hint}
+        </p>
+      ) : null}
+      {extra}
     </div>
   );
 }

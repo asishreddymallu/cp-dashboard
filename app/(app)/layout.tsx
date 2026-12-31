@@ -4,7 +4,7 @@ import { QuickAdd } from "@/components/planner/quick-add";
 import { Sidebar } from "@/components/sidebar";
 import { requireOwner } from "@/lib/auth/session";
 import { signOut } from "./actions";
-import { quickAddCourses, saveTask } from "./planner-actions";
+import { quickAddCourses, saveCourse, saveTask } from "./planner-actions";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -29,7 +29,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         {children}
       </main>
       {/* Planner quick add: q or an Add button opens it on any page with the sidebar. */}
-      <QuickAdd save={saveTask} readCourses={quickAddCourses} />
+      <QuickAdd save={saveTask} readCourses={quickAddCourses} saveCourse={saveCourse} />
     </div>
   );
 }

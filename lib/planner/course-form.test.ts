@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseInputFrom, nextColour } from "./course-form";
+import { courseInputFrom, newCourseFields, nextColour, quickCourseInput } from "./course-form";
 import type { Course } from "./model";
 
 function course(fields: Partial<Course>): Course {
@@ -63,6 +63,34 @@ describe("courseInputFrom", () => {
       colour: "teal",
       slot: "A",
       segmentFrom: 1,
+      segmentTo: null,
+      room: null,
+    });
+  });
+});
+
+describe("newCourseFields", () => {
+  it("starts a course quick add didn't know from the word: a short name as the short name", () => {
+    expect(newCourseFields("CA")).toEqual({ code: "", shortName: "CA" });
+  });
+
+  it("and a code, which has digits, as the code in capitals", () => {
+    expect(newCourseFields("ma1110")).toEqual({ code: "MA1110", shortName: "" });
+  });
+});
+
+describe("quickCourseInput", () => {
+  it("is saveCourse's input: the three fields, the colour given, and the rest empty", () => {
+    expect(quickCourseInput({ code: "CS2323", name: "Computer Architecture", shortName: "CA" }, "orange")).toEqual({
+      id: null,
+      code: "CS2323",
+      name: "Computer Architecture",
+      shortName: "CA",
+      credits: null,
+      professor: null,
+      colour: "orange",
+      slot: null,
+      segmentFrom: null,
       segmentTo: null,
       room: null,
     });

@@ -43,6 +43,8 @@ export function readAnnouncement(text: string, courses: readonly CourseRef[], no
   return {
     draft: {
       courseId: course?.id ?? null,
+      // An announcement's kind stands without a course; the form asks for one.
+      unknownCourse: null,
       kind: words.map(kindOfWord).find((kind) => kind !== null) ?? "task",
       title: suggestTitle(body),
       due: due ? { at: due.at, allDay: due.allDay } : null,

@@ -31,3 +31,32 @@ export function courseInputFrom(form: FormData, id: string | null) {
     room: optional("room"),
   };
 }
+
+/** The fields quick add asks for to add a course on the spot. */
+export interface QuickCourseFields {
+  code: string;
+  name: string;
+  shortName: string;
+}
+
+/** A course quick add didn't know, started from the word you wrote: a code has digits, a short name hasn't. */
+export function newCourseFields(word: string): Pick<QuickCourseFields, "code" | "shortName"> {
+  return /\d/.test(word) ? { code: word.toUpperCase(), shortName: "" } : { code: "", shortName: word };
+}
+
+/** Quick add's course fields as saveCourse's input: the colour given, the rest left for the Courses page. */
+export function quickCourseInput(fields: QuickCourseFields, colour: CourseColour) {
+  return {
+    id: null,
+    code: fields.code,
+    name: fields.name,
+    shortName: fields.shortName,
+    credits: null,
+    professor: null,
+    colour,
+    slot: null,
+    segmentFrom: null,
+    segmentTo: null,
+    room: null,
+  };
+}

@@ -1,4 +1,4 @@
-import type { Draft } from "./quick-add";
+import type { Draft, Missing } from "./quick-add";
 import { valuesFromDraft, type TaskFormValues } from "./task-form";
 
 /** The browser event the Add buttons send, and the quick-add dialog listens for. */
@@ -48,4 +48,9 @@ interface Preview {
 /** The preview's fields: the draft as read, the announcement as notes, and your changes on top. */
 export function previewValues({ draft, overrides, notes }: Preview): TaskFormValues {
   return { ...valuesFromDraft(draft), ...(notes === null ? {} : { notes }), ...overrides };
+}
+
+/** What the course field says when the line named a course you haven't added, while the deadline still needs one. */
+export function unknownCourseNote(draft: Draft, missing: readonly Missing[]): string | null {
+  return draft.unknownCourse !== null && missing.includes("course") ? `No course called ${draft.unknownCourse}` : null;
 }

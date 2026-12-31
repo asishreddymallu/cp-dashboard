@@ -26,9 +26,14 @@ const KEYWORDS: ReadonlyMap<string, DeadlineKind> = new Map([
 /** Punctuation around a word, as in "quiz:" or "(lab)". */
 const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
+/** A word without the punctuation around it, as written: "(CA)" is "CA". */
+export function trimPunctuation(word: string): string {
+  return word.replace(EDGE_PUNCTUATION, "");
+}
+
 /** A word without the punctuation around it, in lower case. */
 export function bareWord(word: string): string {
-  return word.replace(EDGE_PUNCTUATION, "").toLowerCase();
+  return trimPunctuation(word).toLowerCase();
 }
 
 /** The deadline kind a word names, if it names one. */

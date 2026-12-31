@@ -12,7 +12,7 @@ const readCourses = async () => ({ ok: true as const, courses: [] });
 
 describe("QuickAdd", () => {
   test("is a dialog labelled by its heading, with the line field labelled too", () => {
-    const html = renderHtml(<QuickAdd save={save} readCourses={readCourses} />);
+    const html = renderHtml(<QuickAdd save={save} readCourses={readCourses} saveCourse={save} />);
 
     const labelledBy = /<dialog[^>]*aria-labelledby="([^"]+)"/.exec(html)?.[1];
     expect(html).toMatch(new RegExp(`<h2 id="${labelledBy}"[^>]*>Quick add</h2>`));

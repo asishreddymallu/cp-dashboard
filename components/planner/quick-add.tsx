@@ -20,8 +20,9 @@ import { formatDue } from "@/lib/planner/format";
 import type { Course } from "@/lib/planner/model";
 import type { readAnnouncement as ReadAnnouncement } from "@/lib/planner/paste";
 import type { Draft, Missing, parseQuickAdd as ParseQuickAdd } from "@/lib/planner/quick-add";
-import { isTypingIn, OPEN_QUICK_ADD, opensQuickAdd, previewValues } from "@/lib/planner/quick-add-state";
+import { isTypingIn, OPEN_QUICK_ADD, opensQuickAdd, previewValues, unknownCourseNote } from "@/lib/planner/quick-add-state";
 import { missingIn, taskInputFrom, type TaskFormValues } from "@/lib/planner/task-form";
+import { QuickCourse } from "./quick-course";
 import { TaskFields } from "./task-fields";
 import { CONTROL, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "./ui";
 
@@ -45,20 +46,24 @@ function loadParsers(): Promise<Parsers> {
   return parsersLoading;
 }
 
-const EMPTY_DRAFT: Draft = { courseId: null, kind: "task", title: "", due: null, estimateMinutes: null };
+const EMPTY_DRAFT: Draft = { courseId: null, unknownCourse: null, kind: "task", title: "", due: null, estimateMinutes: null };
 
 interface QuickAddProps {
   save: (input: unknown) => Promise<PlannerChange>;
   readCourses: () => Promise<CoursesReply>;
+  /** Adds a course the line named that you haven't added yet. */
+  saveCourse: (input: unknown) => Promise<PlannerChange>;
 }
 
 /**
  * Quick add (Planner part 1): one line, or a pasted announcement, read into
  * an editable preview before it's saved. Opened by q or an Add button,
  * anywhere with the sidebar. Enter saves when nothing's missing, or goes to
- * what is; Ctrl+Enter saves from any field; Escape closes.
+ * what is; Ctrl+Enter saves from any field; Escape closes. A line naming a
+ * course you haven't added ("CA quiz 2") says so at the course field, and
+ * offers to add it there.
  */
-export function QuickAdd({ save, readCourses }: QuickAddProps) {
+export function QuickAdd({ save, readCourses, saveCourse }: QuickAddProps) {
   const router = useRouter();
   const idPrefix = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -77,6 +82,8 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
   const [added, setAdded] = useState<string | null>(null);
   /** Counts the openings, so focus moves once the fresh form has rendered. */
   const [openings, setOpenings] = useState(0);
+  /** Counts the courses added from here, so the course field takes focus once it lists the new one. */
+  const [coursesAdded, setCoursesAdded] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const open = useEffectEvent(() => {
@@ -131,6 +138,10 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
   }, [openings]);
 
   useEffect(() => {
+    if (coursesAdded > 0) document.getElementById(`${idPrefix}-course`)?.focus();
+  }, [coursesAdded, idPrefix]);
+
+  useEffect(() => {
     if (added === null) return;
     const timer = setTimeout(() => setAdded(null), ADDED_MS);
     return () => clearTimeout(timer);
@@ -148,6 +159,20 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
   const draft = reading === null ? EMPTY_DRAFT : date ? { ...reading.draft, due: { at: date.at, allDay: date.allDay } } : reading.draft;
   const values = previewValues({ draft, overrides, notes: mode === "paste" && keepNotes ? deferredPaste : null });
   const missing = missingIn(values);
+  const courseNote = unknownCourseNote(draft, missing);
+
+  /** A course added from the course field: list it, and pick it for this task. */
+  const pickNewCourse = async (id: string) => {
+    const reply = await readCourses().catch(() => null);
+    if (reply === null || !reply.ok) {
+      setError("The course is added, but the list didn't refresh. Close quick add and open it again to pick it.");
+      return;
+    }
+    setError(null);
+    setCourses(reply.courses);
+    setOverrides((current) => ({ ...current, courseId: id }));
+    setCoursesAdded((count) => count + 1);
+  };
 
   const focusField = (field: Missing) => {
     document.getElementById(`${idPrefix}-${field === "due" ? "day" : field}`)?.focus();
@@ -313,6 +338,19 @@ export function QuickAdd({ save, readCourses }: QuickAddProps) {
               courses={courses}
               missing={missing}
               showNotes={mode === "paste"}
+              courseNeed={courseNote}
+              courseExtra={
+                courseNote !== null && draft.unknownCourse !== null ? (
+                  <QuickCourse
+                    key={draft.unknownCourse}
+                    idPrefix={idPrefix}
+                    word={draft.unknownCourse}
+                    courses={courses}
+                    saveCourse={saveCourse}
+                    onAdded={pickNewCourse}
+                  />
+                ) : undefined
+              }
             />
           ) : error === null ? (
             <p aria-live="polite" className="text-text-muted">

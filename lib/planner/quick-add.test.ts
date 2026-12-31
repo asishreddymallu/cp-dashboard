@@ -33,7 +33,56 @@ describe("parseQuickAdd: the plan's three examples", () => {
   test("finish portfolio hero 2h", () => {
     const draft = parseQuickAdd("finish portfolio hero 2h", COURSES, FRI_3PM);
 
-    expect(draft).toEqual({ courseId: null, kind: "task", title: "Finish portfolio hero", due: null, estimateMinutes: 120 });
+    expect(draft).toEqual({
+      courseId: null,
+      unknownCourse: null,
+      kind: "task",
+      title: "Finish portfolio hero",
+      due: null,
+      estimateMinutes: 120,
+    });
+  });
+});
+
+describe("parseQuickAdd: a course you haven't added", () => {
+  test("CA quiz 2 next tue 9am, with no course called CA: a quiz, CA out of the title, and CA named as missing", () => {
+    const draft = parseQuickAdd("CA quiz 2 next tue 9am", [], FRI_3PM);
+
+    expect(draft).toMatchObject({ courseId: null, unknownCourse: "CA", kind: "quiz", title: "Quiz 2" });
+    expect(ist(draft)).toEqual({ at: "2027-01-05 09:00", allDay: false });
+  });
+
+  test("reads a course code in any case, and a word in capitals right before the kind word", () => {
+    expect(parseQuickAdd("ma1110 assignment 1 fri", COURSES, FRI_3PM)).toMatchObject({
+      courseId: null,
+      unknownCourse: "ma1110",
+      kind: "assignment",
+      title: "Assignment 1",
+    });
+    expect(parseQuickAdd("submit OS lab 3 by fri", COURSES, FRI_3PM)).toMatchObject({
+      unknownCourse: "OS",
+      kind: "lab",
+      title: "Submit lab 3",
+    });
+  });
+
+  test("takes the word as written, without the punctuation around it", () => {
+    expect(parseQuickAdd("(CA) quiz 2", [], FRI_3PM)).toMatchObject({ unknownCourse: "CA", title: "Quiz 2" });
+  });
+
+  test("a known course wins: nothing is missing", () => {
+    expect(parseQuickAdd("CA quiz 2", COURSES, FRI_3PM)).toMatchObject({ courseId: "ca", unknownCourse: null });
+  });
+
+  test.each([
+    ["a word in lower case", "pop quiz practice", "Pop quiz practice"],
+    ["a word in lower case with a digit, not shaped like a code", "fix v2 lab report", "Fix v2 lab report"],
+    ["one capital letter", "A quiz on graphs", "A quiz on graphs"],
+    ["a word in capitals away from the kind word", "read OS notes before the quiz", "Read OS notes before the quiz"],
+    ["a word in capitals after the kind word", "test API routes", "Test API routes"],
+    ["capitals with no kind word", "email TA about grades", "Email TA about grades"],
+  ])("isn't a course: %s, so the line stays a to-do as written", (_, line, title) => {
+    expect(parseQuickAdd(line, COURSES, FRI_3PM)).toMatchObject({ courseId: null, unknownCourse: null, kind: "task", title });
   });
 });
 
@@ -68,6 +117,7 @@ describe("parseQuickAdd: courses and kinds", () => {
   test("reads an empty line as an empty to-do", () => {
     expect(parseQuickAdd("   ", COURSES, FRI_3PM)).toEqual({
       courseId: null,
+      unknownCourse: null,
       kind: "task",
       title: "",
       due: null,
@@ -77,7 +127,14 @@ describe("parseQuickAdd: courses and kinds", () => {
 });
 
 describe("missingFor", () => {
-  const draft: Draft = { courseId: "ds", kind: "assignment", title: "Assignment 3", due: null, estimateMinutes: null };
+  const draft: Draft = {
+    courseId: "ds",
+    unknownCourse: null,
+    kind: "assignment",
+    title: "Assignment 3",
+    due: null,
+    estimateMinutes: null,
+  };
 
   test("a deadline needs a course and a due time; anything needs a title", () => {
     expect(missingFor(draft)).toEqual(["due"]);

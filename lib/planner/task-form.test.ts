@@ -42,6 +42,7 @@ describe("valuesFromTask and valuesFromDraft", () => {
   it("leaves the time empty for a whole day, and empties what a draft hasn't got", () => {
     const values = valuesFromDraft({
       courseId: null,
+      unknownCourse: null,
       kind: "task",
       title: "Read",
       due: { at: Date.parse("2027-01-12T23:59:00+05:30"), allDay: true },
