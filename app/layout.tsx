@@ -17,8 +17,8 @@ const jetBrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "CP Dashboard", template: "%s · CP Dashboard" },
-  description: "Personal competitive programming dashboard.",
+  title: { default: "Kernel", template: "%s · Kernel" },
+  description: "A personal system. Its first module is competitive programming practice.",
   // Single-user tool: keep it out of search engines.
   robots: { index: false, follow: false },
 };

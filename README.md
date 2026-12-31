@@ -1,6 +1,8 @@
-# CP Dashboard
+# Kernel
 
-A personal competitive programming dashboard: one place to see what to solve, solve it, and track progress. The full plan is in [docs/SPEC.md](docs/SPEC.md).
+A personal system, one site for the things I run through college. Its first module, **Practice**, is a competitive programming dashboard: one place to see what to solve, solve it, and track progress. The **Planner** (timetable, deadlines and a daily plan) comes next. The full plan is in [docs/SPEC.md](docs/SPEC.md).
+
+Kernel was called CP Dashboard until 31 Dec 2026. It's deployed at https://kernel-asish.vercel.app; its first address, https://cp-dashboard-mu.vercel.app, serves the same deployment and still works, and Supabase's scheduled sync still calls it (`cf_sync_url` in Vault).
 
 Stack: Next.js 16 (App Router, TypeScript, Tailwind) on Vercel, Supabase (Postgres + Auth). Functions run in Vercel's `bom1` (Mumbai) region, next to the Supabase project in `ap-south-1`.
 
@@ -183,9 +185,9 @@ Per run: 30 s to compile; each test gets twice the problem's time limit (5 s whe
 
 1. Install Violentmonkey in the browser you open Codeforces in.
 2. Open `https://<your-app>/capture.user.js` and install it.
-3. On a Codeforces problem page, open the Violentmonkey menu → **Set the CP Dashboard capture token**, and paste `STATEMENT_CAPTURE_TOKEN`.
-4. Open any problem. A badge says "Saved to CP Dashboard", and the workspace shows the statement when you come back to it.
-5. From version 1.3.0, open [codeforces.com/contests](https://codeforces.com/contests) while signed in to Codeforces now and then. The script reads which rounds you're registered for ("Registration completed" in a round's last column) and sends them to `POST /api/contests/registrations` with the same token; a badge says "Registrations sent to CP Dashboard". Codeforces' API can't tell, so this is how the banner knows. Once a round's registration closes, its row says "Registration closed" to everyone, so the script leaves that round's last answer as it was: open the page while registration is still open.
+3. On a Codeforces problem page, open the Violentmonkey menu → **Set the Kernel capture token**, and paste `STATEMENT_CAPTURE_TOKEN`.
+4. Open any problem. A badge says "Saved to Kernel", and the workspace shows the statement when you come back to it.
+5. From version 1.3.0, open [codeforces.com/contests](https://codeforces.com/contests) while signed in to Codeforces now and then. The script reads which rounds you're registered for ("Registration completed" in a round's last column) and sends them to `POST /api/contests/registrations` with the same token; a badge says "Registrations sent to Kernel". Codeforces' API can't tell, so this is how the banner knows. Once a round's registration closes, its row says "Registration closed" to everyone, so the script leaves that round's last answer as it was: open the page while registration is still open.
 
 The script reads the page as Codeforces sent it, so the maths is still TeX, and takes the samples from the page on screen. The server checks the token in constant time before reading anything, then reads at most 600 KB. It keeps only Codeforces problem pages, cuts each section down to an HTML allowlist with its addresses resolved against the problem's page, and saves it. The workspace cleans the HTML again before showing it.
 
@@ -198,7 +200,9 @@ The script reads the page as Codeforces sent it, so the maths is still TeX, and 
 | `500` | The save failed |
 | `503` | `STATEMENT_CAPTURE_TOKEN` isn't set |
 
-**The submit form.** From version 1.2.0 the script also fills in Codeforces' submit form. On the dashboard (the deployed one, and the address set in the menu, checked when you press Submit), it takes the code Submit hands over. On any other `cp-dashboard-*.vercel.app` page, Submit is left alone and a badge says to choose **Use this site as my dashboard address** in the menu, which is there on the dashboard's own pages. On Codeforces' submit page, a handoff under ten minutes old for that page's problem fills in the problem, the language (C++ as G++20 64-bit, whether the list says "GNU G++20 … (64 bit, …)" or "C++20 (GCC 13-64)", and Python as PyPy 3 64-bit) and the code, and a badge says so. An older handoff fills nothing in, and its badge says why. It never clicks Submit. With no handoff waiting the submit page stays quiet, so when the form comes up empty, open the browser's console on the dashboard page and on the submit page: the script's lines start with `[CP Dashboard]` and say what it did and why. Violentmonkey updates the script from `/capture.user.js` on its own; to update at once, open that address again.
+**The submit form.** From version 1.2.0 the script also fills in Codeforces' submit form. On the dashboard (the deployed one, and the address set in the menu, checked when you press Submit), it takes the code Submit hands over. On one of this team's previews (`cp-dashboard-…-asish5.vercel.app`, or `kernel-…-asish5.vercel.app` once the Vercel project is renamed) or on localhost, Submit is left alone and a badge says to choose **Use this site as my dashboard address** in the menu, which is there on the dashboard's own pages. On Codeforces' submit page, a handoff under ten minutes old for that page's problem fills in the problem, the language (C++ as G++20 64-bit, whether the list says "GNU G++20 … (64 bit, …)" or "C++20 (GCC 13-64)", and Python as PyPy 3 64-bit) and the code, and a badge says so. An older handoff fills nothing in, and its badge says why. It never clicks Submit. With no handoff waiting the submit page stays quiet, so when the form comes up empty, open the browser's console on the dashboard page and on the submit page: the script's lines start with `[Kernel]` and say what it did and why. Violentmonkey updates the script from `/capture.user.js` on its own; to update at once, open that address again.
+
+**Kernel's two addresses** (version 1.4.0). The script treats https://kernel-asish.vercel.app and https://cp-dashboard-mu.vercel.app both as the deployed Kernel: it takes Submit on either, and sends neither the Vercel bypass secret. It sends to the new address, also when the old one was saved in the menu, and updates itself from the new address. It keeps the name and namespace it was first installed with ("CP Dashboard: save Codeforces statements"), because Violentmonkey knows a script by those two: an update replaces the installed copy and keeps its token, where a new name would install a second copy without one.
 
 **Previews and localhost.** The menu's **Send to another dashboard address** (on a Codeforces page) takes any link on that site; empty goes back to the deployed one. **Use this site as my dashboard address** does the same from the dashboard's own page. Previews sit behind Vercel's login, which can stop the script's request; the badge then says "Vercel's login stopped this". In that case:
 

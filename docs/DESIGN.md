@@ -1,4 +1,4 @@
-# CP Dashboard design system
+# Kernel design system
 
 Approved 25 Dec 2026. Source mockups: `docs/design/today.mockup.html` and
 `docs/design/workspace.mockup.html` (exported from the Claude design canvas;
@@ -63,6 +63,7 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - Radii: cards and banners 12 px; buttons, inputs, nav items 8–10 px; chips 6 px.
 - Borders 1 px; no shadows, no gradients.
 - App shell: sidebar 200–232 px with a right border, main content max-width 1240 px. At phone width the sidebar stacks above the content.
+- Sidebar (Kernel, 31 Dec 2026): the mark and "Kernel", then one group per module, 16 px apart. Each group is an uppercase label (12 px/600, 0.06em, `text-muted`) over its links, the label on the links' text edge (both 12 px in) and naming their list for screen readers. Practice holds Today, Problems, Contests and Analytics; the Planner's group comes next. At phone width each label sits above its row of links.
 - Today page: header (title + 3 stat tiles), contest banner (or the live panel while a round you're in runs), the Last round card for 3 days after one, then two rows split about 3:2 (upsolve queue | today's picks; upcoming | solve rate by tag).
 - Workspace: top bar (back, problem id + name + rating chip + tags/limits, language select, Run samples, Submit), statement pane about 40% (max 600 px), editor about 60% with a tests panel underneath (tabs: Samples, Custom input, Submissions) and a verdict bar at the bottom.
   - It has no sidebar: the workspace gets the whole screen, and Back returns to Problems. The statement pane and the tests panel scroll on their own; the page doesn't.

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         CP Dashboard: save Codeforces statements
 // @namespace    https://cp-dashboard-mu.vercel.app
-// @version      1.3.0
-// @description  When you open a Codeforces problem, saves its statement to your CP Dashboard; when you submit from the dashboard, fills in Codeforces' submit form for you to check and send.
+// @version      1.4.0
+// @description  When you open a Codeforces problem, saves its statement to Kernel; when you submit from Kernel, fills in Codeforces' submit form for you to check and send.
 // @match        https://codeforces.com/problemset/problem/*
 // @match        https://codeforces.com/contest/*/problem/*
 // @match        https://codeforces.com/gym/*/problem/*
@@ -10,6 +10,7 @@
 // @match        https://codeforces.com/gym/*/submit*
 // @match        https://codeforces.com/problemset/submit*
 // @match        https://codeforces.com/contests*
+// @match        https://kernel-asish.vercel.app/*
 // @match        https://cp-dashboard-mu.vercel.app/*
 // @match        https://*.vercel.app/*
 // @match        http://localhost:3000/*
@@ -19,31 +20,49 @@
 // @grant        GM_deleteValue
 // @grant        GM_registerMenuCommand
 // @grant        unsafeWindow
+// @connect      kernel-asish.vercel.app
 // @connect      cp-dashboard-mu.vercel.app
 // @connect      vercel.app
 // @connect      localhost
 // @run-at       document-idle
-// @downloadURL  https://cp-dashboard-mu.vercel.app/capture.user.js
-// @updateURL    https://cp-dashboard-mu.vercel.app/capture.user.js
+// @downloadURL  https://kernel-asish.vercel.app/capture.user.js
+// @updateURL    https://kernel-asish.vercel.app/capture.user.js
 // ==/UserScript==
 
 /* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_deleteValue, GM_registerMenuCommand, unsafeWindow */
 
 // Runs in your own browser on pages you open. On a Codeforces problem it
-// reads the problem and sends it to your dashboard with your capture token.
-// On the dashboard it takes the code Submit hands over, and on Codeforces'
-// submit page it fills that code in for you to check; it never clicks Submit.
+// reads the problem and sends it to Kernel with your capture token. On
+// Kernel it takes the code Submit hands over, and on Codeforces' submit page
+// it fills that code in for you to check; it never clicks Submit.
+//
+// Kernel was called CP Dashboard. The @name and @namespace above are the ones
+// the script was installed with: Violentmonkey knows a script by those two,
+// so they stay, and each update replaces the installed copy, token and all.
 (async () => {
   "use strict";
 
-  const VERSION = "1.3.0";
-  const LOG = "[CP Dashboard]";
-  const DASHBOARD = "https://cp-dashboard-mu.vercel.app";
-  /** The dashboard's pages besides the deployed one: a Vercel preview, or `npm run dev`. */
-  const PREVIEW_SITE = /^https:\/\/cp-dashboard-[a-z0-9-]+\.vercel\.app$/;
+  const VERSION = "1.4.0";
+  const LOG = "[Kernel]";
+  const DASHBOARD = "https://kernel-asish.vercel.app";
+  /**
+   * Kernel's first address, from when it was CP Dashboard. It serves the same
+   * deployment, so its pages count as the deployed dashboard's, and an address
+   * saved as it means the new one.
+   */
+  const OLD_DASHBOARD = "https://cp-dashboard-mu.vercel.app";
+  const isDeployed = (origin) => origin === DASHBOARD || origin === OLD_DASHBOARD;
+  /**
+   * The dashboard's pages besides the deployed one: a Vercel preview, or `npm run dev`.
+   * Previews are this team's (asish5), under the project's old name or its new one.
+   */
+  const PREVIEW_SITE = /^https:\/\/(?:cp-dashboard|kernel)-[a-z0-9-]+-asish5\.vercel\.app$/;
   const LOCAL_SITE = "http://localhost:3000";
   /** Read when it's used, never kept: the menu changes it while pages are open. */
-  const dashboardAddress = () => GM_getValue("origin", DASHBOARD);
+  const dashboardAddress = () => {
+    const saved = GM_getValue("origin", DASHBOARD);
+    return saved === OLD_DASHBOARD ? DASHBOARD : saved;
+  };
   const KINDS = { "input-specification": "input", "output-specification": "output", interaction: "interaction", note: "note" };
   /** The workspace's Submit hands over its code with this event (lib/workspace/handoff.ts). */
   const HANDOFF_EVENT = "cp-dashboard:submit";
@@ -72,14 +91,14 @@
 
   // The script is matched on every vercel.app site, so this is where it decides the page is none of its business.
   if (location.hostname !== "codeforces.com") {
-    if (location.origin === DASHBOARD || location.origin === LOCAL_SITE || PREVIEW_SITE.test(location.origin)) takeHandoffs();
+    if (isDeployed(location.origin) || location.origin === LOCAL_SITE || PREVIEW_SITE.test(location.origin)) takeHandoffs();
     return;
   }
 
   const ORIGIN = dashboardAddress();
   const ENDPOINT = `${ORIGIN}/api/statements`;
 
-  GM_registerMenuCommand("Set the CP Dashboard capture token", () => {
+  GM_registerMenuCommand("Set the Kernel capture token", () => {
     const token = window.prompt("Paste your STATEMENT_CAPTURE_TOKEN");
     if (token) GM_setValue("token", token.trim());
   });
@@ -88,9 +107,8 @@
   GM_registerMenuCommand("Send to another dashboard address", () => {
     const answer = window.prompt("Dashboard address (empty for the deployed one)", dashboardAddress());
     if (answer === null) return;
-    const origin = originOf(answer.trim()) ?? DASHBOARD;
-    GM_setValue("origin", origin);
-    badge(`CP Dashboard: statements go to ${origin}`, true);
+    GM_setValue("origin", originOf(answer.trim()) ?? DASHBOARD);
+    badge(`Kernel: statements go to ${dashboardAddress()}`, true);
   });
   // Vercel keeps preview deployments behind its login. A "Protection Bypass for Automation"
   // secret lets these requests through; it is sent only to an address set above, never to
@@ -103,10 +121,10 @@
   if (/^\/(?:contest\/\d+|gym\/\d+|problemset)\/submit(?:\/|$)/.test(location.pathname)) return fillSubmitForm();
 
   const token = GM_getValue("token", "");
-  if (!token) return badge("CP Dashboard: set the capture token in the Violentmonkey menu.", false);
+  if (!token) return badge("Kernel: set the capture token in the Violentmonkey menu.", false);
 
   const headers = { "content-type": "application/json", authorization: `Bearer ${token}` };
-  const bypass = ORIGIN === DASHBOARD ? "" : GM_getValue("bypass", "");
+  const bypass = isDeployed(ORIGIN) ? "" : GM_getValue("bypass", "");
   if (bypass) headers["x-vercel-protection-bypass"] = bypass;
 
   if (/^\/contests(?:\/|$)/.test(location.pathname)) return sendRegistrations();
@@ -115,13 +133,13 @@
   let page;
   try {
     const response = await fetch(location.href, { credentials: "include" });
-    if (!response.ok) return badge(`CP Dashboard: couldn't re-read this page (HTTP ${response.status}).`, false);
+    if (!response.ok) return badge(`Kernel: couldn't re-read this page (HTTP ${response.status}).`, false);
     page = new DOMParser().parseFromString(await response.text(), "text/html");
   } catch {
-    return badge("CP Dashboard: couldn't re-read this page. Reload it to try again.", false);
+    return badge("Kernel: couldn't re-read this page. Reload it to try again.", false);
   }
   const statement = page.querySelector(".problem-statement");
-  if (!statement) return badge("CP Dashboard: no statement on this page to save.", false);
+  if (!statement) return badge("Kernel: no statement on this page to save.", false);
 
   const header = statement.querySelector(".header");
   const sections = [...statement.children]
@@ -149,7 +167,7 @@
       samples,
     }),
     onload: report,
-    onerror: () => badge("CP Dashboard: couldn't reach the dashboard.", false),
+    onerror: () => badge("Kernel: couldn't reach the dashboard.", false),
   });
   return undefined;
 
@@ -176,11 +194,11 @@
         const body = parseJson(reply.responseText);
         if (reply.status === 200 && body?.ok === true) {
           log(`sent your registration for ${contests.length} round(s).`);
-          return badge("Registrations sent to CP Dashboard", true);
+          return badge("Registrations sent to Kernel", true);
         }
         return report(reply);
       },
-      onerror: () => badge("CP Dashboard: couldn't reach the dashboard.", false),
+      onerror: () => badge("Kernel: couldn't reach the dashboard.", false),
     });
     return undefined;
   }
@@ -204,36 +222,36 @@
    */
   function report(reply) {
     const body = parseJson(reply.responseText);
-    if (reply.status === 200 && body?.ok === true) return badge("Saved to CP Dashboard", true);
-    if (typeof body?.error === "string") return badge(`CP Dashboard: ${body.error}`, false);
+    if (reply.status === 200 && body?.ok === true) return badge("Saved to Kernel", true);
+    if (typeof body?.error === "string") return badge(`Kernel: ${body.error}`, false);
     const leftTheDashboard = typeof reply.finalUrl === "string" && !reply.finalUrl.startsWith(ORIGIN);
     if (leftTheDashboard || reply.status === 401 || reply.status === 403) {
-      return badge("CP Dashboard: Vercel's login stopped this. Set a bypass secret in the Violentmonkey menu.", false);
+      return badge("Kernel: Vercel's login stopped this. Set a bypass secret in the Violentmonkey menu.", false);
     }
-    return badge(`CP Dashboard: HTTP ${reply.status}`, false);
+    return badge(`Kernel: HTTP ${reply.status}`, false);
   }
 
   /**
    * On a dashboard page: keeps the code Submit hands over, for the submit page
    * to fill in. Cancelling the event tells the page it was taken. Anyone can
-   * name a site cp-dashboard-something, so only your own dashboard is taken
-   * from: the deployed one, and the address set in the menu, checked at the
-   * press (the page may have loaded before you set it).
+   * name a site kernel-something, so only your own dashboard is taken from:
+   * the deployed one (at either address), and the address set in the menu,
+   * checked at the press (the page may have loaded before you set it).
    */
   function takeHandoffs() {
     // For a preview or localhost not yet set as the address: one click, on the page itself.
     GM_registerMenuCommand("Use this site as my dashboard address", () => {
       GM_setValue("origin", location.origin);
-      badge(`CP Dashboard: Submit and statements now go to ${location.origin}`, true);
+      badge(`Kernel: Submit and statements now go to ${dashboardAddress()}`, true);
     });
     log(`${VERSION} is listening for Submit on ${location.origin}; your dashboard address is ${dashboardAddress()}.`);
 
     document.addEventListener(HANDOFF_EVENT, (event) => {
       const address = dashboardAddress();
-      if (location.origin !== DASHBOARD && location.origin !== address) {
+      if (!isDeployed(location.origin) && location.origin !== address) {
         warn(`ignored Submit from ${location.origin}: your dashboard address is ${address}.`);
         badge(
-          `CP Dashboard: this site isn't your dashboard address (${address}), so Submit wasn't filled in. ` +
+          `Kernel: this site isn't your dashboard address (${address}), so Submit wasn't filled in. ` +
             'Choose "Use this site as my dashboard address" in the Violentmonkey menu, then Submit again.',
           false,
         );
@@ -295,7 +313,7 @@
     // Another contest's page, or another problem's: a fresh handoff waits for its own.
     if (!forThisPage) return log(`left the waiting Submit for ${handoff.problemId} alone: this is another problem's page.`);
     if (stale) {
-      return badge("CP Dashboard: that Submit was over 10 minutes ago, so nothing was filled in. Submit again from the workspace.", false);
+      return badge("Kernel: that Submit was over 10 minutes ago, so nothing was filled in. Submit again from the workspace.", false);
     }
 
     const pageWindow = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
@@ -303,14 +321,14 @@
     const form = languageSelect?.closest("form");
     const source = form?.querySelector('textarea[name="source"]') ?? document.getElementById("sourceCodeTextarea");
     if (!form || !source) {
-      return badge("CP Dashboard: this submit form didn't load as expected. Paste your code from the clipboard.", false);
+      return badge("Kernel: this submit form didn't load as expected. Paste your code from the clipboard.", false);
     }
 
     const indexSelect = form.querySelector('select[name="submittedProblemIndex"]');
     const codeInput = form.querySelector('input[name="submittedProblemCode"]');
     if (indexSelect) {
       const option = [...indexSelect.options].find((entry) => entry.value.toUpperCase() === index);
-      if (!option) return badge(`CP Dashboard: problem ${index} isn't in this submit form.`, false);
+      if (!option) return badge(`Kernel: problem ${index} isn't in this submit form.`, false);
       indexSelect.value = option.value;
     } else if (codeInput) {
       codeInput.value = handoff.problemId;
@@ -331,8 +349,8 @@
     GM_deleteValue(HANDOFF_KEY);
     return badge(
       language
-        ? `Filled in by CP Dashboard (${language.text}). Check it, then click Submit.`
-        : "Filled in by CP Dashboard. Pick the language, then click Submit.",
+        ? `Filled in by Kernel (${language.text}). Check it, then click Submit.`
+        : "Filled in by Kernel. Pick the language, then click Submit.",
       true,
     );
   }

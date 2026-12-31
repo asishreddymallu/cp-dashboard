@@ -1,10 +1,10 @@
-# CP Dashboard project spec
+# Kernel project spec
 
 Dec 24, 2026 · @Mallu Asish Reddy
 
 ## Vision
 
-One personal site, called **CP Dashboard** here, as the single place to go for competitive programming practice through college. You open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking.
+**Kernel** is one personal site for the things I run through college. Its first module, **Practice**, is the single place to go for competitive programming practice: you open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking. The **Planner** (timetable, deadlines and a daily plan) comes next, with its own spec. Kernel was called CP Dashboard until 31 Dec 2026; this spec covers Practice.
 
 Guiding principles:
 
@@ -61,6 +61,7 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Sample test runs | Vercel Sandbox: a microVM in `bom1` started from a snapshot with g++ and Python 3 | Vercel functions can’t compile C++. The public Judge0 was down in milestone 1 and its free API tier allows 50 runs a day; Sandbox’s Hobby allowance (5 CPU-hours and 5,000 sandboxes a month) covers daily practice, at about 5 s a run |
 | Problem statements | A Violentmonkey userscript in your browser, posting each Codeforces problem you open to the app | Codeforces answers this server with a Cloudflare challenge (milestone 1); your browser already has the page |
 | Solution storage | A private GitHub repo `cp-solutions` via the contents API, with a fine-grained token for that repo only (Contents: read and write) | One file per problem and language, committed automatically; private, because publishing code during a live round breaks Codeforces' rules |
+| Dates in typed text (Planner) | chrono-node, approved 31 Dec 2026 and installed with the Planner, not before | Reads "fri 11:59pm" or "next tue 9am" in the Planner's quick add: a widely used parser, so the Planner doesn't grow its own |
 | Charts | Recharts for the rating line and the solved-by-rating bars; HTML tables for the tag grid and the activity heatmap | Recharts is composable React SVG, so the rank bands, ticks and tooltips are ours, in the design tokens’ colours; it loads on /analytics only (about 136 KB gzipped). Tables give the grid and heatmap keyboard and screen-reader access and their own phone layouts |
 
 ## Version 1 features

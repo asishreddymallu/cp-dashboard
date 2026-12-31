@@ -1,8 +1,8 @@
 @AGENTS.md
 
-# CP Dashboard
+# Kernel
 
-A personal competitive-programming dashboard with one user, the owner. The spec is `docs/SPEC.md`.
+A personal system with one user, the owner. Its first module, Practice, is a competitive-programming dashboard; the Planner comes next. Kernel was called CP Dashboard until 31 Dec 2026. The spec is `docs/SPEC.md`.
 
 ## Stack
 
