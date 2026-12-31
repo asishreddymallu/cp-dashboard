@@ -156,6 +156,13 @@ describe("choosePicks", () => {
     expect(picks[3]?.reason).toMatch(/^trees at 1[67]00: not practised in 25 days$/);
   });
 
+  it("doesn't call a stretch pick \"practised today\" when the tag was: it says what that means for the pick", () => {
+    const candidates = problems("dp", 1700, 6);
+    const picks = choose({ stats: [], candidates, lastAttempt: new Map([["dp", NOW]]) }, [{ slot: 4, kind: "stretch" }]);
+
+    expect(picks[0]?.reason).toBe("dp at 1700: a stretch, though you practised it today too");
+  });
+
   it("prefers the tag with more problems when staleness ties, and skips a tag with too few for a stretch", () => {
     const stats: TagRatingRow[] = [];
     const candidates = [...problems("a-rare", 1700, 2), ...problems("zzz-common", 1700, 9), ...problems("m-mid", 1700, 6), ...BASE.candidates.filter((c) => c.tags[0] === "dp")];

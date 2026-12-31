@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LoadError } from "@/components/contests/contest-list";
+import { LoadError } from "@/components/ui/load-error";
 import { LiveContest } from "@/components/contests/live-contest";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";

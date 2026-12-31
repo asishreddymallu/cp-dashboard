@@ -1,5 +1,6 @@
 import { WEAK_MIN_ATTEMPTED, type TagRatingRow } from "@/lib/analytics/tag-grid";
 import { DAY_MS } from "@/lib/date";
+import { MAX_RATING, MIN_RATING } from "@/lib/problems/filters";
 
 /*
  * Today's picks, chosen: three at your weak tags and one stretch pick on a
@@ -61,9 +62,7 @@ export interface ChooseInput {
   avoidProblems: ReadonlySet<string>;
 }
 
-const MIN_LEVEL = 800;
-const MAX_LEVEL = 3500;
-const clampLevel = (level: number) => Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, level));
+const clampLevel = (level: number) => Math.min(MAX_RATING, Math.max(MIN_RATING, level));
 
 /** Weak-tag picks are rated from your rating rounded up to 100, to 100 above that: 1500 and 1600 for 1470. */
 export function weakLevels(rating: number): readonly [number, number] {
@@ -325,7 +324,9 @@ function pickStretch(world: World, input: ChooseInput, request: PickRequest, rel
   for (const option of options) {
     const problem = bestProblem(world, option.tag, levels, taken.problems, input.day);
     if (problem === null) continue;
-    const reason = `${option.tag} at ${problem.rating}: ${stalePhrase(world.daysSince(option.tag))}`;
+    const days = world.daysSince(option.tag);
+    const why = days === 0 ? "a stretch, though you practised it today too" : stalePhrase(days);
+    const reason = `${option.tag} at ${problem.rating}: ${why}`;
     return { slot: request.slot, kind: "stretch", problemId: problem.problemId, tag: option.tag, reason };
   }
   return null;

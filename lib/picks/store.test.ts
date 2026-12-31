@@ -141,3 +141,19 @@ describe("the other reads", () => {
     await expect(store.readTagStats()).resolves.toEqual([{ tag: "dp", rating: 1500, attempted: 5, solved: 3, wrong_before_solve: 4 }]);
   });
 });
+
+describe("readRating", () => {
+  it("is your rating, or null while you're unrated", async () => {
+    const rated = stores(on("GET", "cp_rating_changes", () => jsonResponse([{ new_rating: 1470 }])));
+    const unrated = stores(on("GET", "cp_rating_changes", () => jsonResponse([])));
+
+    await expect(rated.store.readRating()).resolves.toBe(1470);
+    await expect(unrated.store.readRating()).resolves.toBeNull();
+  });
+
+  it("fails, rather than reading as unrated, when it can't be read", async () => {
+    const { store } = stores(on("GET", "cp_rating_changes", refused("timeout", 500, "XX000")));
+
+    await expect(store.readRating()).rejects.toThrow("Supabase couldn't read your rating: timeout");
+  });
+});

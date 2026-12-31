@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { TagRatingRow } from "@/lib/analytics/tag-grid";
 import { CF_PLATFORM } from "@/lib/codeforces/rows";
-import { loadCurrentRating } from "@/lib/rating/current";
+import { readCurrentRating } from "@/lib/rating/current";
 import { supabaseReason } from "@/lib/supabase/reason";
 import type { PickCandidate, PickKind } from "./choose";
 
@@ -186,7 +186,7 @@ export function createSupabasePicksStore({ read, write }: PicksClients): PicksSt
       return Array.isArray(data) && data.length > 0;
     },
 
-    readRating: () => loadCurrentRating(read),
+    readRating: () => readCurrentRating(read),
 
     readTagStats: () =>
       allPages("your tag stats", statRowsSchema, (from, to) =>

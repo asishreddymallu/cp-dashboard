@@ -132,6 +132,43 @@ describe("loadTodaysPicks", () => {
     expect(ids).not.toContain("graphs-1600-5");
   });
 
+  describe("with the choice narrowed to one problem per slot", () => {
+    beforeEach(() => {
+      store.candidates = [...problems("graphs", 1500, 1), ...problems("math", 1500, 1), ...problems("dp", 1500, 1), ...problems("strings", 1700, 1)];
+    });
+    const yesterdaysOffer = (state: "shown" | "skipped" | "not_today") => ({
+      day: dayBefore(DAY, 1), slot: 1, attempt: 1, problemId: "dp-1500-0", kind: "weak" as const, tag: "dp", reason: "x", state,
+    });
+
+    it("offers a problem you hid with Not today again the next day", async () => {
+      store.offers.push(yesterdaysOffer("not_today"));
+
+      const load = await loadTodaysPicks(deps());
+
+      expect(load.ok && load.data.picks.map((pick) => pick.problemId)).toContain("dp-1500-0");
+    });
+
+    it("still keeps a problem you were shown yesterday, and one you skipped, out of today's", async () => {
+      for (const state of ["shown", "skipped"] as const) {
+        store.offers.length = 0;
+        store.offers.push(yesterdaysOffer(state));
+
+        const load = await loadTodaysPicks(deps());
+
+        expect(load.ok && load.data.picks.map((pick) => pick.problemId)).not.toContain("dp-1500-0");
+      }
+    });
+  });
+
+  it("makes nothing, and says why, when your rating can't be read", async () => {
+    store.failing.add("readRating");
+
+    const load = await loadTodaysPicks(deps());
+
+    expect(load).toEqual({ ok: false, error: "Couldn't read today's picks: Supabase couldn't readRating: connection reset" });
+    expect(store.offers).toHaveLength(0);
+  });
+
   it("makes do with a lower solve-count floor when too few problems pass the first", async () => {
     store.candidates = store.candidates.map((candidate) => ({ ...candidate, solvedCount: 500 }));
 

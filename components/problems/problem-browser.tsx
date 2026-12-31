@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LoadError } from "@/components/contests/contest-list";
+import { LoadError } from "@/components/ui/load-error";
 import { Card } from "@/components/ui/card";
 import { ALL_PROBLEMS_HREF, hrefFor, sortLinks, type BrowseView } from "@/lib/problems/filters";
 import { describeFilters, describeRange, formatCount } from "@/lib/problems/format";

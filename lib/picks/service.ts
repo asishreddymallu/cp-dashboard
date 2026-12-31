@@ -88,7 +88,9 @@ function historyOf(offers: readonly Offer[], day: string): Pick<ChooseInput, "re
   const avoidProblems = new Set<string>();
   for (const offer of offers) {
     if (offer.day >= recentFrom && offer.day < day) recentTags.add(offer.tag);
-    if (offer.day >= offeredFrom) avoidProblems.add(offer.problemId);
+    // Hidden with Not today, a problem may come back the next day; today's own offers still count, so a replacement differs.
+    const mayComeBack = offer.state === "not_today" && offer.day < day;
+    if (offer.day >= offeredFrom && !mayComeBack) avoidProblems.add(offer.problemId);
     if (offer.state === "skipped" && offer.day >= skippedFrom) avoidProblems.add(offer.problemId);
   }
   return { recentTags, avoidProblems };

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LoadError } from "@/components/contests/contest-list";
+import { LoadError } from "@/components/ui/load-error";
 import { Card } from "@/components/ui/card";
 import { RatingChip } from "@/components/ui/rating-chip";
 import { VerdictChip } from "@/components/ui/verdict-chip";
