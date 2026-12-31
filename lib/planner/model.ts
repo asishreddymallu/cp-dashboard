@@ -16,8 +16,12 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const TASK_SOURCES = ["manual", "quick_add", "paste"] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
 
-/** The eight course colours (docs/DESIGN.md), always shown beside the course's short name. */
-export const COURSE_COLOURS = ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"] as const;
+/**
+ * The eight course colours (docs/DESIGN.md), always shown beside the course's
+ * short name, never alone. In the order the dataviz validator passed for the
+ * dark surfaces: a new course takes the first one no active course has.
+ */
+export const COURSE_COLOURS = ["blue", "orange", "teal", "yellow", "pink", "green", "violet", "red"] as const;
 export type CourseColour = (typeof COURSE_COLOURS)[number];
 
 export const KIND_LABELS: Readonly<Record<TaskKind, string>> = {
