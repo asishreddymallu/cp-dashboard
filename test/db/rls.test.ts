@@ -19,6 +19,7 @@ const CP_TABLES = [
   "cp_upsolve_dismissals",
   "cp_contest_standings",
   "cp_friend_lists",
+  "cp_daily_picks",
 ] as const;
 /** A column each table has, for the UPDATE check: templates belong to no platform. */
 const columnOf = (table: (typeof CP_TABLES)[number]) => (table === "cp_templates" ? "language" : "platform");
@@ -31,6 +32,8 @@ const CP_VIEWS = [
   "cp_daily_accepted",
   "cp_upsolve_queue",
   "cp_my_contests",
+  "cp_problem_tag_counts",
+  "cp_tag_practice",
 ] as const;
 const CP_RELATIONS = [...CP_TABLES, ...CP_VIEWS];
 
@@ -95,6 +98,9 @@ const SEED = `
 
   insert into public.cp_friend_lists (platform, source, friends)
   values ('cf', 'env', '[{"handle":"tourist","rating":3800}]');
+
+  insert into public.cp_daily_picks (platform, day, slot, problem_id, kind, tag, reason)
+  values ('cf', '2026-12-31', 1, '2227A', 'weak', 'greedy', 'greedy at 1000: one of your weakest cells (1 of 3 solved)');
 `;
 
 let db: PGlite;
