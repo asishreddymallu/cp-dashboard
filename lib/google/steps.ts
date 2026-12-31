@@ -1,0 +1,46 @@
+/*
+ * The Google trial's four steps (Planner part 3, phase 0), each asked of
+ * Google separately: if IITH's admins restrict one Google service, asking for
+ * everything at once could hide whether the others work. Each step's grant
+ * adds to the earlier ones (include_granted_scopes).
+ */
+
+export const GOOGLE_STEPS = ["connect", "calendar", "freebusy", "classroom"] as const;
+export type GoogleStep = (typeof GOOGLE_STEPS)[number];
+
+export const GOOGLE_SCOPES = {
+  calendar: "https://www.googleapis.com/auth/calendar.app.created",
+  freebusy: "https://www.googleapis.com/auth/calendar.freebusy",
+  courses: "https://www.googleapis.com/auth/classroom.courses.readonly",
+  coursework: "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+} as const;
+
+/** Every step asks for these too, so each answer's ID token says which account it is. */
+const IDENTITY = ["openid", "email"] as const;
+
+const STEP_SCOPES: Readonly<Record<GoogleStep, readonly string[]>> = {
+  connect: [],
+  calendar: [GOOGLE_SCOPES.calendar],
+  freebusy: [GOOGLE_SCOPES.freebusy],
+  classroom: [GOOGLE_SCOPES.courses, GOOGLE_SCOPES.coursework],
+};
+
+/** Google grants "email" under its long name. */
+const LONG_NAMES: Readonly<Record<string, string>> = {
+  email: "https://www.googleapis.com/auth/userinfo.email",
+};
+
+export function isGoogleStep(value: unknown): value is GoogleStep {
+  return typeof value === "string" && (GOOGLE_STEPS as readonly string[]).includes(value);
+}
+
+/** The scopes a step asks Google for: who you are, and what the step tries. */
+export function requestScopes(step: GoogleStep): string[] {
+  return [...IDENTITY, ...STEP_SCOPES[step]];
+}
+
+/** Whether Google granted everything `step` asks for; you can untick a scope on its consent screen. */
+export function stepGranted(step: GoogleStep, granted: readonly string[]): boolean {
+  const have = new Set(granted);
+  return requestScopes(step).every((scope) => have.has(scope) || have.has(LONG_NAMES[scope] ?? scope));
+}
