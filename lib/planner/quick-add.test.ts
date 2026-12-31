@@ -1,0 +1,91 @@
+import { describe, expect, test } from "vitest";
+import { missingFor, parseQuickAdd, type Draft } from "./quick-add";
+
+const FRI_3PM = Date.parse("2027-01-01T15:00:00+05:30");
+const MON_10AM = Date.parse("2027-01-04T10:00:00+05:30");
+const COURSES = [
+  { id: "ds", code: "CS2233", shortName: "DS" },
+  { id: "ca", code: "CS2323", shortName: "CA" },
+];
+
+/** A draft's due time as India time, for reading the tests. */
+const ist = (draft: Draft) =>
+  draft.due && {
+    at: new Date(draft.due.at + 5.5 * 3_600_000).toISOString().slice(0, 16).replace("T", " "),
+    allDay: draft.due.allDay,
+  };
+
+describe("parseQuickAdd: the plan's three examples", () => {
+  test("DS assignment 3 fri 11:59pm", () => {
+    const draft = parseQuickAdd("DS assignment 3 fri 11:59pm", COURSES, MON_10AM);
+
+    expect(draft).toMatchObject({ courseId: "ds", kind: "assignment", title: "Assignment 3", estimateMinutes: null });
+    expect(ist(draft)).toEqual({ at: "2027-01-08 23:59", allDay: false });
+  });
+
+  test("CA quiz 2 next tue 9am", () => {
+    const draft = parseQuickAdd("CA quiz 2 next tue 9am", COURSES, FRI_3PM);
+
+    expect(draft).toMatchObject({ courseId: "ca", kind: "quiz", title: "Quiz 2" });
+    expect(ist(draft)).toEqual({ at: "2027-01-05 09:00", allDay: false });
+  });
+
+  test("finish portfolio hero 2h", () => {
+    const draft = parseQuickAdd("finish portfolio hero 2h", COURSES, FRI_3PM);
+
+    expect(draft).toEqual({ courseId: null, kind: "task", title: "Finish portfolio hero", due: null, estimateMinutes: 120 });
+  });
+});
+
+describe("parseQuickAdd: courses and kinds", () => {
+  test("matches a short name in any case, and a course with no kind word stays a to-do", () => {
+    const draft = parseQuickAdd("ds revise trees sat", COURSES, FRI_3PM);
+
+    expect(draft).toMatchObject({ courseId: "ds", kind: "task", title: "Revise trees" });
+    expect(ist(draft)).toEqual({ at: "2027-01-02 23:59", allDay: true });
+  });
+
+  test("matches a course code, and drops a dangling 'due' from the title", () => {
+    const draft = parseQuickAdd("cs2233 assignment 4 due 15 jan", COURSES, FRI_3PM);
+
+    expect(draft).toMatchObject({ courseId: "ds", kind: "assignment", title: "Assignment 4" });
+    expect(ist(draft)).toEqual({ at: "2027-01-15 23:59", allDay: true });
+  });
+
+  test("a kind word without a course is a to-do, so 'test the login page' isn't an exam", () => {
+    expect(parseQuickAdd("test the login page 1h", COURSES, FRI_3PM)).toMatchObject({
+      courseId: null,
+      kind: "task",
+      title: "Test the login page",
+      estimateMinutes: 60,
+    });
+  });
+
+  test("only matches whole words", () => {
+    expect(parseQuickAdd("read dsa notes", COURSES, FRI_3PM).courseId).toBeNull();
+  });
+
+  test("reads an empty line as an empty to-do", () => {
+    expect(parseQuickAdd("   ", COURSES, FRI_3PM)).toEqual({
+      courseId: null,
+      kind: "task",
+      title: "",
+      due: null,
+      estimateMinutes: null,
+    });
+  });
+});
+
+describe("missingFor", () => {
+  const draft: Draft = { courseId: "ds", kind: "assignment", title: "Assignment 3", due: null, estimateMinutes: null };
+
+  test("a deadline needs a course and a due time; anything needs a title", () => {
+    expect(missingFor(draft)).toEqual(["due"]);
+    expect(missingFor({ ...draft, courseId: null, due: { at: 1, allDay: true } })).toEqual(["course"]);
+    expect(missingFor({ ...draft, title: " ", kind: "task", courseId: null })).toEqual(["title"]);
+  });
+
+  test("a to-do needs only its title", () => {
+    expect(missingFor({ ...draft, kind: "task", courseId: null })).toEqual([]);
+  });
+});
