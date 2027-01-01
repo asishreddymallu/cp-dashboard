@@ -7,6 +7,7 @@ import {
   dayGroups,
   monthCredits,
   monthParam,
+  monthsSoFar,
   monthTitle,
   noteEdit,
   shiftMonth,
@@ -53,6 +54,11 @@ describe("which month or year the address asks for", () => {
     [undefined, 2028, 2028],
   ])("reads ?year=%j as %i when it's %i", (text, current, year) => {
     expect(yearParam(text, current)).toBe(year);
+  });
+
+  it("lists every month so far, newest first", () => {
+    expect(monthsSoFar("2027-03")).toEqual(["2027-03", "2027-02", "2027-01"]);
+    expect(monthsSoFar("2028-01")).toHaveLength(13);
   });
 
   it("steps months across years", () => {

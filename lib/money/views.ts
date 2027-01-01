@@ -40,6 +40,13 @@ export function yearParam(text: string | string[] | undefined, current: number):
   return Number.isInteger(year) && year >= FIRST_YEAR && year <= current ? year : current;
 }
 
+/** Every month from Money's first (January of its first year) to `current`, newest first. */
+export function monthsSoFar(current: Month): Month[] {
+  const months: Month[] = [];
+  for (let month = `${FIRST_YEAR}-01`; month <= current; month = shiftMonth(month, 1)) months.push(month);
+  return months.toReversed();
+}
+
 /** The month `delta` months from `month`. */
 export function shiftMonth(month: Month, delta: number): Month {
   const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + delta;

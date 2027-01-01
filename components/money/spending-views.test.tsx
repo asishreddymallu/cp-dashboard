@@ -5,6 +5,7 @@ import { monthStats, yearStats } from "@/lib/money/stats";
 import { dayGroups } from "@/lib/money/views";
 import { CategoryManager } from "./category-manager";
 import { CreditList } from "./credit-list";
+import { LoanMonths, OutstandingTile } from "./loan-views";
 import { CategoryBreakdown, MoneyTiles, MonthGrid } from "./money-stats";
 import { NoteList } from "./note-list";
 import { SpendList } from "./spend-list";
@@ -141,5 +142,23 @@ describe("the Categories page", () => {
 describe("the Undo bar", () => {
   test("shows nothing until a row is deleted", () => {
     expect(renderHtml(<UndoBar />)).toBe("");
+  });
+});
+
+describe("the family loan", () => {
+  const loan = [
+    { id: "l1", day: "2027-01-02", kind: "borrowed" as const, amountPaise: 2000000, purpose: "investing" as const, note: null },
+    { id: "l2", day: "2027-01-10", kind: "borrowed" as const, amountPaise: 300000, purpose: "other" as const, note: null },
+    { id: "l3", day: "2027-01-20", kind: "repaid" as const, amountPaise: 500000, purpose: null, note: null },
+  ];
+
+  test("shows what's owed, with borrowed, investing and repaid under it", () => {
+    const text = textOf(renderHtml(<OutstandingTile loan={loan} outstanding={1800000} />));
+    expect(text).toBe("Outstanding₹18,000Borrowed ₹23,000 (₹20,000 for investing) · repaid ₹5,000");
+  });
+
+  test("lists each month's allowance, spent, borrowed and repaid, with every figure labelled", () => {
+    const text = textOf(renderHtml(<LoanMonths months={[monthStats({ ...LEDGER, loan }, "2027-01")]} />));
+    expect(text).toBe("January 2027Allowance₹8,000Spent₹800Borrowed₹23,000Repaid₹5,000");
   });
 });
