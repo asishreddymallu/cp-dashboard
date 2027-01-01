@@ -4,7 +4,7 @@ Dec 24, 2026 · @Mallu Asish Reddy
 
 ## Vision
 
-**Kernel** is one personal site for the things I run through college. Its first module, **Practice**, is the single place to go for competitive programming practice: you open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking. The **Planner** (timetable, deadlines and a daily plan) comes next, with its own spec: [docs/PLANNER.md](PLANNER.md). Kernel was called CP Dashboard until 31 Dec 2026; this spec covers Practice.
+**Kernel** is one personal site for the things I run through college. Its first module, **Practice**, is the single place to go for competitive programming practice: you open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking. The **Planner** (timetable, deadlines and a daily plan) comes next, with its own spec: [docs/PLANNER.md](PLANNER.md); then **Fitness and Food** ([docs/FITNESS-FOOD.md](FITNESS-FOOD.md)) and **Money** (spending, the family loan, and investments in its second round: [docs/MONEY.md](MONEY.md)). Kernel was called CP Dashboard until 31 Dec 2026; this spec covers Practice.
 
 Guiding principles:
 
@@ -62,6 +62,7 @@ Verdicts for handoff submissions come back through the Codeforces and AtCoder Pr
 | Problem statements | A Violentmonkey userscript in your browser, posting each Codeforces problem you open to the app | Codeforces answers this server with a Cloudflare challenge (milestone 1); your browser already has the page |
 | Solution storage | A private GitHub repo `cp-solutions` via the contents API, with a fine-grained token for that repo only (Contents: read and write) | One file per problem and language, committed automatically; private, because publishing code during a live round breaks Codeforces' rules |
 | Dates in typed text (Planner) | chrono-node, approved 31 Dec 2026 and installed with the Planner, not before | Reads "fri 11:59pm" or "next tue 9am" in the Planner's quick add: a widely used parser, so the Planner doesn't grow its own |
+| Excel downloads (Money) | fflate 0.8.4, approved 1 Jan 2027: MIT, no dependencies of its own | Zips the .xlsx that Money writes itself (`lib/money/xlsx.ts`); SheetJS's npm package is stuck on an old release with known advisories, and exceljs and write-excel-file bring many packages with them |
 | Charts | Recharts for the rating line and the solved-by-rating bars; HTML tables for the tag grid and the activity heatmap | Recharts is composable React SVG, so the rank bands, ticks and tooltips are ours, in the design tokens’ colours; it loads on /analytics only (about 136 KB gzipped). Tables give the grid and heatmap keyboard and screen-reader access and their own phone layouts |
 
 ## Version 1 features
@@ -140,7 +141,7 @@ Milestone 7 builds it for Codeforces; AtCoder and LeetCode follow in version 2.
 
 Fifteen Supabase (Postgres) tables cover version 1: fourteen `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
 
-Other modules share this database, so this dashboard’s tables and views start with `cp_`: the Planner's with `pl_` (`docs/PLANNER.md`), Fitness's with `ft_` and Food's with `fd_` (`docs/FITNESS-FOOD.md`). The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
+Other modules share this database, so this dashboard’s tables and views start with `cp_`: the Planner's with `pl_` (`docs/PLANNER.md`), Fitness's with `ft_` and Food's with `fd_` (`docs/FITNESS-FOOD.md`), and Money's with `mn_` (`docs/MONEY.md`). The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
