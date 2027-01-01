@@ -18,6 +18,7 @@ import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
 import { friendsFrom } from "@/lib/contests/standings";
 import { createSupabaseContestStore } from "@/lib/contests/store";
 import { readCodeforcesAuth, readFriendHandles } from "@/lib/env";
+import { loadPlannerContests } from "@/lib/planner/contests-load";
 import { loadCourses, loadDueSoonTasks } from "@/lib/planner/load";
 import { loadTodaysPicks } from "@/lib/picks/service";
 import { createServerPicksStore } from "@/lib/picks/server";
@@ -25,7 +26,7 @@ import { formatDayLabel } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
 import { loadUpsolveQueue } from "@/lib/upsolve/load";
-import { setTaskStatus } from "../planner-actions";
+import { setContestDecision, setTaskStatus } from "../planner-actions";
 import { dismissUpsolve, hidePickToday, restorePick, restoreUpsolve, skipPick, syncNow } from "./actions";
 
 export const metadata: Metadata = { title: "Today" };
@@ -128,13 +129,27 @@ async function Picks() {
 async function loadDueSoon() {
   const supabase = await createClient();
   const renderedAt = Date.now();
-  const [load, courses] = await Promise.all([loadDueSoonTasks(supabase, renderedAt), loadCourses(supabase)]);
-  return { load, courses: courses.ok ? courses.courses : [], renderedAt };
+  const [load, courses, contests] = await Promise.all([
+    loadDueSoonTasks(supabase, renderedAt),
+    loadCourses(supabase),
+    loadPlannerContests(supabase, renderedAt),
+  ]);
+  // The rounds are extra here: without them, Due soon still shows the tasks.
+  if (!contests.ok) console.error("[planner] Due soon couldn't read the contests:", contests.error);
+  return { load, courses: courses.ok ? courses.courses : [], contests: contests.ok ? contests.contests : [], renderedAt };
 }
 
 async function DueSoon() {
-  const { load, courses, renderedAt } = await loadDueSoon();
-  return <DueSoonCard load={load} courses={courses} now={renderedAt} setStatus={setTaskStatus} />;
+  const { load, courses, contests, renderedAt } = await loadDueSoon();
+  return (
+    <DueSoonCard
+      load={load}
+      courses={courses}
+      now={renderedAt}
+      setStatus={setTaskStatus}
+      contests={{ list: contests, decide: setContestDecision }}
+    />
+  );
 }
 
 function DueSoonSkeleton() {

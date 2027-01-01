@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { DAY_MS } from "@/lib/date";
 import { supabaseReason } from "@/lib/supabase/reason";
-import { COURSE_COLOURS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, type Course, type Task } from "./model";
+import { COURSE_COLOURS, EXAM_PARTS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, type Course, type Task } from "./model";
+import type { Mark } from "./marks";
 import { DUE_SOON_DAYS, dueSoon } from "./sections";
 
 /** Done tasks stay on the Tasks page this long. */
@@ -13,7 +14,7 @@ const TASK_LIMIT = 500;
 const COURSE_COLUMNS =
   "id, code, name, short_name, credits, professor, colour, slot, segment_from, segment_to, room, archived_at";
 const TASK_COLUMNS =
-  "id, course_id, kind, title, due_at, due_all_day, estimate_minutes, status, done_at, notes, source, created_at";
+  "id, course_id, kind, title, due_at, due_all_day, estimate_minutes, status, done_at, notes, source, created_at, exam_part, room, syllabus";
 
 export type CoursesLoad = { ok: true; courses: Course[] } | { ok: false; error: string };
 export type TasksLoad = { ok: true; tasks: Task[] } | { ok: false; error: string };
@@ -60,6 +61,9 @@ const taskRows = z.array(
     notes: z.string().nullable(),
     source: z.enum(TASK_SOURCES),
     created_at: instant,
+    exam_part: z.enum(EXAM_PARTS).nullable(),
+    room: z.string().nullable(),
+    syllabus: z.string().nullable(),
   }),
 );
 
@@ -121,6 +125,59 @@ export async function loadDueSoonTasks(supabase: SupabaseClient, now: number): P
   return load.ok ? { ok: true, tasks: dueSoon(load.tasks, now) } : load;
 }
 
+/** The Exams page's quizzes and exams, past and ahead, not deleted, by when they are. */
+export async function loadExams(supabase: SupabaseClient): Promise<TasksLoad> {
+  return readTasks(
+    supabase
+      .from("pl_tasks")
+      .select(TASK_COLUMNS)
+      .is("deleted_at", null)
+      .in("kind", ["quiz", "exam"])
+      .order("due_at", { ascending: true })
+      .limit(TASK_LIMIT),
+  );
+}
+
+export type MarksLoad = { ok: true; marks: Mark[] } | { ok: false; error: string };
+
+/** PostgREST may send a numeric as a string. */
+const numeric = z.union([z.number(), z.string()]).transform((value) => Number(value)).refine(Number.isFinite);
+
+const markRowsSchema = z.array(
+  z.object({
+    id: z.string(),
+    course_id: z.string(),
+    task_id: z.string().nullable(),
+    title: z.string(),
+    score: numeric.nullable(),
+    max_score: numeric,
+    weight: numeric.nullable(),
+  }),
+);
+
+/** Every mark, read with the signed-in session (RLS), oldest first. */
+export async function loadMarks(supabase: SupabaseClient): Promise<MarksLoad> {
+  const { data, error, status } = await supabase
+    .from("pl_marks")
+    .select("id, course_id, task_id, title, score, max_score, weight")
+    .order("created_at", { ascending: true });
+  if (error) return { ok: false, error: supabaseReason(error, status) };
+  const rows = markRowsSchema.safeParse(data);
+  if (!rows.success) return { ok: false, error: "Supabase returned marks in an unexpected shape." };
+  return {
+    ok: true,
+    marks: rows.data.map((row) => ({
+      id: row.id,
+      courseId: row.course_id,
+      taskId: row.task_id,
+      title: row.title,
+      score: row.score,
+      maxScore: row.max_score,
+      weight: row.weight,
+    })),
+  };
+}
+
 async function readTasks(
   query: PromiseLike<{ data: unknown; error: { message?: string } | null; status: number }>,
 ): Promise<TasksLoad> {
@@ -143,6 +200,9 @@ async function readTasks(
       notes: row.notes,
       source: row.source,
       createdAt: row.created_at,
+      examPart: row.exam_part,
+      room: row.room,
+      syllabus: row.syllabus,
     })),
   };
 }

@@ -44,3 +44,35 @@ describe("TaskFields", () => {
     expect(tagWithId(html, "t-course")).not.toContain("aria-describedby");
   });
 });
+
+describe("TaskFields for quizzes and exams", () => {
+  test("an exam in the edit form has Part, Room and Syllabus, and its estimate is its Length", () => {
+    const exam = { ...EMPTY_TASK_VALUES, kind: "exam" as const, title: "Midsem", examPart: "midsem" as const, room: "LHC 1" };
+    const html = renderHtml(<TaskFields idPrefix="t" values={exam} onChange={onChange} courses={[]} missing={[]} showExam />);
+    const text = textOf(html);
+
+    expect(text).toContain("Length");
+    expect(text).toContain("How long it lasts, like 1h 30m");
+    expect(html).toMatch(/<option value="midsem" selected="">Mid-sem<\/option>/);
+    expect(tagWithId(html, "t-room")).toContain('value="LHC 1"');
+    expect(tagWithId(html, "t-syllabus")).toMatch(/^<textarea/);
+  });
+
+  test("a quiz has a room and syllabus but no part; an assignment has none of them", () => {
+    const quiz = renderHtml(<TaskFields idPrefix="t" values={values} onChange={onChange} courses={[]} missing={[]} showExam />);
+    expect(tagWithId(quiz, "t-room")).not.toBe("");
+    expect(tagWithId(quiz, "t-part")).toBe("");
+
+    const assignment = renderHtml(
+      <TaskFields idPrefix="t" values={{ ...values, kind: "assignment" }} onChange={onChange} courses={[]} missing={[]} showExam />,
+    );
+    expect(tagWithId(assignment, "t-room")).toBe("");
+    expect(textOf(assignment)).toContain("Estimate");
+  });
+
+  test("quick add's preview leaves them out", () => {
+    const html = renderHtml(<TaskFields idPrefix="t" values={{ ...values, kind: "exam" }} onChange={onChange} courses={[]} missing={[]} />);
+
+    expect(tagWithId(html, "t-room")).toBe("");
+  });
+});

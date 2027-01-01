@@ -9,10 +9,11 @@ import { TaskSectionList } from "@/components/planner/task-sections";
 import { PRIMARY_BUTTON } from "@/components/planner/ui";
 import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { loadPlannerContests } from "@/lib/planner/contests-load";
 import { loadCourses, loadTasks } from "@/lib/planner/load";
-import { filterTasks, parseTaskFilters, taskFiltersQuery } from "@/lib/planner/task-filters";
+import { filterTasks, parseTaskFilters, showsContests, taskFiltersQuery } from "@/lib/planner/task-filters";
 import { createClient } from "@/lib/supabase/server";
-import { deleteTask, restoreTask, saveTask, setTaskStatus } from "../planner-actions";
+import { deleteTask, restoreTask, saveTask, setContestDecision, setTaskStatus } from "../planner-actions";
 
 export const metadata: Metadata = { title: "Tasks" };
 
@@ -60,19 +61,23 @@ async function AddTask({ searchParams }: { searchParams: SearchParams }) {
 }
 
 /**
- * Tasks and courses, read with the session (RLS), and the clock the sections
- * go by: read once the request has started (createClient waits for it), never
- * while prerendering.
+ * Tasks, courses and the Codeforces rounds in the Planner, read with the
+ * session (RLS), and the clock the sections go by: read once the request has
+ * started (createClient waits for it), never while prerendering.
  */
 async function readTasks() {
   const supabase = await createClient();
   const now = Date.now();
-  const [tasksLoad, coursesLoad] = await Promise.all([loadTasks(supabase, now), loadCourses(supabase)]);
-  return { now, tasksLoad, coursesLoad };
+  const [tasksLoad, coursesLoad, contestsLoad] = await Promise.all([
+    loadTasks(supabase, now),
+    loadCourses(supabase),
+    loadPlannerContests(supabase, now),
+  ]);
+  return { now, tasksLoad, coursesLoad, contestsLoad };
 }
 
 async function Tasks({ searchParams }: { searchParams: SearchParams }) {
-  const [params, { now, tasksLoad, coursesLoad }] = await Promise.all([searchParams, readTasks()]);
+  const [params, { now, tasksLoad, coursesLoad, contestsLoad }] = await Promise.all([searchParams, readTasks()]);
   if (!tasksLoad.ok) return <TasksError error={`Couldn't read your tasks: ${tasksLoad.error}`} />;
   if (!coursesLoad.ok) return <TasksError error={`Couldn't read your courses: ${coursesLoad.error}`} />;
 
@@ -104,6 +109,11 @@ async function Tasks({ searchParams }: { searchParams: SearchParams }) {
         </Card>
       ) : null}
       <TaskFilterForm filters={filters} courses={courses} />
+      {showsContests(filters) && !contestsLoad.ok ? (
+        <Card title="Codeforces contests">
+          <LoadError error={`Couldn't read the contests: ${contestsLoad.error}`} />
+        </Card>
+      ) : null}
       <TaskSectionList
         tasks={filterTasks(tasks, filters)}
         courses={courses}
@@ -111,6 +121,10 @@ async function Tasks({ searchParams }: { searchParams: SearchParams }) {
         showDone={filters.done}
         editBase={query === "" ? "/tasks?" : `/tasks?${query}&`}
         setStatus={setTaskStatus}
+        contests={{
+          list: showsContests(filters) && contestsLoad.ok ? contestsLoad.contests : [],
+          decide: setContestDecision,
+        }}
       />
     </>
   );

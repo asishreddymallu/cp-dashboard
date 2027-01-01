@@ -62,6 +62,7 @@ export function TaskForm({ task, courses, backHref, save, remove }: TaskFormProp
         missing={missingIn(values)}
         showStatus
         showNotes
+        showExam
       />
       {error ? (
         <p role="alert" className="flex items-start gap-2 text-bad">

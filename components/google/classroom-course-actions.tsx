@@ -19,12 +19,6 @@ interface ClassroomCourseActionsProps {
   add: (classroomId: string, input: unknown) => Promise<Reply>;
 }
 
-/** Without the code or the separators round it: "CS2323 Computer Architecture" is "Computer Architecture". */
-function nameWithout(code: string | null, name: string): string {
-  const rest = code ? name.replace(new RegExp(`${code.slice(0, -4)}\\s*-?\\s*${code.slice(-4)}`, "i"), "") : name;
-  return rest.replace(/^[\s:\-–|]+|[\s:\-–|]+$/g, "").slice(0, 120) || name.slice(0, 120);
-}
-
 /**
  * A Classroom course's choices: include or skip it whatever the filter says
  * (or give it back to the filter), and, in this semester without a Kernel
@@ -37,7 +31,7 @@ export function ClassroomCourseActions({ course, kernelCourses, off, decide, lin
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [linkTo, setLinkTo] = useState(kernelCourses[0]?.id ?? "");
-  const [fields, setFields] = useState({ code: course.suggestedCode ?? "", name: nameWithout(course.suggestedCode, course.name), shortName: "" });
+  const [fields, setFields] = useState({ code: course.suggestedCode ?? "", name: course.suggestedName, shortName: "" });
 
   const act = (run: () => Promise<Reply>) => {
     if (off || pending) return;

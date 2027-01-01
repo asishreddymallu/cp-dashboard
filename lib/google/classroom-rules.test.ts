@@ -6,6 +6,7 @@ import {
   matchCourse,
   planWork,
   statusAfterSubmission,
+  suggestedCourseName,
   termOf,
   type Coursework,
   type WorkRecord,
@@ -48,6 +49,18 @@ describe("termOf: is a Classroom course this semester's (Jan–Apr 2027, cut-off
     });
   });
 
+  test("a month right after an underscore or a digit still counts, as does a year before one", () => {
+    expect(termOf({ name: "EP1031 Physics laboratory_Jan-Apr 2026", section: null, createdAt: at("2026-01-04T00:00:00Z") }, "auto")).toEqual({
+      importing: false,
+      reason: "An earlier semester: its name says Jan 2026",
+    });
+    expect(termOf({ name: "Signals_Jan 2027_B", section: null, createdAt: null }, "auto")).toEqual({
+      importing: true,
+      reason: "This semester: its name says Jan 2027",
+    });
+    expect(termOf({ name: "Lab 2Jan 2027", section: null, createdAt: null }, "auto").reason).toBe("This semester: its name says Jan 2027");
+  });
+
   test("your decision wins over both", () => {
     expect(termOf({ name: "MA 2120 - Sep 2026", section: null, createdAt: null }, "include")).toEqual({ importing: true, reason: "Included by you" });
     expect(termOf({ name: "Jan 2027", section: null, createdAt: null }, "skip")).toEqual({ importing: false, reason: "Skipped by you" });
@@ -76,6 +89,33 @@ describe("courseCodesIn and matchCourse", () => {
     expect(courseCodesIn("MA 2120 - Sep 2026")).toEqual(["MA2120"]);
     expect(courseCodesIn("CS2233: Data Structures", "cs2233 / EE1030A")).toEqual(["CS2233", "EE1030A"]);
     expect(courseCodesIn("Seminar 2027, Sem 2026")).toEqual([]);
+    expect(courseCodesIn("CS1023:SDF - 2026", "MA-2120")).toEqual(["CS1023", "MA2120"]);
+  });
+
+  test.each([
+    ["2027-AI1110-AI5030 (Probability)", "Probability"],
+    ["CS2323 Computer Architecture", "Computer Architecture"],
+    ["EE1202 - Digital Circuits", "Digital Circuits"],
+    ["CS2233 Data Structures", "Data Structures"],
+    ["2026 ODE", "ODE"],
+    ["Artificial Intelligence 2026", "Artificial Intelligence"],
+    ["Digital Fabrication (ID1054)", "Digital Fabrication"],
+    ["CS1023:SDF - 2026", "SDF"],
+    ["EP1031 Physics laboratory_Jan-Apr 2026", "Physics laboratory"],
+    ["Signals (Jan-Apr 2027)", "Signals"],
+    ["LA1760: Communication Skills (LHC4)", "Communication Skills (LHC4)"],
+    ["MA1220 - Calculus II", "Calculus II"],
+    ["CS1010: Discrete Mathematics for Computer Science", "Discrete Mathematics for Computer Science"],
+    ["LA 1920 Courts and Lawyers", "Courts and Lawyers"],
+    ["Seminar, Sem 2026", "Seminar, Sem"],
+  ])("suggests a course name without codes, years or months: %s is %s", (name, suggested) => {
+    expect(suggestedCourseName(name)).toBe(suggested);
+  });
+
+  test("keeps the whole name when nothing else would be left", () => {
+    expect(suggestedCourseName("MA 2120 - Sep 2026")).toBe("MA 2120 - Sep 2026");
+    expect(suggestedCourseName("CA 1028-2026")).toBe("CA 1028-2026");
+    expect(suggestedCourseName(`${"x".repeat(130)} 2026`)).toHaveLength(120);
   });
 
   test("match an active Kernel course by code", () => {
@@ -168,6 +208,12 @@ describe("planWork: one piece of coursework, imported once", () => {
     taskCreatedAt: NOW - 86_400_000,
   };
   const task = { id: "t1", status: "todo" as const, deletedAt: null };
+
+  test("a mid-sem from Classroom is an exam with its part", () => {
+    const plan = planWork({ work: { ...work, title: "Mid-sem exam" }, record: null, task: null, courseId: "ds", now: NOW });
+
+    expect(plan).toMatchObject({ action: "create", task: { kind: "exam", exam_part: "midsem" } });
+  });
 
   test("new coursework with a Kernel course becomes a deadline", () => {
     expect(planWork({ work, record: null, task: null, courseId: "ds", now: NOW })).toEqual({

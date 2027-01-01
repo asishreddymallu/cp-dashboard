@@ -75,13 +75,14 @@ describe("Sidebar", () => {
     expect(nav).toMatch(new RegExp(`<ul[^>]*aria-labelledby="${label?.[1]}"`));
   });
 
-  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks and Courses", () => {
-    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesSettings");
+  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks, Courses, Exams and Settings", () => {
+    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettings");
   });
 
   test("marks Tasks on the Tasks page, and Courses while editing one", () => {
     expect(navLink(renderAt("/tasks").nav, "/tasks")).toContain('aria-current="page"');
     expect(navLink(renderAt("/courses").nav, "/courses")).toContain('aria-current="page"');
+    expect(navLink(renderAt("/exams/cgpa").nav, "/exams")).toContain('aria-current="page"');
   });
 
   test("the section label is DESIGN.md's uppercase label, on the links' text edge", () => {
@@ -108,7 +109,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesSettings");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettings");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });

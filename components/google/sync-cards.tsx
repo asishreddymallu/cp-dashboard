@@ -89,6 +89,9 @@ export function CalendarCard({ status, off, syncNow }: { status: SyncStatus; off
         <p className="text-pretty">
           Move or delete an event in Google and its task follows; change anything else in Kernel. When both sides change the same thing, the later change wins.
         </p>
+        <p className="text-pretty">
+          Codeforces rounds are Kernel&apos;s: a round moved in Google is put back, since Codeforces sets the time, and one deleted in Google is skipped.
+        </p>
         <RunButton label="Sync now" busyLabel="Syncing…" off={off} run={syncNow} />
         {status.lastSyncAt && status.lastSync ? (
           <p className="text-pretty text-text-muted">
@@ -97,7 +100,7 @@ export function CalendarCard({ status, off, syncNow }: { status: SyncStatus; off
         ) : (
           <p className="text-text-muted">No sync yet.</p>
         )}
-        <Problems errors={status.lastSync?.errors ?? []} />
+        <Problems errors={[...(status.lastSync?.errors ?? []), ...(status.lastSync?.contests?.errors ?? [])]} />
       </div>
     </Card>
   );

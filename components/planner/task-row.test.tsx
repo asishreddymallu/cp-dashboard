@@ -34,6 +34,9 @@ const TASK: Task = {
   notes: null,
   source: "quick_add",
   createdAt: 0,
+  examPart: null,
+  room: null,
+  syllabus: null,
 };
 
 const render = (task: Task, course: Course | null = DS) =>
@@ -45,6 +48,12 @@ describe("TaskRow", () => {
 
     expect(text).toContain("DSAssignment 3");
     expect(text).toContain("Assignment · Fri 8 Jan, 23:59 · 2 h · Doing");
+  });
+
+  test("names an exam's part and its room", () => {
+    const exam = { ...TASK, kind: "exam" as const, title: "Midsem", examPart: "midsem" as const, room: "LHC 1", estimateMinutes: 120, status: "todo" as const };
+
+    expect(textOf(render(exam))).toContain("Mid-sem · Fri 8 Jan, 23:59 · LHC 1 · 2 h");
   });
 
   test("says a task came from Classroom, at the end of its line", () => {

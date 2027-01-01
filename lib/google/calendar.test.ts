@@ -39,8 +39,8 @@ describe("listChanges", () => {
       full: true,
       nextSyncToken: "tok",
       events: [
-        { id: "e1", updated: Date.parse("2027-01-05T04:00:00Z"), time: { kind: "allDay", day: "2027-01-08" }, cancelled: false, etag: null, taskId: "t1" },
-        { id: "e2", updated: null, time: null, cancelled: true, etag: null, taskId: null },
+        { id: "e1", updated: Date.parse("2027-01-05T04:00:00Z"), time: { kind: "allDay", day: "2027-01-08" }, cancelled: false, etag: null, taskId: "t1", contestId: null },
+        { id: "e2", updated: null, time: null, cancelled: true, etag: null, taskId: null, contestId: null },
       ],
     });
     expect(new URL(fetchFn.calls[0]?.url ?? "").searchParams.get("timeMin")).toBe("2026-11-06T04:30:00.000Z");

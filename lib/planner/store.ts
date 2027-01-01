@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeFailure } from "@/lib/supabase/reason";
-import type { CourseColour, TaskKind, TaskSource, TaskStatus } from "./model";
+import type { CourseColour, ExamPart, TaskKind, TaskSource, TaskStatus } from "./model";
 
 /** A pl_courses row as the server writes it. */
 export interface CourseRow {
@@ -30,6 +30,10 @@ export interface TaskRow {
   done_at: string | null;
   notes: string | null;
   source: TaskSource;
+  /** A quiz's or exam's (docs/PLANNER.md, Exams); left out, they're none. */
+  exam_part?: ExamPart | null;
+  room?: string | null;
+  syllabus?: string | null;
 }
 
 /** Where a task came from never changes once it's saved. */
@@ -76,7 +80,8 @@ export function createSupabasePlannerWrites(write: SupabaseClient | null): Plann
   };
 }
 
-function answer(reply: Reply): Written {
+/** A write's reply as Written: the row's id, or why it failed and the constraint it broke. */
+export function answer(reply: Reply): Written {
   const failure = writeFailure(reply);
   if (failure !== null) return { ok: false, error: failure, constraint: CONSTRAINT.exec(failure)?.[1] ?? null };
   const id: unknown = (reply.data as { id?: unknown } | null | undefined)?.id;

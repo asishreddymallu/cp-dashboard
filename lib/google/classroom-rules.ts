@@ -1,5 +1,5 @@
 import { IST_OFFSET_MS, MONTHS, istDayAt } from "@/lib/date";
-import { kindOfWord } from "@/lib/planner/kinds";
+import { examPartOf, kindOfWord } from "@/lib/planner/kinds";
 import type { DeadlineKind, TaskStatus } from "@/lib/planner/model";
 import { SEMESTER } from "@/lib/planner/semester";
 import type { TaskChanges, TaskRow } from "@/lib/planner/store";
@@ -30,8 +30,13 @@ const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "se
 /** A month, spelt out or short, and nothing else: "Marketing" isn't March. */
 const MONTH =
   "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
-/** "Sep 2026", "September 2026", "Jan-Apr 2027": the first month, with the year after the range. */
-const MONTH_YEAR = new RegExp(`\\b${MONTH}(?:\\s*[-–/]\\s*${MONTH})?[\\s,]*(20\\d{2})\\b`, "i");
+/**
+ * "Sep 2026", "September 2026", "Jan-Apr 2027": the first month, with the year
+ * after the range. No letter right before the month ("Marketing" isn't March)
+ * and no digit right after the year, but an underscore or a digit may touch
+ * them: "laboratory_Jan-Apr 2026" says Jan 2026.
+ */
+const MONTH_YEAR = new RegExp(`(?<![a-z])${MONTH}(?:\\s*[-–/]\\s*${MONTH})?[\\s,_]*(20\\d{2})(?!\\d)`, "i");
 
 /**
  * Is a Classroom course this semester's? Classroom has no term, and keeps
@@ -45,7 +50,7 @@ export function termOf(course: ClassroomCourseFacts, decision: Decision): TermVe
   const named = MONTH_YEAR.exec(`${course.name} ${course.section ?? ""}`);
   if (named) {
     const [text = "", month = "", , year = ""] = named;
-    const label = `${text.split(/[\s,\-–/]/)[0]?.replace(/\.$/, "")} ${year}`;
+    const label = `${text.split(/[\s,\-–/_]/)[0]?.replace(/\.$/, "")} ${year}`;
     const at = Date.UTC(Number(year), MONTH_NAMES.indexOf(month.slice(0, 3).toLowerCase() as (typeof MONTH_NAMES)[number]), 1);
     if (at < SEMESTER.cutoff) return { importing: false, reason: `An earlier semester: its name says ${label}` };
     if (at > SEMESTER.end) return { importing: false, reason: `A later semester: its name says ${label}` };
@@ -67,8 +72,11 @@ function dayMonthYear(at: number): string {
   return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`;
 }
 
-/** Letters and 4 digits: MA 2120, CS2233, EE1030A. */
-const CODE = /\b([a-z]{2,4})\s*-?\s*(\d{4})([a-z]?)\b/gi;
+/**
+ * Letters and 4 digits, with at most one space or a hyphen between: MA 2120,
+ * CS2233, EE1030A, MA-2120. "SDF - 2026" is a title and a year, not a code.
+ */
+const CODE = /\b([a-z]{2,4})(?:\s|-)?(\d{4})([a-z]?)\b/gi;
 /** Words before a year that aren't course codes: "Sep 2026", "Sem 2026". */
 const NOT_CODES: ReadonlySet<string> = new Set([...MONTH_NAMES, "sept", "sem", "june", "july"]);
 
@@ -81,6 +89,32 @@ export function courseCodesIn(...texts: readonly string[]): string[] {
     }
   }
   return [...codes];
+}
+
+const MONTH_YEARS = new RegExp(MONTH_YEAR.source, "gi");
+const YEAR = /(?<!\d)20\d{2}(?!\d)/g;
+const EMPTY_BRACKETS = /\(\s*\)/g;
+const EDGE_SEPARATORS = /^[\s:;,\-–|_/]+|[\s:;,\-–|_/]+$/g;
+const LONE_BRACKETS = /^\(([^()]+)\)$/;
+/** pl_courses.name holds this much. */
+const MAX_COURSE_NAME = 120;
+
+/**
+ * The name "Add as a course" suggests: Classroom's name without its course
+ * codes, months and years, or the separators they leave. A name that was all
+ * of those stays whole, for you to edit.
+ * "2027-AI1110-AI5030 (Probability)" is "Probability".
+ */
+export function suggestedCourseName(name: string): string {
+  const rest = name
+    .replace(MONTH_YEARS, " ")
+    .replace(CODE, (code, letters: string) => (NOT_CODES.has(letters.toLowerCase()) ? code : " "))
+    .replace(YEAR, " ")
+    .replace(EMPTY_BRACKETS, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(EDGE_SEPARATORS, "");
+  const unwrapped = LONE_BRACKETS.exec(rest)?.[1]?.trim() ?? rest;
+  return (unwrapped || name.trim()).slice(0, MAX_COURSE_NAME);
 }
 
 /** The active Kernel course a Classroom course names by its code, if one does. */
@@ -218,11 +252,13 @@ export function planWork({ work, record, task, courseId, now }: WorkInput): Work
 function createPlan(work: Coursework, due: { at: number; allDay: boolean }, courseId: string, now: number): WorkPlan {
   const status = statusAfterSubmission(work.submissionState, { status: "todo", doneByClassroom: false });
   const done = status?.status === "done";
+  const kind = kindOfCoursework(work.title);
+  const part = examPartOf(kind, work.title);
   return {
     action: "create",
     task: {
       course_id: courseId,
-      kind: kindOfCoursework(work.title),
+      kind,
       title: work.title.slice(0, MAX_TITLE),
       due_at: new Date(due.at).toISOString(),
       due_all_day: due.allDay,
@@ -231,6 +267,8 @@ function createPlan(work: Coursework, due: { at: number; allDay: boolean }, cour
       done_at: done ? new Date(work.submittedAt ?? now).toISOString() : null,
       notes: work.link,
       source: "classroom",
+      // "Mid-sem exam" from Classroom is the mid-sem, as quick add reads it.
+      ...(part ? { exam_part: part } : {}),
     },
     doneByClassroom: done,
   };

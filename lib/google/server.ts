@@ -4,9 +4,10 @@ import { googleProblem, readGoogleEnv, readSyncEnv } from "@/lib/env";
 import { createSupabasePlannerWrites } from "@/lib/planner/store";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { GoogleDeps } from "./connection";
+import { createSupabaseContestSyncStore } from "./contest-sync-store";
 import { createSupabaseGoogleStore } from "./store";
 import { createSupabaseSyncStore } from "./sync-store";
-import { pushTask, type RunDeps } from "./sync-run";
+import { pushContests, pushTask, type RunDeps } from "./sync-run";
 
 /**
  * What the Google trial runs on: the owner check, the Google settings (off on
@@ -47,6 +48,7 @@ export function googleRunDeps(): RunDeps {
     problem: google ? null : googleProblem(),
     store: createSupabaseGoogleStore(client),
     syncStore: createSupabaseSyncStore(client),
+    contestStore: createSupabaseContestSyncStore(client),
     writes: createSupabasePlannerWrites(client),
     fetchFn: (url, init) => fetch(url, init),
     now: Date.now(),
@@ -60,5 +62,15 @@ export async function pushTaskToGoogle(taskId: string): Promise<void> {
     if (!pushed.ok) console.error("[google] push:", pushed.error);
   } catch (error: unknown) {
     console.error("[google] push failed:", error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** The push right after a change to the Planner's rounds: logged, never thrown. */
+export async function pushContestsToGoogle(ids: readonly string[] | "all"): Promise<void> {
+  try {
+    const pushed = await pushContests(googleRunDeps(), ids);
+    if (!pushed.ok) console.error("[google] contest push:", pushed.error);
+  } catch (error: unknown) {
+    console.error("[google] contest push failed:", error instanceof Error ? error.message : String(error));
   }
 }

@@ -7,7 +7,7 @@ import { CheckIcon, CrossIcon, WarnIcon } from "@/components/ui/icons";
 import type { PlannerChange } from "@/lib/planner/change";
 import { formatEstimate } from "@/lib/planner/estimate";
 import { formatDue } from "@/lib/planner/format";
-import { KIND_LABELS, type Course, type Task, type TaskStatus } from "@/lib/planner/model";
+import { EXAM_PART_LABELS, KIND_LABELS, type Course, type Task, type TaskStatus } from "@/lib/planner/model";
 import { isOverdue } from "@/lib/planner/sections";
 import { CourseTag } from "./course-tag";
 import { SMALL_BUTTON } from "./ui";
@@ -117,10 +117,10 @@ export function TaskRow({ task, course, now, editHref, setStatus }: TaskRowProps
   );
 }
 
-/** Kind, Overdue (in words, with an icon), due time, estimate, and Doing. */
+/** Kind (or an exam's part), Overdue (in words, with an icon), due time, room, estimate, and Doing. */
 function taskMeta(task: Task, now: number): ReactNode[] {
   return [
-    KIND_LABELS[task.kind],
+    task.examPart ? EXAM_PART_LABELS[task.examPart] : KIND_LABELS[task.kind],
     isOverdue(task, now) ? (
       <span key="overdue" className="inline-flex items-center gap-1 font-medium text-bad">
         <WarnIcon className="shrink-0" />
@@ -128,6 +128,7 @@ function taskMeta(task: Task, now: number): ReactNode[] {
       </span>
     ) : null,
     task.dueAt === null ? null : formatDue(task.dueAt, task.dueAllDay, now),
+    task.room,
     task.estimateMinutes === null ? null : formatEstimate(task.estimateMinutes),
     task.status === "doing" ? "Doing" : null,
     task.source === "classroom" ? "From Classroom" : null,

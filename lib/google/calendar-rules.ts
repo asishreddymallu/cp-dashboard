@@ -23,6 +23,8 @@ export interface SyncTask {
   deletedAt: number | null;
   updatedAt: number;
   notes: string | null;
+  /** A quiz's or exam's room: the event's location. */
+  room: string | null;
 }
 
 export type EventTime = { kind: "timed"; start: number; end: number } | { kind: "allDay"; day: string };
@@ -64,7 +66,7 @@ const COLOR_IDS: Readonly<Record<CourseColour, string>> = {
 };
 
 /** "2027-01-08T23:59:00+05:30": India time, as Google Calendar takes it. */
-function istDateTime(at: number): string {
+export function istDateTime(at: number): string {
   return `${istDay(at)}T${timeOfDay(at)}:00+05:30`;
 }
 
@@ -85,6 +87,8 @@ export function eventBody(task: SyncTask & { dueAt: number }, course: { shortNam
     start: time.kind === "allDay" ? { date: time.day } : { dateTime: istDateTime(time.start), timeZone: OWNER_TIME_ZONE },
     end: time.kind === "allDay" ? { date: shiftDay(time.day, 1) } : { dateTime: istDateTime(time.end), timeZone: OWNER_TIME_ZONE },
     ...(course ? { colorId: COLOR_IDS[course.colour] } : {}),
+    // A quiz's or exam's location is its room, Kernel's: cleared with it. Anything else's is yours in Google.
+    ...(isEvent(task.kind) ? { location: task.room ?? "" } : {}),
     // A quiz or exam takes your time; a due-by marker doesn't.
     transparency: time.kind === "timed" && isEvent(task.kind) ? "opaque" : "transparent",
     extendedProperties: { private: { kernelTaskId: task.id } },

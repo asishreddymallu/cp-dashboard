@@ -10,6 +10,12 @@ export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 export const TASK_KINDS = [...DEADLINE_KINDS, "task"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
+/** An exam's part: the mid-sem or the end-sem. Other exams (a test, a viva) have none. */
+export const EXAM_PARTS = ["midsem", "endsem"] as const;
+export type ExamPart = (typeof EXAM_PARTS)[number];
+
+export const EXAM_PART_LABELS: Readonly<Record<ExamPart, string>> = { midsem: "Mid-sem", endsem: "End-sem" };
+
 export const TASK_STATUSES = ["todo", "doing", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -76,4 +82,10 @@ export interface Task {
   notes: string | null;
   source: TaskSource;
   createdAt: number;
+  /** An exam's part; null for anything else. */
+  examPart: ExamPart | null;
+  /** Where a quiz or exam is; null for anything else. */
+  room: string | null;
+  /** What a quiz or exam covers; null for anything else. */
+  syllabus: string | null;
 }

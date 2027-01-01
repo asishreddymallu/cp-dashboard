@@ -3,6 +3,8 @@ import type { GoogleEnv } from "@/lib/env";
 import type { PlannerWrites } from "@/lib/planner/store";
 import type { FetchFn } from "@/lib/probe/run";
 import { syncCalendar, syncOneTask, type SyncSummary } from "./calendar-sync";
+import { pushContestEvents } from "./contest-sync";
+import type { ContestSyncStore } from "./contest-sync-store";
 import { importClassroom, type ImportSummary } from "./import";
 import { openSession, type Session } from "./session";
 import { stepGranted } from "./steps";
@@ -21,6 +23,8 @@ export interface RunDeps {
   problem: string | null;
   store: GoogleStore;
   syncStore: SyncStore;
+  /** The Codeforces rounds' events on the Kernel calendar. */
+  contestStore: ContestSyncStore;
   writes: PlannerWrites;
   fetchFn: FetchFn;
   now: number;
@@ -77,6 +81,7 @@ async function runCalendar(deps: RunDeps, session: Session & { ok: true }, state
     // The trial made a Kernel calendar: the sync uses it.
     calendarId: state.calendarId ?? session.connection.calendarId,
     syncToken: state.syncToken,
+    contests: deps.contestStore,
     now: deps.now,
   });
   return run.ok ? run.summary : { error: run.error };
@@ -99,6 +104,29 @@ export async function pushTask(deps: RunDeps, taskId: string): Promise<{ ok: tru
     return await syncOneTask(
       { api: session.api, store: deps.syncStore, writes: deps.writes, calendarId: state.value.calendarId ?? session.connection.calendarId, now: deps.now },
       taskId,
+    );
+  } finally {
+    await deps.syncStore.releaseLease();
+  }
+}
+
+/**
+ * Right after a change to the Planner's rounds (Skip, Include, a type
+ * switched): those rounds' events ("all" for a type). Best-effort, as
+ * pushTask is: the next scheduled run catches up.
+ */
+export async function pushContests(deps: RunDeps, ids: readonly string[] | "all"): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!deps.google) return { ok: true };
+  if (!(await deps.syncStore.acquireLease(deps.now))) return { ok: true };
+  try {
+    const session = await openSession(deps);
+    if (!session.ok) return { ok: false, error: session.error };
+    if (!stepGranted("calendar", session.scopes)) return { ok: true };
+    const state = await deps.syncStore.syncState();
+    if (!state.ok) return { ok: false, error: state.error };
+    return await pushContestEvents(
+      { api: session.api, store: deps.contestStore, calendarId: state.value.calendarId ?? session.connection.calendarId, now: deps.now },
+      ids,
     );
   } finally {
     await deps.syncStore.releaseLease();

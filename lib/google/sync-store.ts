@@ -286,7 +286,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       ),
     deleteMapping: async (taskId) => done(await client.from("pl_calendar_events").delete().eq("task_id", taskId)),
     syncTasks: async (ids, since) => {
-      const columns = "id, course_id, kind, title, due_at, due_all_day, estimate_minutes, status, deleted_at, updated_at, notes";
+      const columns = "id, course_id, kind, title, due_at, due_all_day, estimate_minutes, status, deleted_at, updated_at, notes, room";
       const [open, mapped] = await Promise.all([
         client.from("pl_tasks").select(columns).neq("status", "done").is("deleted_at", null).gte("due_at", iso(since)),
         ids.length === 0 ? Promise.resolve({ data: [], error: null, status: 200 }) : client.from("pl_tasks").select(columns).in("id", [...ids]),
@@ -344,5 +344,6 @@ function syncTaskOf(row: Record<string, unknown>): SyncTask {
     deletedAt: time(row.deleted_at as string | null),
     updatedAt: Date.parse(String(row.updated_at)),
     notes: (row.notes as string | null) ?? null,
+    room: (row.room as string | null) ?? null,
   };
 }

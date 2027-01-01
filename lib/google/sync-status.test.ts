@@ -9,6 +9,7 @@ const store = {
       { classroomId: "old", name: "MA 2120 - Sep 2026", section: null, createdAt: Date.parse("2026-08-03T05:00:00Z"), courseId: null, decision: "auto" },
       { classroomId: "ds", name: "CS2233: Data Structures", section: null, createdAt: Date.parse("2026-12-28T05:00:00Z"), courseId: "k-ds", decision: "auto" },
       { classroomId: "ca", name: "CS2323 Computer Architecture", section: "Jan 2027", createdAt: null, courseId: null, decision: "auto" },
+      { classroomId: "prob", name: "2027-AI1110-AI5030 (Probability)", section: "Jan-Apr 2027", createdAt: null, courseId: null, decision: "auto" },
     ]),
   kernelCourses: () =>
     ok([
@@ -25,14 +26,15 @@ const store = {
 } as unknown as SyncStore;
 
 describe("readSyncStatus", () => {
-  test("shows each Classroom course with its decision in words, its Kernel course, and a code to add it by", async () => {
+  test("shows each Classroom course with its decision in words, its Kernel course, and a code and name to add it by", async () => {
     const status = await readSyncStatus({ isOwner: async () => true, syncStore: store });
 
     expect(status.error).toBeNull();
     expect(status.courses).toEqual([
-      { classroomId: "old", name: "MA 2120 - Sep 2026", section: null, decision: "auto", importing: false, reason: "An earlier semester: its name says Sep 2026", linked: null, suggestedCode: "MA2120" },
+      { classroomId: "old", name: "MA 2120 - Sep 2026", section: null, decision: "auto", importing: false, reason: "An earlier semester: its name says Sep 2026", linked: null, suggestedCode: "MA2120", suggestedName: "MA 2120 - Sep 2026" },
       expect.objectContaining({ classroomId: "ds", importing: true, reason: "This semester: made in Classroom on 28 Dec 2026", linked: expect.objectContaining({ shortName: "DS" }) }),
-      expect.objectContaining({ classroomId: "ca", importing: true, reason: "This semester: its name says Jan 2027", linked: null, suggestedCode: "CS2323" }),
+      expect.objectContaining({ classroomId: "ca", importing: true, reason: "This semester: its name says Jan 2027", linked: null, suggestedCode: "CS2323", suggestedName: "Computer Architecture" }),
+      expect.objectContaining({ classroomId: "prob", importing: true, suggestedCode: "AI1110", suggestedName: "Probability" }),
     ]);
     expect(status.kernelCourses.map((course) => course.id)).toEqual(["k-ds"]);
     expect(status.lastImport).toMatchObject({ created: 1 });
@@ -51,6 +53,9 @@ describe("importLine and syncLine", () => {
     );
     expect(syncLine({ pushed: 3, pulled: 1, removed: 0, conflicts: 1, errors: [] })).toBe(
       "3 sent to Google, 1 taken from Google, 0 taken off the calendar, 1 change on both sides settled.",
+    );
+    expect(syncLine({ pushed: 0, pulled: 0, removed: 0, conflicts: 0, errors: [], contests: { pushed: 2, removed: 0, skipped: 1, errors: [] } })).toBe(
+      "0 sent to Google, 0 taken from Google, 0 taken off the calendar, 0 changes on both sides settled. Codeforces rounds: 2 sent, 0 taken off, 1 skipped after a delete in Google.",
     );
   });
 });

@@ -17,10 +17,19 @@ const task = (fields: Partial<SyncTask> = {}): SyncTask => ({
   deletedAt: null,
   updatedAt: at("2027-01-05T09:00:00+05:30"),
   notes: null,
+  room: null,
   ...fields,
 });
 /** A task that has a due time, as eventTimeOf and eventBody take. */
 const dated = (fields: Partial<SyncTask> = {}) => task(fields) as SyncTask & { dueAt: number };
+
+describe("eventBody: a quiz's or exam's room", () => {
+  test("is a quiz's or exam's location, cleared when the room is; anything else's is left to you", () => {
+    expect(eventBody(dated({ kind: "exam", title: "Midsem", room: "LHC 1" }), null)).toMatchObject({ location: "LHC 1" });
+    expect(eventBody(dated({ kind: "exam", title: "Midsem" }), null)).toMatchObject({ location: "" });
+    expect(eventBody(dated({ kind: "assignment" }), null)).not.toHaveProperty("location");
+  });
+});
 
 describe("wantsEvent: which tasks go on the Kernel calendar", () => {
   test("open deadlines, timed or all-day, and timed to-dos, due from 30 days ago", () => {
