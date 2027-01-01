@@ -86,7 +86,7 @@ function fakeGoogle() {
 function kernel(fields: Partial<SyncTask> = {}) {
   const state = {
     tasks: new Map<string, SyncTask>([
-      ["t1", { id: "t1", courseId: "ds", kind: "assignment", title: "Assignment 3", dueAt: DUE, dueAllDay: false, estimateMinutes: null, status: "todo", deletedAt: null, updatedAt: NOW - 3_600_000, notes: null, ...fields }],
+      ["t1", { id: "t1", courseId: "ds", kind: "assignment", title: "Assignment 3", dueAt: DUE, dueAllDay: false, estimateMinutes: null, status: "todo", deletedAt: null, updatedAt: NOW - 3_600_000, notes: null, room: null, ...fields }],
     ]),
     mappings: new Map<string, Mapping>(),
     syncToken: null as string | null,

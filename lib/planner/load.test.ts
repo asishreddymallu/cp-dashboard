@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jsonResponse } from "@/test/fake-fetch";
 import { on, refused, sent, supabaseWith } from "@/test/supabase-fake";
-import { loadCourses, loadDueSoonTasks, loadTasks } from "./load";
+import { loadCourses, loadDueSoonTasks, loadExams, loadTasks } from "./load";
 
 const NOW = Date.parse("2027-01-01T15:00:00+05:30");
 
@@ -34,6 +34,9 @@ const taskRow = (fields: Record<string, unknown>) => ({
   notes: null,
   source: "quick_add",
   created_at: "2026-12-31T10:00:00+00:00",
+  exam_part: null,
+  room: null,
+  syllabus: null,
   ...fields,
 });
 
@@ -89,9 +92,22 @@ describe("loadTasks", () => {
           notes: null,
           source: "quick_add",
           createdAt: Date.parse("2026-12-31T10:00:00Z"),
+          examPart: null,
+          room: null,
+          syllabus: null,
         },
       ],
     });
+  });
+
+  it("reads an exam's part, room and syllabus", async () => {
+    const { supabase } = supabaseWith(
+      on("GET", "pl_tasks", () => jsonResponse([taskRow({ kind: "exam", title: "Midsem", exam_part: "midsem", room: "LHC 1", syllabus: "Chapters 1 to 4" })])),
+    );
+
+    const load = await loadTasks(supabase, NOW);
+
+    expect(load.ok && load.tasks[0]).toMatchObject({ examPart: "midsem", room: "LHC 1", syllabus: "Chapters 1 to 4" });
   });
 
   it("reads a deadline imported from Classroom", async () => {
@@ -129,5 +145,19 @@ describe("loadDueSoonTasks", () => {
     expect(params.get("status")).toBe("neq.done");
     expect(params.get("due_at")).toBe("lte.2027-01-08T09:30:00.000Z");
     expect(load.ok && load.tasks.map((task) => task.id)).toEqual(["late", "soon"]);
+  });
+});
+
+describe("loadExams", () => {
+  it("asks for quizzes and exams not deleted, by when they are", async () => {
+    const { supabase, fake } = supabaseWith(on("GET", "pl_tasks", () => jsonResponse([taskRow({ kind: "exam", exam_part: "endsem" })])));
+
+    const load = await loadExams(supabase);
+
+    const { params } = sent(fake, 0);
+    expect(params.get("deleted_at")).toBe("is.null");
+    expect(params.get("kind")).toBe("in.(quiz,exam)");
+    expect(params.get("order")).toBe("due_at.asc");
+    expect(load.ok && load.tasks[0]?.examPart).toBe("endsem");
   });
 });

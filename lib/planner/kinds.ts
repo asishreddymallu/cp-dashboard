@@ -1,4 +1,4 @@
-import type { DeadlineKind } from "./model";
+import type { DeadlineKind, ExamPart, TaskKind } from "./model";
 
 /** The words quick add and the paste box read as a deadline's kind (decision 2 of the Planner part 1 plan). */
 const KEYWORDS: ReadonlyMap<string, DeadlineKind> = new Map([
@@ -61,4 +61,14 @@ const DATE_WORDS: ReadonlySet<string> = new Set([
 /** Whether quick add reads `word` as a date: a course's short name can't be one either. */
 export function isDateWord(word: string): boolean {
   return DATE_WORDS.has(bareWord(word));
+}
+
+const MIDSEM = /\b(?:mid[\s-]?sem(?:ester)?|midterm)\b/i;
+const ENDSEM = /\b(?:end[\s-]?sem(?:ester)?)\b/i;
+
+/** An exam's part from its title: "Midsem", "Mid-sem exam", "End semester". Only an exam has one. */
+export function examPartOf(kind: TaskKind, title: string): ExamPart | null {
+  if (kind !== "exam") return null;
+  if (MIDSEM.test(title)) return "midsem";
+  return ENDSEM.test(title) ? "endsem" : null;
 }

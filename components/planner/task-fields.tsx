@@ -1,7 +1,19 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
-import { KIND_LABELS, STATUS_LABELS, TASK_KINDS, TASK_STATUSES, type Course, type TaskKind, type TaskStatus } from "@/lib/planner/model";
+import {
+  EXAM_PART_LABELS,
+  EXAM_PARTS,
+  KIND_LABELS,
+  STATUS_LABELS,
+  TASK_KINDS,
+  TASK_STATUSES,
+  isEvent,
+  type Course,
+  type ExamPart,
+  type TaskKind,
+  type TaskStatus,
+} from "@/lib/planner/model";
 import type { Missing } from "@/lib/planner/quick-add";
 import type { TaskFormValues } from "@/lib/planner/task-form";
 import { CONTROL, FIELD_LABEL } from "./ui";
@@ -17,6 +29,8 @@ interface TaskFieldsProps {
   missing: readonly Missing[];
   showStatus?: boolean;
   showNotes?: boolean;
+  /** A quiz's or exam's part, room and syllabus, shown for those kinds: the edit form's, not quick add's. */
+  showExam?: boolean;
   titleRef?: Ref<HTMLInputElement>;
   /** What the course field says it needs, in place of "A deadline needs a course": "No course called CA". */
   courseNeed?: string | null;
@@ -36,6 +50,7 @@ export function TaskFields({
   missing,
   showStatus = false,
   showNotes = false,
+  showExam = false,
   titleRef,
   courseNeed = null,
   courseExtra,
@@ -44,6 +59,8 @@ export function TaskFields({
   const needs = (field: Missing) => missing.includes(field);
   /** The id of the words under a field, for its control to be described by, when there are any. */
   const noteOf = (name: string, shown: boolean) => (shown ? `${id(name)}-note` : undefined);
+  // A quiz or exam happens at its time: its estimate is how long it lasts.
+  const happens = isEvent(values.kind);
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -117,7 +134,7 @@ export function TaskFields({
           className={CONTROL}
         />
       </Field>
-      <Field id={id("estimate")} label="Estimate" hint="Like 2h, 1h 30m or 45 min">
+      <Field id={id("estimate")} label={happens ? "Length" : "Estimate"} hint={happens ? "How long it lasts, like 1h 30m" : "Like 2h, 1h 30m or 45 min"}>
         <input
           id={id("estimate")}
           value={values.estimate}
@@ -143,6 +160,48 @@ export function TaskFields({
             ))}
           </select>
         </Field>
+      ) : null}
+      {showExam && values.kind === "exam" ? (
+        <Field id={id("part")} label="Part">
+          <select
+            id={id("part")}
+            value={values.examPart}
+            onChange={(event) => onChange({ examPart: event.target.value as ExamPart | "" })}
+            className={CONTROL}
+          >
+            <option value="">Neither</option>
+            {EXAM_PARTS.map((part) => (
+              <option key={part} value={part}>
+                {EXAM_PART_LABELS[part]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {showExam && happens ? (
+        <>
+          <Field id={id("room")} label="Room">
+            <input
+              id={id("room")}
+              value={values.room}
+              maxLength={40}
+              autoComplete="off"
+              onChange={(event) => onChange({ room: event.target.value })}
+              className={CONTROL}
+            />
+          </Field>
+          <Field id={id("syllabus")} label="Syllabus" hint="What it covers" wide>
+            <textarea
+              id={id("syllabus")}
+              value={values.syllabus}
+              maxLength={2000}
+              rows={3}
+              aria-describedby={noteOf("syllabus", true)}
+              onChange={(event) => onChange({ syllabus: event.target.value })}
+              className={`${CONTROL} h-auto py-2`}
+            />
+          </Field>
+        </>
       ) : null}
       {showNotes ? (
         <Field id={id("notes")} label="Notes" wide>

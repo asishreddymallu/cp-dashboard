@@ -22,6 +22,9 @@ const task = (id: string, fields: Partial<Task>): Task => ({
   notes: null,
   source: "manual",
   createdAt: 0,
+  examPart: null,
+  room: null,
+  syllabus: null,
   ...fields,
 });
 

@@ -20,6 +20,9 @@ function task(id: string, fields: Partial<Task> = {}): Task {
     notes: null,
     source: "manual",
     createdAt: at("2026-12-20T10:00:00"),
+    examPart: null,
+    room: null,
+    syllabus: null,
     ...fields,
   };
 }

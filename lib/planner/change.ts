@@ -2,7 +2,7 @@ import { z } from "zod";
 import { istDayAt } from "@/lib/date";
 import { MAX_ESTIMATE_MINUTES } from "./estimate";
 import { isDateWord, isKindKeyword } from "./kinds";
-import { COURSE_COLOURS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, isDeadline } from "./model";
+import { COURSE_COLOURS, EXAM_PARTS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, isDeadline, isEvent } from "./model";
 import { NOT_THERE, type PlannerWrites, type Written } from "./store";
 
 /** Every change answers with the row's id, or a reason fit to show beside the button. */
@@ -102,6 +102,10 @@ const taskInput = z
     status: z.enum(TASK_STATUSES, { error: "That isn't a status." }),
     notes: optionalText(5000, "Notes are at most 5,000 characters."),
     source: z.enum(TASK_SOURCES, { error: "That isn't where a task comes from." }),
+    // A quiz's or exam's: left out, they're none.
+    examPart: z.enum(EXAM_PARTS, { error: "That isn't a part of the exams." }).nullable().optional(),
+    room: optionalText(40, "A room is at most 40 characters.").optional(),
+    syllabus: optionalText(2000, "A syllabus is at most 2,000 characters.").optional(),
   })
   .superRefine((task, context) => {
     if (!isDeadline(task.kind)) return;
@@ -166,8 +170,14 @@ export async function saveTask(input: unknown, deps: ChangeDeps): Promise<Planne
   if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
   const parsed = taskInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const { id, due, source, ...task } = parsed.data;
+  const { id, due, source, examPart, room, syllabus, ...task } = parsed.data;
   const now = deps.now().toISOString();
+  // Only an exam has a part, and only a quiz or exam a room and syllabus (the database holds to it too).
+  const exam = {
+    exam_part: task.kind === "exam" ? (examPart ?? null) : null,
+    room: isEvent(task.kind) ? (room ?? null) : null,
+    syllabus: isEvent(task.kind) ? (syllabus ?? null) : null,
+  };
   const changes = {
     course_id: task.courseId,
     kind: task.kind,
@@ -178,6 +188,7 @@ export async function saveTask(input: unknown, deps: ChangeDeps): Promise<Planne
     status: task.status,
     done_at: task.status === "done" ? now : null,
     notes: task.notes,
+    ...exam,
   };
   const written =
     id === null

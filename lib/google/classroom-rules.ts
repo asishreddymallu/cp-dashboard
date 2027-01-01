@@ -1,5 +1,5 @@
 import { IST_OFFSET_MS, MONTHS, istDayAt } from "@/lib/date";
-import { kindOfWord } from "@/lib/planner/kinds";
+import { examPartOf, kindOfWord } from "@/lib/planner/kinds";
 import type { DeadlineKind, TaskStatus } from "@/lib/planner/model";
 import { SEMESTER } from "@/lib/planner/semester";
 import type { TaskChanges, TaskRow } from "@/lib/planner/store";
@@ -252,11 +252,13 @@ export function planWork({ work, record, task, courseId, now }: WorkInput): Work
 function createPlan(work: Coursework, due: { at: number; allDay: boolean }, courseId: string, now: number): WorkPlan {
   const status = statusAfterSubmission(work.submissionState, { status: "todo", doneByClassroom: false });
   const done = status?.status === "done";
+  const kind = kindOfCoursework(work.title);
+  const part = examPartOf(kind, work.title);
   return {
     action: "create",
     task: {
       course_id: courseId,
-      kind: kindOfCoursework(work.title),
+      kind,
       title: work.title.slice(0, MAX_TITLE),
       due_at: new Date(due.at).toISOString(),
       due_all_day: due.allDay,
@@ -265,6 +267,8 @@ function createPlan(work: Coursework, due: { at: number; allDay: boolean }, cour
       done_at: done ? new Date(work.submittedAt ?? now).toISOString() : null,
       notes: work.link,
       source: "classroom",
+      // "Mid-sem exam" from Classroom is the mid-sem, as quick add reads it.
+      ...(part ? { exam_part: part } : {}),
     },
     doneByClassroom: done,
   };

@@ -23,6 +23,8 @@ export interface SyncTask {
   deletedAt: number | null;
   updatedAt: number;
   notes: string | null;
+  /** A quiz's or exam's room: the event's location. */
+  room: string | null;
 }
 
 export type EventTime = { kind: "timed"; start: number; end: number } | { kind: "allDay"; day: string };
@@ -85,6 +87,8 @@ export function eventBody(task: SyncTask & { dueAt: number }, course: { shortNam
     start: time.kind === "allDay" ? { date: time.day } : { dateTime: istDateTime(time.start), timeZone: OWNER_TIME_ZONE },
     end: time.kind === "allDay" ? { date: shiftDay(time.day, 1) } : { dateTime: istDateTime(time.end), timeZone: OWNER_TIME_ZONE },
     ...(course ? { colorId: COLOR_IDS[course.colour] } : {}),
+    // Sent only when there is one, so a location you add in Google to anything else stays.
+    ...(task.room ? { location: task.room } : {}),
     // A quiz or exam takes your time; a due-by marker doesn't.
     transparency: time.kind === "timed" && isEvent(task.kind) ? "opaque" : "transparent",
     extendedProperties: { private: { kernelTaskId: task.id } },

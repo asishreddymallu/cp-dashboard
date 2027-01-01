@@ -177,9 +177,32 @@ describe("saveTask", () => {
           done_at: null,
           notes: null,
           source: "quick_add",
+          exam_part: null,
+          room: null,
+          syllabus: null,
         },
       ],
     ]);
+  });
+
+  it("saves an exam's part, room and syllabus, and clears them for a kind that has none", async () => {
+    const { calls, writes } = fakeWrites();
+    const exam = { ...TASK_INPUT, kind: "exam", title: "Midsem", examPart: "midsem", room: " LHC 1 ", syllabus: "Chapters 1 to 4" };
+
+    await saveTask(exam, deps(writes));
+    await saveTask({ ...exam, id: ID, kind: "quiz" }, deps(writes));
+    await saveTask({ ...exam, id: ID, kind: "assignment" }, deps(writes));
+
+    expect(calls[0]?.[1]).toMatchObject({ kind: "exam", exam_part: "midsem", room: "LHC 1", syllabus: "Chapters 1 to 4" });
+    expect(calls[1]?.[2]).toMatchObject({ kind: "quiz", exam_part: null, room: "LHC 1", syllabus: "Chapters 1 to 4" });
+    expect(calls[2]?.[2]).toMatchObject({ kind: "assignment", exam_part: null, room: null, syllabus: null });
+  });
+
+  it("refuses a part that isn't mid-sem or end-sem, and a room too long", async () => {
+    const { writes } = fakeWrites();
+
+    expect(await saveTask({ ...TASK_INPUT, kind: "exam", examPart: "final" }, deps(writes))).toEqual({ ok: false, error: "That isn't a part of the exams." });
+    expect(await saveTask({ ...TASK_INPUT, kind: "exam", room: "x".repeat(41) }, deps(writes))).toEqual({ ok: false, error: "A room is at most 40 characters." });
   });
 
   it("makes a due date without a time the whole day, due 23:59", async () => {

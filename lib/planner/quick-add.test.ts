@@ -146,3 +146,12 @@ describe("missingFor", () => {
     expect(missingFor({ ...draft, kind: "task", courseId: null })).toEqual([]);
   });
 });
+
+describe("parseQuickAdd: an exam", () => {
+  test("Prob midsem 24 feb 9am is Probability's mid-sem exam at 09:00 India time", () => {
+    const draft = parseQuickAdd("Prob midsem 24 feb 9am", [...COURSES, { id: "prob", code: "AI1110", shortName: "Prob" }], MON_10AM);
+
+    expect(draft).toMatchObject({ courseId: "prob", kind: "exam", title: "Midsem" });
+    expect(ist(draft)).toEqual({ at: "2027-02-24 09:00", allDay: false });
+  });
+});

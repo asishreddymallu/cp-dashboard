@@ -1,7 +1,8 @@
 import { istDay } from "@/lib/date";
 import { findEstimate, formatEstimate, MAX_ESTIMATE_MINUTES } from "./estimate";
 import { timeOfDay } from "./format";
-import { isDeadline, type Task, type TaskKind, type TaskSource, type TaskStatus } from "./model";
+import { examPartOf } from "./kinds";
+import { isDeadline, isEvent, type ExamPart, type Task, type TaskKind, type TaskSource, type TaskStatus } from "./model";
 import type { Draft, Missing } from "./quick-add";
 
 /** A task as its form holds it: text throughout, empty for none. Day and time are India time. */
@@ -17,6 +18,11 @@ export interface TaskFormValues {
   estimate: string;
   status: TaskStatus;
   notes: string;
+  /** An exam's part, or empty for none. */
+  examPart: ExamPart | "";
+  /** A quiz's or exam's room and syllabus; empty for none. */
+  room: string;
+  syllabus: string;
 }
 
 export const EMPTY_TASK_VALUES: TaskFormValues = {
@@ -28,6 +34,9 @@ export const EMPTY_TASK_VALUES: TaskFormValues = {
   estimate: "",
   status: "todo",
   notes: "",
+  examPart: "",
+  room: "",
+  syllabus: "",
 };
 
 function dueValues(at: number | null, allDay: boolean): Pick<TaskFormValues, "day" | "time"> {
@@ -43,6 +52,9 @@ export function valuesFromTask(task: Task): TaskFormValues {
     estimate: task.estimateMinutes === null ? "" : formatEstimate(task.estimateMinutes),
     status: task.status,
     notes: task.notes ?? "",
+    examPart: task.examPart ?? "",
+    room: task.room ?? "",
+    syllabus: task.syllabus ?? "",
   };
 }
 
@@ -54,6 +66,8 @@ export function valuesFromDraft(draft: Draft): TaskFormValues {
     title: draft.title,
     ...dueValues(draft.due?.at ?? null, draft.due?.allDay ?? false),
     estimate: draft.estimateMinutes === null ? "" : formatEstimate(draft.estimateMinutes),
+    // "Prob midsem 24 feb 9am" keeps "Midsem" as its title: the part comes from it.
+    examPart: examPartOf(draft.kind, draft.title) ?? "",
   };
 }
 
@@ -96,6 +110,9 @@ export type TaskInputResult =
         status: TaskStatus;
         notes: string | null;
         source: TaskSource;
+        examPart: ExamPart | null;
+        room: string | null;
+        syllabus: string | null;
       };
     }
   | { ok: false; error: string };
@@ -117,6 +134,12 @@ export function taskInputFrom(values: TaskFormValues, id: string | null, source:
       status: values.status,
       notes: values.notes.trim() === "" ? null : values.notes,
       source,
+      // Only an exam has a part, and only a quiz or exam a room and syllabus: the form may hold ones left from another kind.
+      examPart: values.kind === "exam" && values.examPart !== "" ? values.examPart : null,
+      room: isEvent(values.kind) ? orNull(values.room) : null,
+      syllabus: isEvent(values.kind) ? orNull(values.syllabus) : null,
     },
   };
 }
+
+const orNull = (text: string) => (text.trim() === "" ? null : text.trim());

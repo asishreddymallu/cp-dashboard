@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isDateWord, isKindKeyword, kindOfWord } from "./kinds";
+import { examPartOf, isDateWord, isKindKeyword, kindOfWord } from "./kinds";
 
 describe("isDateWord", () => {
   test.each([["SAT"], ["sun"], ["Tues"], ["thurs"], ["tomorrow"], ["Tonight"], ["Dec"], ["sept"]])(
@@ -47,5 +47,27 @@ describe("isKindKeyword", () => {
   test("says which words quick add reads as a kind, so a short name can't be one", () => {
     expect(isKindKeyword("Lab")).toBe(true);
     expect(isKindKeyword("DS")).toBe(false);
+  });
+});
+
+describe("examPartOf: a mid-sem or end-sem from an exam's title", () => {
+  test.each([
+    ["Midsem", "midsem"],
+    ["Mid-sem exam", "midsem"],
+    ["Mid sem", "midsem"],
+    ["Mid-semester", "midsem"],
+    ["Midterm", "midsem"],
+    ["Endsem", "endsem"],
+    ["End-sem (Part A)", "endsem"],
+    ["End semester exam", "endsem"],
+    ["Exam 1", null],
+    ["Midsemfoo", null],
+  ] as const)("%s is %s", (title, part) => {
+    expect(examPartOf("exam", title)).toBe(part);
+  });
+
+  test("only an exam has a part", () => {
+    expect(examPartOf("quiz", "Midsem quiz")).toBeNull();
+    expect(examPartOf("task", "Revise for endsem")).toBeNull();
   });
 });

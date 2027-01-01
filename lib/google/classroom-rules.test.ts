@@ -209,6 +209,12 @@ describe("planWork: one piece of coursework, imported once", () => {
   };
   const task = { id: "t1", status: "todo" as const, deletedAt: null };
 
+  test("a mid-sem from Classroom is an exam with its part", () => {
+    const plan = planWork({ work: { ...work, title: "Mid-sem exam" }, record: null, task: null, courseId: "ds", now: NOW });
+
+    expect(plan).toMatchObject({ action: "create", task: { kind: "exam", exam_part: "midsem" } });
+  });
+
   test("new coursework with a Kernel course becomes a deadline", () => {
     expect(planWork({ work, record: null, task: null, courseId: "ds", now: NOW })).toEqual({
       action: "create",

@@ -25,6 +25,7 @@ const NAV_SECTIONS = [
     items: [
       { href: "/tasks", label: "Tasks" },
       { href: "/courses", label: "Courses" },
+      { href: "/exams", label: "Exams" },
       { href: "/settings", label: "Settings" },
     ],
   },

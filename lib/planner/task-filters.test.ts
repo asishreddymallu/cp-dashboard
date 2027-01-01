@@ -15,6 +15,9 @@ const task = (id: string, courseId: string | null, kind: Task["kind"]): Task => 
   notes: null,
   source: "manual",
   createdAt: 0,
+  examPart: null,
+  room: null,
+  syllabus: null,
 });
 
 const TASKS = [task("ds-quiz", "ds", "quiz"), task("ds-read", "ds", "task"), task("chores", null, "task")];
