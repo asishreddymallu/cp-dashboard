@@ -13,7 +13,8 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STATUSES = ["todo", "doing", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const TASK_SOURCES = ["manual", "quick_add", "paste"] as const;
+/** How a task was added: by hand, from a quick-add line or a pasted announcement, or imported from Classroom. */
+export const TASK_SOURCES = ["manual", "quick_add", "paste", "classroom"] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
 
 /**

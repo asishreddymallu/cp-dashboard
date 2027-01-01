@@ -94,6 +94,14 @@ describe("loadTasks", () => {
     });
   });
 
+  it("reads a deadline imported from Classroom", async () => {
+    const { supabase } = supabaseWith(on("GET", "pl_tasks", () => jsonResponse([taskRow({ source: "classroom" })])));
+
+    const load = await loadTasks(supabase, NOW);
+
+    expect(load.ok && load.tasks[0]?.source).toBe("classroom");
+  });
+
   it("says so when a row isn't the shape it expects", async () => {
     const { supabase } = supabaseWith(on("GET", "pl_tasks", () => jsonResponse([taskRow({ kind: "chore" })])));
 
