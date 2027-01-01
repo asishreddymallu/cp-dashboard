@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TaskStatus } from "@/lib/planner/model";
+import type { CourseColour, TaskKind, TaskStatus } from "@/lib/planner/model";
 import { supabaseReason, writeFailure } from "@/lib/supabase/reason";
+import type { EventTime, Mapping, SyncTask } from "./calendar-rules";
 import type { Decision } from "./classroom-rules";
 import type { Stored } from "./store";
 
@@ -50,6 +51,7 @@ export interface KernelCourse {
   code: string;
   shortName: string;
   name: string;
+  colour: CourseColour;
   archivedAt: number | null;
 }
 
@@ -64,6 +66,12 @@ export interface SyncStore {
   taskStates(ids: readonly string[]): Promise<Stored<TaskState[]>>;
   kernelCourses(): Promise<Stored<KernelCourse[]>>;
   saveImport(at: Date, summary: unknown): Promise<Stored<null>>;
+  calendarMappings(): Promise<Stored<Mapping[]>>;
+  saveMapping(mapping: Mapping, at: Date): Promise<Stored<null>>;
+  deleteMapping(taskId: string): Promise<Stored<null>>;
+  /** Open tasks due since `since`, and the tasks with ids `ids` whatever they are. */
+  syncTasks(ids: readonly string[], since: number): Promise<Stored<SyncTask[]>>;
+  saveCalendarSync(at: Date, run: { calendarId: string; syncToken: string | null; summary: unknown }): Promise<Stored<null>>;
   /** Takes the one-sync-at-a-time lease for 90 s; false when another run holds it. */
   acquireLease(now: number): Promise<boolean>;
   releaseLease(): Promise<void>;
@@ -100,6 +108,11 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       taskStates: async () => none,
       kernelCourses: async () => none,
       saveImport: async () => none,
+      calendarMappings: async () => none,
+      saveMapping: async () => none,
+      deleteMapping: async () => none,
+      syncTasks: async () => none,
+      saveCalendarSync: async () => none,
       acquireLease: async () => false,
       releaseLease: async () => {},
     };
@@ -180,15 +193,70 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
             deletedAt: time(row.deleted_at as string | null),
           })),
     kernelCourses: async () =>
-      rows(await client.from("pl_courses").select("id, code, short_name, name, archived_at"), (row) => ({
+      rows(await client.from("pl_courses").select("id, code, short_name, name, colour, archived_at"), (row) => ({
         id: String(row.id),
         code: String(row.code),
         shortName: String(row.short_name),
         name: String(row.name),
+        colour: row.colour as CourseColour,
         archivedAt: time(row.archived_at as string | null),
       })),
     saveImport: async (at, summary) =>
       done(await client.from("pl_google_connection").update({ last_import_at: at.toISOString(), last_import: summary }).eq("id", 1)),
+    calendarMappings: async () =>
+      rows(
+        await client.from("pl_calendar_events").select("task_id, event_id, etag, start_at, end_at, all_day, task_synced_at, event_updated_at"),
+        (row): Mapping => ({
+          taskId: String(row.task_id),
+          eventId: String(row.event_id),
+          etag: (row.etag as string | null) ?? null,
+          time: row.all_day
+            ? { kind: "allDay", day: String(row.all_day) }
+            : { kind: "timed", start: Date.parse(String(row.start_at)), end: Date.parse(String(row.end_at)) },
+          taskSyncedAt: Date.parse(String(row.task_synced_at)),
+          eventUpdatedAt: Date.parse(String(row.event_updated_at)),
+        }),
+      ),
+    saveMapping: async (mapping, at) =>
+      done(
+        await client.from("pl_calendar_events").upsert(
+          {
+            task_id: mapping.taskId,
+            event_id: mapping.eventId,
+            etag: mapping.etag?.slice(0, 256) ?? null,
+            ...timeColumns(mapping.time),
+            task_synced_at: iso(mapping.taskSyncedAt),
+            event_updated_at: iso(mapping.eventUpdatedAt),
+            synced_at: at.toISOString(),
+          },
+          { onConflict: "task_id" },
+        ),
+      ),
+    deleteMapping: async (taskId) => done(await client.from("pl_calendar_events").delete().eq("task_id", taskId)),
+    syncTasks: async (ids, since) => {
+      const columns = "id, course_id, kind, title, due_at, due_all_day, estimate_minutes, status, deleted_at, updated_at, notes";
+      const [open, mapped] = await Promise.all([
+        client.from("pl_tasks").select(columns).neq("status", "done").is("deleted_at", null).gte("due_at", iso(since)),
+        ids.length === 0 ? Promise.resolve({ data: [], error: null, status: 200 }) : client.from("pl_tasks").select(columns).in("id", [...ids]),
+      ]);
+      const read = [rows(open, syncTaskOf), rows(mapped, syncTaskOf)];
+      const failed = read.find((each) => !each.ok);
+      if (failed && !failed.ok) return failed;
+      const byId = new Map(read.flatMap((each) => (each.ok ? each.value : [])).map((task) => [task.id, task]));
+      return { ok: true, value: [...byId.values()] };
+    },
+    saveCalendarSync: async (at, run) =>
+      done(
+        await client
+          .from("pl_google_connection")
+          .update({
+            kernel_calendar_id: run.calendarId,
+            ...(run.syncToken ? { calendar_sync_token: run.syncToken.slice(0, 4096) } : {}),
+            last_sync_at: at.toISOString(),
+            last_sync: run.summary,
+          })
+          .eq("id", 1),
+      ),
     acquireLease: async (now) => {
       // Taken only when free or run out: two runs can't both get it.
       const { data, error } = await client
@@ -202,5 +270,27 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
     releaseLease: async () => {
       await client.from("pl_google_connection").update({ sync_lease_until: null }).eq("id", 1);
     },
+  };
+}
+
+function timeColumns(time: EventTime) {
+  return time.kind === "allDay"
+    ? { all_day: time.day, start_at: null, end_at: null }
+    : { all_day: null, start_at: iso(time.start), end_at: iso(time.end) };
+}
+
+function syncTaskOf(row: Record<string, unknown>): SyncTask {
+  return {
+    id: String(row.id),
+    courseId: (row.course_id as string | null) ?? null,
+    kind: row.kind as TaskKind,
+    title: String(row.title),
+    dueAt: time(row.due_at as string | null),
+    dueAllDay: Boolean(row.due_all_day),
+    estimateMinutes: (row.estimate_minutes as number | null) ?? null,
+    status: row.status as TaskStatus,
+    deletedAt: time(row.deleted_at as string | null),
+    updatedAt: Date.parse(String(row.updated_at)),
+    notes: (row.notes as string | null) ?? null,
   };
 }

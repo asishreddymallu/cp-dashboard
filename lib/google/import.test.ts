@@ -78,7 +78,7 @@ function memory() {
           return task ? [{ id, status: task.status, deletedAt: task.deleted_at ? Date.parse(task.deleted_at) : null }] : [];
         }),
       ),
-    kernelCourses: () => ok([{ id: "k-ds", code: "CS2233", shortName: "DS", name: "Data Structures", archivedAt: null }]),
+    kernelCourses: () => ok([{ id: "k-ds", code: "CS2233", shortName: "DS", name: "Data Structures", colour: "blue", archivedAt: null }]),
     saveImport: (_, summary) => {
       state.saved.push(summary);
       return ok(null);
