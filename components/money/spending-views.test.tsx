@@ -5,6 +5,7 @@ import { monthStats, yearStats } from "@/lib/money/stats";
 import { dayGroups } from "@/lib/money/views";
 import { CategoryManager } from "./category-manager";
 import { CreditList } from "./credit-list";
+import { DownloadLink } from "./download-link";
 import { LoanMonths, OutstandingTile } from "./loan-views";
 import { CategoryBreakdown, MoneyTiles, MonthGrid } from "./money-stats";
 import { NoteList } from "./note-list";
@@ -160,5 +161,13 @@ describe("the family loan", () => {
   test("lists each month's allowance, spent, borrowed and repaid, with every figure labelled", () => {
     const text = textOf(renderHtml(<LoanMonths months={[monthStats({ ...LEDGER, loan }, "2027-01")]} />));
     expect(text).toBe("January 2027Allowance₹8,000Spent₹800Borrowed₹23,000Repaid₹5,000");
+  });
+});
+
+describe("the download link", () => {
+  test("is a plain download of the export route", () => {
+    const html = renderHtml(<DownloadLink query="month=2027-01">Download (.xlsx)</DownloadLink>);
+    expect(html).toContain('href="/api/money/export?month=2027-01"');
+    expect(html).toContain("download");
   });
 });

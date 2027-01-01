@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CreditList } from "@/components/money/credit-list";
+import { DownloadLink } from "@/components/money/download-link";
 import { MoneyEntryButton } from "@/components/money/money-entry-button";
 import { CategoryBreakdown, MoneyTiles } from "@/components/money/money-stats";
 import { NoteList } from "@/components/money/note-list";
@@ -119,7 +120,7 @@ async function Month(props: Pick<Params, "params" | "searchParams">) {
   );
 }
 
-/** Back to the year, the months either side (none before Money's first year or after this month), and Log spending. */
+/** Back to the year, the months either side (none before Money's first year or after this month), the month's download, and Log spending. */
 function MonthNav({ month, current }: { month: string; current: string }) {
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
@@ -142,7 +143,10 @@ function MonthNav({ month, current }: { month: string; current: string }) {
           </Link>
         ) : null}
       </nav>
-      <MoneyEntryButton className={PRIMARY_BUTTON}>Log spending</MoneyEntryButton>
+      <div className="flex flex-wrap gap-3">
+        <DownloadLink query={`month=${month}`}>Download (.xlsx)</DownloadLink>
+        <MoneyEntryButton className={PRIMARY_BUTTON}>Log spending</MoneyEntryButton>
+      </div>
     </div>
   );
 }

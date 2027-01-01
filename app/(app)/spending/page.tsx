@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DownloadLink } from "@/components/money/download-link";
 import { MoneyEntryButton } from "@/components/money/money-entry-button";
 import { CategoryBreakdown, MoneyTiles, MonthGrid } from "@/components/money/money-stats";
 import { Card } from "@/components/ui/card";
@@ -58,12 +59,16 @@ async function Year({ searchParams }: { searchParams: PageProps<"/spending">["se
             </Link>
           ) : null}
         </nav>
-        <MoneyEntryButton className={PRIMARY_BUTTON}>
-          Log spending
-          <kbd aria-hidden className="ml-2 hidden rounded-kbd border border-accent-ink/30 px-1.5 font-mono text-xs md:inline">
-            M
-          </kbd>
-        </MoneyEntryButton>
+        <div className="flex flex-wrap gap-3">
+          <DownloadLink query={`year=${year}`}>Download {year} (.xlsx)</DownloadLink>
+          <DownloadLink query="all=1">Download everything</DownloadLink>
+          <MoneyEntryButton className={PRIMARY_BUTTON}>
+            Log spending
+            <kbd aria-hidden className="ml-2 hidden rounded-kbd border border-accent-ink/30 px-1.5 font-mono text-xs md:inline">
+              M
+            </kbd>
+          </MoneyEntryButton>
+        </div>
       </div>
       <MoneyTiles stats={stats.total} />
       <Card title="Months" meta="Nothing carries forward: each month's left is its own">
