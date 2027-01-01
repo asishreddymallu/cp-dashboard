@@ -14,7 +14,7 @@ export type ApiReply = { ok: true; status: number; body: unknown } | { ok: false
 /** `name` names the API for a setup problem ("Google Calendar API"). */
 export type Api = (
   name: string,
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   body?: unknown,
 ) => Promise<ApiReply>;

@@ -53,6 +53,16 @@ describe("termOf: is a Classroom course this semester's (Jan–Apr 2027, cut-off
     expect(termOf({ name: "Jan 2027", section: null, createdAt: null }, "skip")).toEqual({ importing: false, reason: "Skipped by you" });
   });
 
+  test.each(["Marketing 2027", "Decision Science 2026", "Junior Design Lab 2027"])(
+    "never reads a word that starts like a month as one: %s falls back to when Classroom made it",
+    (name) => {
+      expect(termOf({ name, section: null, createdAt: Date.parse("2026-12-28T05:00:00Z") }, "auto")).toEqual({
+        importing: true,
+        reason: "This semester: made in Classroom on 28 Dec 2026",
+      });
+    },
+  );
+
   test("with nothing to go on, it's left out until you include it", () => {
     expect(termOf({ name: "Club", section: null, createdAt: null }, "auto")).toEqual({
       importing: false,

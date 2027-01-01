@@ -52,7 +52,7 @@ function fakeGoogle() {
     const existing = id ? google.events.get(id) : undefined;
     if (!existing || existing.status === "cancelled") return jsonResponse({ error: { code: 404, message: "Not Found", status: "NOT_FOUND" } }, 404);
     if (method === "GET") return jsonResponse(existing);
-    if (method === "PUT" && body) {
+    if (method === "PATCH" && body) {
       const event = { ...existing, ...body, id: existing.id, status: "confirmed" };
       touch(event);
       return jsonResponse(event);
@@ -174,6 +174,24 @@ describe("syncCalendar", () => {
 
     expect(again).toMatchObject({ ok: true, summary: { pushed: 0, pulled: 0, errors: [] } });
     expect(g.google.events.size).toBe(1);
+  });
+});
+
+describe("syncCalendar and what you add in Google", () => {
+  test("a reminder you add to a Kernel event survives its repaint", async () => {
+    const g = fakeGoogle();
+    const k = kernel();
+    await run(g, k);
+
+    const event = g.google.events.get("e1");
+    if (event) {
+      g.google.clock += 60_000;
+      g.google.events.set("e1", { ...event, updated: new Date(g.google.clock).toISOString(), reminders: { useDefault: false } } as typeof event);
+      g.google.log.push("e1");
+    }
+    await run(g, k, NOW + 600_000);
+
+    expect(g.google.events.get("e1")).toMatchObject({ reminders: { useDefault: false }, summary: "DS · Assignment 3" });
   });
 });
 

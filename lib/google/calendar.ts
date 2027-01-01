@@ -112,7 +112,11 @@ export async function ensureCalendar(
   return id.success ? { ok: true, calendarId: id.data.id, created: true } : { ok: false, sorted: UNREADABLE };
 }
 
-/** Makes an event (no id) or writes Kernel's version over one; `gone` when the event no longer exists. */
+/**
+ * Makes an event (no id), or writes Kernel's fields over one with a patch:
+ * what you added in Google (reminders, a location) stays. `gone` when the
+ * event no longer exists.
+ */
 export async function writeEvent(
   api: Api,
   calendarId: string,
@@ -120,7 +124,7 @@ export async function writeEvent(
   body: object,
 ): Promise<{ ok: true; event: CalendarEvent } | { ok: false; gone: boolean; sorted: Sorted }> {
   const reply = eventId
-    ? await api(NAME, "PUT", `${eventsOf(calendarId)}/${encodeURIComponent(eventId)}`, body)
+    ? await api(NAME, "PATCH", `${eventsOf(calendarId)}/${encodeURIComponent(eventId)}`, body)
     : await api(NAME, "POST", eventsOf(calendarId), body);
   if (!reply.ok) return { ok: false, gone: isGone(reply.sorted), sorted: reply.sorted };
   const event = eventSchema.safeParse(reply.body);

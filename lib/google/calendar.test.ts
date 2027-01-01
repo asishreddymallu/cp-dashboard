@@ -55,6 +55,15 @@ describe("listChanges", () => {
 });
 
 describe("writeEvent and readEvent", () => {
+  test("writes over an existing event with a patch: only Kernel's fields, so reminders you add in Google stay", async () => {
+    const fetchFn = fakeFetch(() => jsonResponse({ id: "e1", updated: "2027-01-05T04:40:00Z" }));
+
+    await writeEvent(googleApi("a", fetchFn), "k", "e1", { summary: "DS · Assignment 3" });
+
+    expect(fetchFn.calls[0]?.init?.method).toBe("PATCH");
+    expect(fetchFn.calls[0]?.url).toBe("https://www.googleapis.com/calendar/v3/calendars/k/events/e1");
+  });
+
   test("an event deleted in Google is gone for both", async () => {
     const api = googleApi("a", fakeFetch(notFound));
 

@@ -31,7 +31,7 @@ interface ImportDeps {
   now: number;
 }
 
-type Counts = Pick<ImportSummary, "created" | "updated" | "waiting">;
+type Counts = Pick<ImportSummary, "created" | "updated" | "waiting" | "errors">;
 
 export async function importClassroom(deps: ImportDeps): Promise<{ ok: true; summary: ImportSummary } | { ok: false; error: string }> {
   const { api, store, now } = deps;
@@ -61,6 +61,7 @@ export async function importClassroom(deps: ImportDeps): Promise<{ ok: true; sum
       summary.created += counts.created;
       summary.updated += counts.updated;
       summary.waiting += counts.waiting;
+      summary.errors.push(...counts.errors.map((error) => `${course.name}: ${error}`));
     }
   }
   await store.saveImport(new Date(now), summary);
@@ -91,14 +92,20 @@ async function importCourse(deps: ImportDeps, course: ClassroomCourse, courseId:
   if (!tasks.ok) return { error: tasks.error };
   const byTask = new Map(tasks.value.map((task) => [task.id, task]));
 
-  const counts: Counts = { created: 0, updated: 0, waiting: 0 };
+  const counts: Counts = { created: 0, updated: 0, waiting: 0, errors: [] };
   const rows: WorkRow[] = [];
   for (const work of listed.value) {
     const record = byWork.get(work.id) ?? null;
     const task = record?.taskId ? (byTask.get(record.taskId) ?? null) : null;
     const plan = planWork({ work, record, task, courseId, now });
-    const taskId = await apply(writes, plan, record?.taskId ?? null, now);
-    if (taskId === undefined) continue;
+    const applied = await apply(writes, plan, record?.taskId ?? null, now);
+    if ("error" in applied) {
+      // Not remembered, so the next import tries again; said, so it isn't missed.
+      counts.errors.push(`${work.title}: ${applied.error}`);
+      continue;
+    }
+    if (applied.taskId === undefined) continue;
+    const taskId = applied.taskId;
     if (plan.action === "create") counts.created += 1;
     if (plan.action === "update") counts.updated += 1;
     if (plan.action === "wait") counts.waiting += 1;
@@ -109,18 +116,23 @@ async function importCourse(deps: ImportDeps, course: ClassroomCourse, courseId:
   return saved.ok ? counts : { error: saved.error };
 }
 
-/** Writes the plan's task; the task id to remember, or undefined when there's nothing to remember. */
-async function apply(writes: PlannerWrites, plan: WorkPlan, taskId: string | null, now: number): Promise<string | null | undefined> {
-  if (plan.action === "skip") return undefined;
+/** Writes the plan's task: the task id to remember (undefined: nothing to remember), or why it couldn't. */
+async function apply(
+  writes: PlannerWrites,
+  plan: WorkPlan,
+  taskId: string | null,
+  now: number,
+): Promise<{ taskId: string | null | undefined } | { error: string }> {
+  if (plan.action === "skip") return { taskId: undefined };
   if (plan.action === "create") {
     const written = await writes.insertTask(plan.task);
-    return written.ok ? written.id : undefined;
+    return written.ok ? { taskId: written.id } : { error: written.error };
   }
   if (plan.action === "update") {
     const written = await writes.updateTask(plan.taskId, { ...plan.changes, updated_at: new Date(now).toISOString() });
-    return written.ok ? plan.taskId : undefined;
+    return written.ok ? { taskId: plan.taskId } : { error: written.error };
   }
-  return plan.action === "wait" ? null : taskId;
+  return { taskId: plan.action === "wait" ? null : taskId };
 }
 
 /** What to remember of the coursework now: Classroom's latest, so only its later changes count. */

@@ -27,7 +27,9 @@ export interface TermVerdict {
 }
 
 const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] as const;
-const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+/** A month, spelt out or short, and nothing else: "Marketing" isn't March. */
+const MONTH =
+  "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 /** "Sep 2026", "September 2026", "Jan-Apr 2027": the first month, with the year after the range. */
 const MONTH_YEAR = new RegExp(`\\b${MONTH}(?:\\s*[-–/]\\s*${MONTH})?[\\s,]*(20\\d{2})\\b`, "i");
 
@@ -44,7 +46,7 @@ export function termOf(course: ClassroomCourseFacts, decision: Decision): TermVe
   if (named) {
     const [text = "", month = "", , year = ""] = named;
     const label = `${text.split(/[\s,\-–/]/)[0]?.replace(/\.$/, "")} ${year}`;
-    const at = Date.UTC(Number(year), MONTH_NAMES.indexOf(month.toLowerCase() as (typeof MONTH_NAMES)[number]), 1);
+    const at = Date.UTC(Number(year), MONTH_NAMES.indexOf(month.slice(0, 3).toLowerCase() as (typeof MONTH_NAMES)[number]), 1);
     if (at < SEMESTER.cutoff) return { importing: false, reason: `An earlier semester: its name says ${label}` };
     if (at > SEMESTER.end) return { importing: false, reason: `A later semester: its name says ${label}` };
     return { importing: true, reason: `This semester: its name says ${label}` };

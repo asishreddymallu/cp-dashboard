@@ -156,6 +156,15 @@ describe("importClassroom", () => {
     expect(run).toMatchObject({ ok: true, summary: { created: 1, errors: ["Computer Architecture: Google refused: IITH's settings may not allow this."] } });
   });
 
+  test("a task Kernel couldn't write is reported, not dropped", async () => {
+    const { store, writes } = memory();
+    const failing = { ...writes, insertTask: async () => ({ ok: false as const, error: "A title is at most 200 characters.", constraint: null }) };
+
+    const run = await importClassroom({ api: googleApi("a", classroom()), store, writes: failing, now: NOW });
+
+    expect(run).toMatchObject({ ok: true, summary: { created: 0, errors: ["CS2233: Data Structures: Assignment 1: A title is at most 200 characters."] } });
+  });
+
   test("when Classroom won't list the courses, nothing is written and it says why", async () => {
     const { state, store, writes } = memory();
     const fetchFn = fakeFetch(() => jsonResponse({ error: { code: 403, message: "No", status: "PERMISSION_DENIED" } }, 403));
