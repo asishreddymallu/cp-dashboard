@@ -75,8 +75,8 @@ describe("Sidebar", () => {
     expect(nav).toMatch(new RegExp(`<ul[^>]*aria-labelledby="${label?.[1]}"`));
   });
 
-  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks, Courses, Exams and Settings; then Fitness", () => {
-    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitness");
+  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks, Courses, Exams and Settings; then Fitness and Food", () => {
+    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFood");
   });
 
   test("marks Tasks on the Tasks page, and Courses while editing one", () => {
@@ -85,9 +85,11 @@ describe("Sidebar", () => {
     expect(navLink(renderAt("/exams/cgpa").nav, "/exams")).toContain('aria-current="page"');
   });
 
-  test("marks Fitness on its Split and Progress pages too", () => {
+  test("marks Fitness on its Split and Progress pages, and Food on its Plan", () => {
     expect(navLink(renderAt("/fitness/split").nav, "/fitness")).toContain('aria-current="page"');
     expect(navLink(renderAt("/fitness/progress").nav, "/fitness")).toContain('aria-current="page"');
+    expect(navLink(renderAt("/food/plan").nav, "/food")).toContain('aria-current="page"');
+    expect(navLink(renderAt("/food/plan").nav, "/fitness")).not.toContain("aria-current");
   });
 
   test("the section label is DESIGN.md's uppercase label, on the links' text edge", () => {
@@ -114,7 +116,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitness");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFood");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });

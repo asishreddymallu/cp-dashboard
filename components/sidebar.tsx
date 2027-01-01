@@ -32,7 +32,10 @@ const NAV_SECTIONS = [
   {
     id: "nav-fitness-food",
     label: "Fitness and Food",
-    items: [{ href: "/fitness", label: "Fitness" }],
+    items: [
+      { href: "/fitness", label: "Fitness" },
+      { href: "/food", label: "Food" },
+    ],
   },
 ] as const;
 

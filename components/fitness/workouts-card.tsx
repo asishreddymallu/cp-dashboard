@@ -7,8 +7,9 @@ import { SMALL_BUTTON } from "@/components/ui/controls";
 import { useChange, type ChangeAction } from "@/components/ui/use-change";
 import { formatTarget, weekdayList } from "@/lib/fitness/format";
 import { active, type Split, type Workout, type WorkoutExercise } from "@/lib/fitness/model";
-import { ConfirmDelete } from "./confirm-delete";
-import { NameForm } from "./name-form";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { NameForm } from "@/components/ui/name-form";
+import { RestoreRow } from "@/components/ui/restore-row";
 import { EXERCISE_LIST_ID, WorkoutExerciseForm } from "./workout-exercise-form";
 
 export interface WorkoutsCardActions {
@@ -201,19 +202,5 @@ function ArchivedWorkouts({ workouts, restore }: { workouts: Workout[]; restore:
         ))}
       </ul>
     </details>
-  );
-}
-
-/** An archived workout or exercise, muted, with Restore. */
-export function RestoreRow({ name, id, restore }: { name: string; id: string; restore: ChangeAction }) {
-  const change = useChange();
-  return (
-    <li className="flex flex-wrap items-center gap-3">
-      <span className="min-w-0 flex-1 text-text-muted">{name}</span>
-      <button type="button" aria-disabled={change.pending || undefined} onClick={() => change.run(restore, { id, archived: false })} aria-label={`Restore ${name}`} className={SMALL_BUTTON}>
-        Restore
-      </button>
-      <ChangeError error={change.error} className="basis-full" />
-    </li>
   );
 }

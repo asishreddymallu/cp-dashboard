@@ -6,9 +6,9 @@ import { ChangeError } from "@/components/ui/change-error";
 import { SMALL_BUTTON } from "@/components/ui/controls";
 import { useChange, type ChangeAction } from "@/components/ui/use-change";
 import { active, type Exercise } from "@/lib/fitness/model";
-import { ConfirmDelete } from "./confirm-delete";
-import { NameForm } from "./name-form";
-import { RestoreRow } from "./workouts-card";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { NameForm } from "@/components/ui/name-form";
+import { RestoreRow } from "@/components/ui/restore-row";
 
 export interface ExercisesCardActions {
   saveExercise: ChangeAction;
