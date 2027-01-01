@@ -23,6 +23,8 @@ export interface CalendarEvent extends EventSeen {
   etag: string | null;
   /** The Kernel task it shows, from its private property; null for events Kernel didn't make. */
   taskId: string | null;
+  /** The Codeforces round it shows, from its private property; null for any other event. */
+  contestId: string | null;
 }
 
 const endSchema = z.object({ dateTime: z.string().optional(), date: z.string().optional() }).optional();
@@ -44,6 +46,7 @@ function eventOf(raw: z.infer<typeof eventSchema>): CalendarEvent {
     cancelled: raw.status === "cancelled",
     etag: raw.etag ?? null,
     taskId: raw.extendedProperties?.private?.kernelTaskId ?? null,
+    contestId: raw.extendedProperties?.private?.kernelContestId ?? null,
   };
 }
 

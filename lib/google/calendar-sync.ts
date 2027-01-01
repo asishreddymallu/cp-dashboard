@@ -4,6 +4,8 @@ import type { PlannerWrites } from "@/lib/planner/store";
 import type { Api } from "./api";
 import { ensureCalendar, listChanges, readEvent, removeEvent, writeEvent, type CalendarEvent } from "./calendar";
 import { eventBody, eventTimeOf, resolve, SYNC_WINDOW_DAYS, type GoogleSide, type Mapping, type SyncAction, type SyncTask } from "./calendar-rules";
+import { syncContestEvents, type ContestSyncSummary } from "./contest-sync";
+import type { ContestSyncStore } from "./contest-sync-store";
 import type { KernelCourse, SyncStore } from "./sync-store";
 
 /*
@@ -22,6 +24,8 @@ export interface SyncSummary {
   /** Tasks changed on both sides since the last sync, settled by the rules. */
   conflicts: number;
   errors: string[];
+  /** The Codeforces rounds' events, when the run syncs them. */
+  contests?: ContestSyncSummary;
 }
 
 interface CalendarDeps {
@@ -39,7 +43,9 @@ interface Context extends CalendarDeps {
 
 type Done = { ok: true } | { ok: false; error: string };
 
-export async function syncCalendar(deps: CalendarDeps & { syncToken: string | null }): Promise<{ ok: true; summary: SyncSummary } | { ok: false; error: string }> {
+export async function syncCalendar(
+  deps: CalendarDeps & { syncToken: string | null; contests?: ContestSyncStore },
+): Promise<{ ok: true; summary: SyncSummary } | { ok: false; error: string }> {
   const { api, store, now } = deps;
   const calendar = await ensureCalendar(api, deps.calendarId);
   if (!calendar.ok) return { ok: false, error: `Finding the Kernel calendar: ${calendar.sorted.summary}` };
@@ -73,6 +79,15 @@ export async function syncCalendar(deps: CalendarDeps & { syncToken: string | nu
     const done = await apply(context, id, task, mapping, action);
     if (!done.ok) summary.errors.push(`${task?.title ?? "A task"}: ${done.error}`);
     else count(summary, action);
+  }
+  if (deps.contests) {
+    // The rounds, on the same listing: a round's event is never a task's, and a task's never a round's.
+    summary.contests = await syncContestEvents(
+      { api, store: deps.contests, calendarId: calendar.calendarId, now },
+      changes.events,
+      changes.full,
+      calendar.created,
+    );
   }
   await store.saveCalendarSync(new Date(now), { calendarId: calendar.calendarId, syncToken: changes.nextSyncToken, summary });
   return { ok: true, summary };

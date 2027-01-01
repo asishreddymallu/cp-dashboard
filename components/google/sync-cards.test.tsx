@@ -19,7 +19,7 @@ const STATUS: SyncStatus = {
   lastImportAt: Date.parse("2027-01-05T04:30:00Z"),
   lastImport: { courses: 3, importing: 2, created: 1, updated: 0, waiting: 1, errors: ["Signals: Google refused: IITH's settings may not allow this."] },
   lastSyncAt: Date.parse("2027-01-05T04:35:00Z"),
-  lastSync: { pushed: 3, pulled: 1, removed: 0, conflicts: 0, errors: [] },
+  lastSync: { pushed: 3, pulled: 1, removed: 0, conflicts: 0, errors: [], contests: { pushed: 1, removed: 0, skipped: 0, errors: ["Codeforces Round 2091 (Div. 2): Google refused."] } },
 };
 
 const buttons = (html: string) => html.match(/<button[^>]*>[^<]*<\/button>/g) ?? [];
@@ -59,5 +59,8 @@ describe("CalendarCard", () => {
     expect(text).toContain("Sync now");
     expect(text).toContain("Last sync 5 Jan 2027, 10:05: 3 sent to Google, 1 taken from Google, 0 taken off the calendar, 0 changes on both sides settled.");
     expect(text).toContain("Move or delete an event in Google and its task follows; change anything else in Kernel. When both sides change the same thing, the later change wins.");
+    expect(text).toContain("Codeforces rounds are Kernel's: a round moved in Google is put back, since Codeforces sets the time, and one deleted in Google is skipped.");
+    expect(text).toContain("Codeforces rounds: 1 sent, 0 taken off, 0 skipped after a delete in Google.");
+    expect(text).toContain("Codeforces Round 2091 (Div. 2): Google refused.");
   });
 });

@@ -64,7 +64,7 @@ const COLOR_IDS: Readonly<Record<CourseColour, string>> = {
 };
 
 /** "2027-01-08T23:59:00+05:30": India time, as Google Calendar takes it. */
-function istDateTime(at: number): string {
+export function istDateTime(at: number): string {
   return `${istDay(at)}T${timeOfDay(at)}:00+05:30`;
 }
 

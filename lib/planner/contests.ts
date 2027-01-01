@@ -30,15 +30,22 @@ export interface PlannerContest extends ContestFacts {
   /** Epoch ms. */
   endAt: number;
   decision: ContestDecision;
+  /** When you last gave your word on it (include or skip); null when its type decides. */
+  decidedAt: number | null;
   inPlanner: boolean;
   /** Why, in words: "Div. 2 rounds are in by default". */
   reason: string;
 }
 
 /** A round, with whether it's in the Planner and why. */
-export function plannerContest(facts: ContestFacts, decision: ContestDecision, typesOn: ReadonlySet<RoundType>): PlannerContest {
+export function plannerContest(
+  facts: ContestFacts,
+  decision: ContestDecision,
+  typesOn: ReadonlySet<RoundType>,
+  decidedAt: number | null = null,
+): PlannerContest {
   const roundType = roundTypeOf(facts.name);
-  const base = { ...facts, roundType, endAt: contestEnd(facts), decision };
+  const base = { ...facts, roundType, endAt: contestEnd(facts), decision, decidedAt: decision === "auto" ? null : decidedAt };
   if (decision === "include") return { ...base, inPlanner: true, reason: "Included by you" };
   if (decision === "skip") return { ...base, inPlanner: false, reason: "Skipped by you" };
   if (facts.registered === true) return { ...base, inPlanner: true, reason: "You're registered" };

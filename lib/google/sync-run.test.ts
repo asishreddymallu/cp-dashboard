@@ -3,11 +3,13 @@ import type { PlannerWrites } from "@/lib/planner/store";
 import { fakeFetch, jsonResponse } from "@/test/fake-fetch";
 import { GOOGLE_SCOPES } from "./steps";
 import type { Connection, GoogleStore } from "./store";
+import type { ContestSyncStore } from "./contest-sync-store";
 import type { SyncStore } from "./sync-store";
-import { pushTask, runGoogleSync, type RunDeps } from "./sync-run";
+import { pushContests, pushTask, runGoogleSync, type RunDeps } from "./sync-run";
 import { sealToken } from "./token-crypto";
 
 vi.mock("./import", () => ({ importClassroom: vi.fn(async () => ({ ok: true, summary: { courses: 1, importing: 1, created: 1, updated: 0, waiting: 0, errors: [] } })) }));
+vi.mock("./contest-sync", () => ({ pushContestEvents: vi.fn(async () => ({ ok: true })) }));
 vi.mock("./calendar-sync", () => ({
   syncCalendar: vi.fn(async () => ({ ok: true, summary: { pushed: 1, pulled: 0, removed: 0, conflicts: 0, errors: [] } })),
   syncOneTask: vi.fn(async () => ({ ok: true })),
@@ -15,6 +17,8 @@ vi.mock("./calendar-sync", () => ({
 
 const { importClassroom } = await import("./import");
 const { syncCalendar, syncOneTask } = await import("./calendar-sync");
+const { pushContestEvents } = await import("./contest-sync");
+const CONTEST_STORE = {} as ContestSyncStore;
 
 const NOW = Date.parse("2027-01-05T10:00:00+05:30");
 // Built from parts: GitHub's secret scanning takes the whole string for a real client ID.
@@ -54,6 +58,7 @@ function deps(fields: { lease?: boolean; lastImportAt?: number | null; scope?: s
     problem: "Google is off on previews: they share the production database",
     store,
     syncStore,
+    contestStore: CONTEST_STORE,
     writes: {} as PlannerWrites,
     fetchFn: fakeFetch(() => jsonResponse({ access_token: "ya29.f", scope: fields.scope ?? ALL })),
     now: NOW,
@@ -70,7 +75,7 @@ describe("runGoogleSync", () => {
     const run = await runGoogleSync(given, { classroom: "due", calendar: true });
 
     expect(run).toMatchObject({ status: "done", ok: true, classroom: { created: 1 }, calendar: { pushed: 1 } });
-    expect(vi.mocked(syncCalendar).mock.calls[0]?.[0]).toMatchObject({ calendarId: "trial-cal", syncToken: "tok" });
+    expect(vi.mocked(syncCalendar).mock.calls[0]?.[0]).toMatchObject({ calendarId: "trial-cal", syncToken: "tok", contests: CONTEST_STORE });
     expect(released).toEqual([true]);
   });
 
@@ -124,5 +129,26 @@ describe("pushTask", () => {
     expect(await pushTask(deps({ lease: false }).given, "t1")).toEqual({ ok: true });
     expect(await pushTask(deps({ google: null }).given, "t1")).toEqual({ ok: true });
     expect(syncOneTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("pushContests", () => {
+  test("pushes the rounds to their events, with the calendar the schedule set up", async () => {
+    vi.mocked(pushContestEvents).mockClear();
+    const { given, released } = deps();
+
+    expect(await pushContests(given, ["2091"])).toEqual({ ok: true });
+    expect(vi.mocked(pushContestEvents).mock.calls[0]?.[0]).toMatchObject({ calendarId: "trial-cal", store: CONTEST_STORE });
+    expect(vi.mocked(pushContestEvents).mock.calls[0]?.[1]).toEqual(["2091"]);
+    expect(released).toEqual([true]);
+  });
+
+  test("leaves it to the next scheduled run when another run is going, Google is off, or the calendar isn't allowed", async () => {
+    vi.mocked(pushContestEvents).mockClear();
+
+    expect(await pushContests(deps({ lease: false }).given, "all")).toEqual({ ok: true });
+    expect(await pushContests(deps({ google: null }).given, "all")).toEqual({ ok: true });
+    expect(await pushContests(deps({ scope: "openid" }).given, "all")).toEqual({ ok: true });
+    expect(pushContestEvents).not.toHaveBeenCalled();
   });
 });

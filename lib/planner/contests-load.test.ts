@@ -34,7 +34,7 @@ describe("loadPlannerContests", () => {
           contestRow({}),
           contestRow({ contest_id: "2093", name: "Kotlin Heroes: Episode 12", start_at: "2027-01-12T14:35:00+00:00" }),
         ],
-        [{ contest_id: "2093", decision: "skip" }],
+        [{ contest_id: "2093", decision: "skip", decided_at: "2027-01-05T10:00:00+00:00" }],
       ),
     );
 
@@ -48,6 +48,8 @@ describe("loadPlannerContests", () => {
       ["2091", true, "Div. 2 rounds are in by default"],
       ["2093", false, "Skipped by you"],
     ]);
+    expect(load.ok && load.contests[2]?.decidedAt).toBe(Date.parse("2027-01-05T10:00:00Z"));
+    expect(load.ok && load.contests[1]?.decidedAt).toBeNull();
     expect(load.ok && load.types).toEqual([
       { roundType: "div1", included: false },
       { roundType: "div2", included: true },
@@ -74,7 +76,7 @@ describe("loadPlannerContests", () => {
   });
 
   it("says so when a row isn't the shape it expects", async () => {
-    const { supabase } = supabaseWith(...routes([contestRow({})], [{ contest_id: "2091", decision: "maybe" }]));
+    const { supabase } = supabaseWith(...routes([contestRow({})], [{ contest_id: "2091", decision: "maybe", decided_at: "2027-01-05T10:00:00+00:00" }]));
 
     expect(await loadPlannerContests(supabase, NOW)).toEqual({ ok: false, error: "Supabase returned the contests in an unexpected shape." });
   });

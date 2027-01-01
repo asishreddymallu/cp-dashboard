@@ -16,6 +16,7 @@ const ROUND: PlannerContest = {
   registered: null,
   roundType: "div2",
   decision: "auto",
+  decidedAt: null,
   inPlanner: true,
   reason: "Div. 2 rounds are in by default",
 };

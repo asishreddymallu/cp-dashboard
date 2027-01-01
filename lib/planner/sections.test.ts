@@ -85,6 +85,7 @@ describe("sectionItems and dueSoonItems: Codeforces rounds beside the tasks", ()
     registered: null,
     roundType: "div2",
     decision: "auto",
+    decidedAt: null,
     inPlanner: true,
     reason: "Div. 2 rounds are in by default",
     ...fields,

@@ -38,6 +38,9 @@ const syncSchema = z.object({
   removed: z.number(),
   conflicts: z.number(),
   errors: z.array(z.string()),
+  contests: z
+    .object({ pushed: z.number(), removed: z.number(), skipped: z.number(), errors: z.array(z.string()) })
+    .optional(),
 });
 
 export type ImportRun = z.infer<typeof importSchema>;
@@ -97,7 +100,14 @@ export function importLine(run: ImportRun): string {
   return `${plural(run.courses, "Classroom course")}, ${run.importing} this semester: ${plural(run.created, "new deadline")}, ${run.updated} updated, ${run.waiting} waiting for a Kernel course.`;
 }
 
-/** "3 sent to Google, 1 taken from Google, 0 taken off the calendar, 1 change on both sides settled." */
+/**
+ * "3 sent to Google, 1 taken from Google, 0 taken off the calendar, 1 change
+ * on both sides settled. Codeforces rounds: 2 sent, 0 taken off, 1 skipped
+ * after a delete in Google."
+ */
 export function syncLine(run: SyncRun): string {
-  return `${run.pushed} sent to Google, ${run.pulled} taken from Google, ${run.removed} taken off the calendar, ${plural(run.conflicts, "change")} on both sides settled.`;
+  const tasks = `${run.pushed} sent to Google, ${run.pulled} taken from Google, ${run.removed} taken off the calendar, ${plural(run.conflicts, "change")} on both sides settled.`;
+  if (!run.contests) return tasks;
+  const { pushed, removed, skipped } = run.contests;
+  return `${tasks} Codeforces rounds: ${pushed} sent, ${removed} taken off, ${skipped} skipped after a delete in Google.`;
 }

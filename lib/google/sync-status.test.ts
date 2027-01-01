@@ -54,5 +54,8 @@ describe("importLine and syncLine", () => {
     expect(syncLine({ pushed: 3, pulled: 1, removed: 0, conflicts: 1, errors: [] })).toBe(
       "3 sent to Google, 1 taken from Google, 0 taken off the calendar, 1 change on both sides settled.",
     );
+    expect(syncLine({ pushed: 0, pulled: 0, removed: 0, conflicts: 0, errors: [], contests: { pushed: 2, removed: 0, skipped: 1, errors: [] } })).toBe(
+      "0 sent to Google, 0 taken from Google, 0 taken off the calendar, 0 changes on both sides settled. Codeforces rounds: 2 sent, 0 taken off, 1 skipped after a delete in Google.",
+    );
   });
 });

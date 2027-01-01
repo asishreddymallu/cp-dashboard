@@ -11,7 +11,7 @@ import {
 } from "@/lib/planner/change";
 import { after } from "next/server";
 import { getOwnerSession } from "@/lib/auth/session";
-import { pushTaskToGoogle } from "@/lib/google/server";
+import { pushContestsToGoogle, pushTaskToGoogle } from "@/lib/google/server";
 import { loadCourses } from "@/lib/planner/load";
 import type { Course } from "@/lib/planner/model";
 import {
@@ -59,14 +59,18 @@ export async function restoreTask(input: unknown): Promise<PlannerChange> {
   return pushed(await restoreTaskWith(input, plannerChangeDeps()));
 }
 
-/** Skip a Codeforces round, include it whatever its type, or give it back to its type. */
+/** Skip a Codeforces round, include it whatever its type, or give it back to its type; its event follows. */
 export async function setContestDecision(input: unknown): Promise<PlannerChange> {
-  return setContestDecisionWith(input, contestChangeDeps());
+  const change = await setContestDecisionWith(input, contestChangeDeps());
+  if (change.ok) after(() => pushContestsToGoogle([change.id]));
+  return change;
 }
 
-/** Switch a type of Codeforces round on or off in the Planner. */
+/** Switch a type of Codeforces round on or off in the Planner; the rounds' events follow. */
 export async function setContestType(input: unknown): Promise<PlannerChange> {
-  return setContestTypeWith(input, contestChangeDeps());
+  const change = await setContestTypeWith(input, contestChangeDeps());
+  if (change.ok) after(() => pushContestsToGoogle("all"));
+  return change;
 }
 
 

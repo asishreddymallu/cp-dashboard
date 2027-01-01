@@ -29,7 +29,7 @@ const contestRows = z.array(
     registered: z.boolean().nullable(),
   }),
 );
-const planRows = z.array(z.object({ contest_id: z.string(), decision: z.enum(["include", "skip"]) }));
+const planRows = z.array(z.object({ contest_id: z.string(), decision: z.enum(["include", "skip"]), decided_at: z.string() }));
 const typeRows = z.array(z.object({ round_type: z.enum(ROUND_TYPES), included: z.boolean() }));
 
 /**
@@ -41,42 +41,52 @@ export async function loadPlannerContests(supabase: SupabaseClient, now: number)
   const [contests, plans, types] = await Promise.all([
     supabase
       .from("cp_contests")
-      .select("contest_id, name, start_at, duration_s, registered")
+      .select(CONTEST_COLUMNS)
       .eq("platform", CF_PLATFORM)
       .gte("start_at", new Date(now - BEHIND_MS).toISOString())
       .order("start_at", { ascending: true })
       .limit(CONTEST_LIMIT),
-    supabase.from("pl_contest_plans").select("contest_id, decision"),
-    supabase.from("pl_contest_types").select("round_type, included"),
+    supabase.from("pl_contest_plans").select(PLAN_COLUMNS),
+    supabase.from("pl_contest_types").select(TYPE_COLUMNS),
   ]);
   const refused = [contests, plans, types].find((reply) => reply.error);
   if (refused?.error) return { ok: false, error: supabaseReason(refused.error, refused.status) };
-  const contestData = contestRows.safeParse(contests.data);
-  const planData = planRows.safeParse(plans.data);
-  const typeData = typeRows.safeParse(types.data);
+  const built = buildPlannerContests(contests.data, plans.data, types.data);
+  return built.ok ? { ...built, contests: built.contests.filter((contest) => contest.endAt > now) } : built;
+}
+
+/** The columns buildPlannerContests reads from each table. */
+export const CONTEST_COLUMNS = "contest_id, name, start_at, duration_s, registered";
+export const PLAN_COLUMNS = "contest_id, decision, decided_at";
+export const TYPE_COLUMNS = "round_type, included";
+
+/**
+ * Rounds from cp_contests rows, with your word on each (pl_contest_plans)
+ * and the types switched on (pl_contest_types): each with whether it's in
+ * the Planner and why, soonest first. For the pages and for the calendar sync.
+ */
+export function buildPlannerContests(contestRowsData: unknown, planRowsData: unknown, typeRowsData: unknown): PlannerContestsLoad {
+  const contestData = contestRows.safeParse(contestRowsData);
+  const planData = planRows.safeParse(planRowsData);
+  const typeData = typeRows.safeParse(typeRowsData);
   if (!contestData.success || !planData.success || !typeData.success) {
     return { ok: false, error: "Supabase returned the contests in an unexpected shape." };
   }
-
-  const decisions = new Map(planData.data.map((plan) => [plan.contest_id, plan.decision]));
+  const plans = new Map(planData.data.map((plan) => [plan.contest_id, plan]));
   const typesOn = new Set(typeData.data.filter((type) => type.included).map((type) => type.round_type));
   return {
     ok: true,
     contests: contestData.data
-      .map((row) =>
-        plannerContest(
-          {
-            contestId: row.contest_id,
-            name: row.name,
-            startAt: Date.parse(row.start_at),
-            durationS: row.duration_s,
-            registered: row.registered,
-          },
-          decisions.get(row.contest_id) ?? "auto",
+      .map((row) => {
+        const plan = plans.get(row.contest_id);
+        return plannerContest(
+          { contestId: row.contest_id, name: row.name, startAt: Date.parse(row.start_at), durationS: row.duration_s, registered: row.registered },
+          plan?.decision ?? "auto",
           typesOn,
-        ),
-      )
-      .filter((contest) => contest.endAt > now),
+          plan ? Date.parse(plan.decided_at) : null,
+        );
+      })
+      .sort((a, b) => a.startAt - b.startAt),
     types: [...typeData.data]
       .sort((a, b) => ROUND_TYPES.indexOf(a.round_type) - ROUND_TYPES.indexOf(b.round_type))
       .map((type) => ({ roundType: type.round_type, included: type.included })),
