@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { courseCodesIn, termOf, type Decision } from "./classroom-rules";
+import { courseCodesIn, suggestedCourseName, termOf, type Decision } from "./classroom-rules";
 import type { KernelCourse, SyncStore } from "./sync-store";
 
 /*
@@ -20,6 +20,8 @@ export interface ClassroomCourseView {
   linked: KernelCourse | null;
   /** A course code in its name, to fill in "Add as a course". */
   suggestedCode: string | null;
+  /** Its name without codes, months or years, to fill in "Add as a course": "Probability". */
+  suggestedName: string;
 }
 
 const importSchema = z.object({
@@ -77,6 +79,7 @@ export async function readSyncStatus({ isOwner, syncStore }: { isOwner: () => Pr
         reason: verdict.reason,
         linked: course.courseId ? (byId.get(course.courseId) ?? null) : null,
         suggestedCode: courseCodesIn(course.name, course.section ?? "")[0] ?? null,
+        suggestedName: suggestedCourseName(course.name),
       };
     }),
     kernelCourses: kernel.value.filter((course) => course.archivedAt === null),

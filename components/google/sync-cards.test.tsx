@@ -11,9 +11,9 @@ const DS = { id: "k-ds", code: "CS2233", shortName: "DS", name: "Data Structures
 const STATUS: SyncStatus = {
   error: null,
   courses: [
-    { classroomId: "old", name: "MA 2120 - Sep 2026", section: null, decision: "auto", importing: false, reason: "An earlier semester: its name says Sep 2026", linked: null, suggestedCode: "MA2120" },
-    { classroomId: "ds", name: "CS2233: Data Structures", section: null, decision: "auto", importing: true, reason: "This semester: made in Classroom on 28 Dec 2026", linked: DS, suggestedCode: "CS2233" },
-    { classroomId: "ca", name: "CS2323 Computer Architecture", section: "Jan 2027", decision: "auto", importing: true, reason: "This semester: its name says Jan 2027", linked: null, suggestedCode: "CS2323" },
+    { classroomId: "old", name: "MA 2120 - Sep 2026", section: null, decision: "auto", importing: false, reason: "An earlier semester: its name says Sep 2026", linked: null, suggestedCode: "MA2120", suggestedName: "MA 2120 - Sep 2026" },
+    { classroomId: "ds", name: "CS2233: Data Structures", section: null, decision: "auto", importing: true, reason: "This semester: made in Classroom on 28 Dec 2026", linked: DS, suggestedCode: "CS2233", suggestedName: "Data Structures" },
+    { classroomId: "ca", name: "CS2323 Computer Architecture", section: "Jan 2027", decision: "auto", importing: true, reason: "This semester: its name says Jan 2027", linked: null, suggestedCode: "CS2323", suggestedName: "Computer Architecture" },
   ],
   kernelCourses: [DS],
   lastImportAt: Date.parse("2027-01-05T04:30:00Z"),
