@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/logo-mark";
 import { HOME_PATH } from "@/lib/auth/access";
 import { isActivePath } from "@/lib/nav";
 
-/** Kernel's modules, each a labelled group of links. Practice is the first; the Planner comes next. */
+/** Kernel's modules, each a labelled group of links: Practice, the Planner, then Fitness and Food. */
 const NAV_SECTIONS = [
   {
     id: "nav-practice",
@@ -28,6 +28,11 @@ const NAV_SECTIONS = [
       { href: "/exams", label: "Exams" },
       { href: "/settings", label: "Settings" },
     ],
+  },
+  {
+    id: "nav-fitness-food",
+    label: "Fitness and Food",
+    items: [{ href: "/fitness", label: "Fitness" }],
   },
 ] as const;
 

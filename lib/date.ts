@@ -34,6 +34,24 @@ export function istWeekStart(now: number): Date {
 /** Sunday first, as Date.getUTCDay() counts them. */
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+/**
+ * The ISO weekday of the day "YYYY-MM-DD": 1 is Monday, 7 Sunday, as
+ * Postgres's extract(isodow …) counts them (the Fitness and Food tables do too).
+ */
+export function istWeekday(day: string): number {
+  const sundayFirst = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return sundayFirst === 0 ? 7 : sundayFirst;
+}
+
+/** The ISO weekdays' names, Monday first: weekday n is at n - 1. */
+export const ISO_WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+
+/** "Wed 30 Dec" for the day "2026-12-30": its weekday, date and month, no year. */
+export function formatShortDay(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
+
 /*
  * The formats below are built by hand rather than with Intl, whose spacing
  * and punctuation differ between Node and browsers, so a server's HTML and
