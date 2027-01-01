@@ -293,7 +293,7 @@ Planner part 3, phase 0 ([docs/PLANNER.md](docs/PLANNER.md)): **/settings** (Pla
 - The callbacks are registered for kernel-asish.vercel.app, cp-dashboard-mu.vercel.app and localhost:3000 only (Google allows no wildcards), so the trial can't run on previews; it's also switched off there in code, as previews share the production database.
 - `/privacy` is public: the consent screen links to it.
 
-Set these in Vercel for **Production and Development only, not Preview** (the two secrets marked Sensitive), and in `.env.local` with `SUPABASE_SECRET_KEY` for `npm run dev`, then redeploy:
+Set these in Vercel for **Production only, never Preview** (as secrets), then redeploy. To run the trial from `npm run dev` too, add them to `.env.local` with `SUPABASE_SECRET_KEY`:
 
 | Name | Value |
 | --- | --- |
