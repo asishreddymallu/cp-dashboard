@@ -25,5 +25,8 @@ describe("TrialActions", () => {
 
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Run trial<\/button>/);
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Disconnect<\/button>/);
+    // Off looks off: no accent fill, muted text, a not-allowed cursor.
+    expect(html).not.toContain("bg-accent");
+    expect(html).toMatch(/<button(?=[^>]*cursor-not-allowed)(?=[^>]*text-text-muted)[^>]*>Run trial<\/button>/);
   });
 });

@@ -14,4 +14,16 @@ export const SECONDARY_BUTTON =
 export const SMALL_BUTTON =
   "inline-flex h-9 shrink-0 items-center rounded-control border border-border-strong px-3.5 font-medium whitespace-nowrap hover:bg-surface-hover aria-disabled:cursor-wait aria-disabled:text-text-muted";
 
+/**
+ * A button that can't be used here, as opposed to one that's busy (which
+ * keeps its look, with a wait cursor): the secondary outline, muted text, no
+ * fill and no hover, whatever it would be when on. 40 px, as PRIMARY_BUTTON.
+ */
+export const OFF_BUTTON =
+  "inline-flex h-10 cursor-not-allowed items-center justify-center rounded-button border border-border-strong px-5 font-medium whitespace-nowrap text-text-muted";
+
+/** OFF_BUTTON at SMALL_BUTTON's size: 36 px. */
+export const SMALL_OFF_BUTTON =
+  "inline-flex h-9 shrink-0 cursor-not-allowed items-center rounded-control border border-border-strong px-3.5 font-medium whitespace-nowrap text-text-muted";
+
 export const FIELD_LABEL = "text-xs font-medium text-text-soft";

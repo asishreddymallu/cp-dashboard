@@ -38,9 +38,23 @@ describe("GoogleSteps", () => {
     }
   });
 
-  test("with Google not set up here, every button is off", () => {
+  test("with Google not set up here, every button is off, and looks it: no accent, muted, not-allowed", () => {
     const html = renderHtml(<GoogleSteps allowed={null} off connect={connect} />);
 
-    expect(buttons(html).every((tag) => tag.includes('aria-disabled="true"'))).toBe(true);
+    for (const tag of buttons(html)) {
+      expect(tag).toContain('aria-disabled="true"');
+      expect(tag).not.toContain("bg-accent");
+      expect(tag).toContain("text-text-muted");
+      expect(tag).toContain("cursor-not-allowed");
+    }
+  });
+
+  test("the steps waiting for Connect look off too, beside an accent Connect Google", () => {
+    const html = renderHtml(<GoogleSteps allowed={null} off={false} connect={connect} />);
+    const waiting = buttons(html).filter((tag) => tag.includes('aria-disabled="true"'));
+
+    expect(waiting).toHaveLength(3);
+    for (const tag of waiting) expect(tag).toContain("cursor-not-allowed");
+    expect(buttons(html).filter((tag) => tag.includes("bg-accent"))).toHaveLength(1);
   });
 });

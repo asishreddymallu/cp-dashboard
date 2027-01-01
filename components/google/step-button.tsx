@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
-import { PRIMARY_BUTTON, SMALL_BUTTON } from "@/components/planner/ui";
+import { OFF_BUTTON, PRIMARY_BUTTON, SMALL_BUTTON, SMALL_OFF_BUTTON } from "@/components/planner/ui";
 import type { GoogleStep } from "@/lib/google/steps";
 
 interface StepButtonProps {
@@ -40,7 +40,8 @@ export function StepButton({ step, label, primary, off, waitingFor, connect }: S
         onClick={press}
         aria-disabled={disabled || pending || undefined}
         aria-describedby={waitingFor ? noteId : undefined}
-        className={primary ? PRIMARY_BUTTON : SMALL_BUTTON}
+        // Off (Google not set up here, or waiting for Connect) looks off; busy keeps its look.
+        className={disabled ? (primary ? OFF_BUTTON : SMALL_OFF_BUTTON) : primary ? PRIMARY_BUTTON : SMALL_BUTTON}
       >
         {pending ? "Opening Google…" : label}
       </button>

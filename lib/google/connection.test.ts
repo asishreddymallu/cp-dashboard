@@ -145,6 +145,25 @@ describe("finishStep", () => {
     });
   });
 
+  test("Classroom is allowed when Google lists its coursework scope under the older name (the production bug)", async () => {
+    const { store, state } = memoryStore(connection());
+    const scope = [
+      "openid",
+      EMAIL,
+      GOOGLE_SCOPES.courses,
+      "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
+    ].join(" ");
+    const fetchFn = fakeFetch(() => tokens({ scope }));
+
+    expect(await roundTrip("classroom", deps({ store, fetchFn }), (s) => ({ state: s, code: "4/0code" }))).toEqual({
+      step: "classroom",
+      error: null,
+      detail: null,
+    });
+    expect((await readStatus(deps({ store }))).connection?.allowed.classroom).toBe(true);
+    expect(state.row?.scopes).toContain("https://www.googleapis.com/auth/classroom.student-submissions.me.readonly");
+  });
+
   test("passes on Google's own error for the step", async () => {
     expect(await roundTrip("classroom", deps(), (s) => ({ state: s, error: "access_denied" }))).toEqual({
       step: "classroom",

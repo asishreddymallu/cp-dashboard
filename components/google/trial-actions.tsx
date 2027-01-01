@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/planner/ui";
+import { OFF_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/planner/ui";
 import { CheckIcon, CrossIcon } from "@/components/ui/icons";
 
 interface TrialActionsProps {
@@ -62,7 +62,12 @@ export function TrialActions({ connected, off, run, disconnect }: TrialActionsPr
     <div className="flex flex-col gap-3 border-t border-border px-5 py-4">
       {connected && !confirming ? (
         <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={runTrial} aria-disabled={off || pending || undefined} className={PRIMARY_BUTTON}>
+          <button
+            type="button"
+            onClick={runTrial}
+            aria-disabled={off || pending || undefined}
+            className={off ? OFF_BUTTON : PRIMARY_BUTTON}
+          >
             {pending && doing === "run" ? "Running…" : "Run trial"}
           </button>
           <button
@@ -71,7 +76,7 @@ export function TrialActions({ connected, off, run, disconnect }: TrialActionsPr
               if (!off) setConfirming(true);
             }}
             aria-disabled={off || pending || undefined}
-            className={`${SECONDARY_BUTTON} aria-disabled:opacity-70`}
+            className={off ? OFF_BUTTON : SECONDARY_BUTTON}
           >
             Disconnect
           </button>
