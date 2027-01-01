@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Task } from "@/lib/planner/model";
+import { plannerRound } from "@/test/fixtures/planner-contest";
 import { renderHtml, textOf } from "@/test/render";
 import { DueSoonCard } from "./due-soon-card";
 
@@ -58,5 +59,25 @@ describe("DueSoonCard", () => {
     );
 
     expect(textOf(html)).toContain("Couldn't read your tasks: timeout");
+  });
+});
+
+describe("DueSoonCard with Codeforces rounds", () => {
+  test("lists rounds starting within 7 days among the tasks, and not later ones", () => {
+    const decide = async () => ({ ok: true as const, id: "x" });
+    const text = textOf(
+      renderHtml(
+        <DueSoonCard
+          load={{ ok: true, tasks: [task("tonight", "2027-01-01T22:00:00")] }}
+          courses={[]}
+          now={NOW}
+          setStatus={setStatus}
+          contests={{ list: [plannerRound("1001", "2027-01-01T20:05:00"), plannerRound("1009", "2027-01-20T20:05:00")], decide }}
+        />,
+      ),
+    );
+
+    expect(text).toMatch(/Codeforces Round 1001 \(Div\. 2\).*tonight/);
+    expect(text).not.toContain("Round 1009");
   });
 });

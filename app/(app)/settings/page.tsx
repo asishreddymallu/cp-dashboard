@@ -7,6 +7,7 @@ import { PendingNotice, StepNotice } from "@/components/google/google-notices";
 import { TrialActions } from "@/components/google/trial-actions";
 import { TrialResults } from "@/components/google/trial-results";
 import { PageHeader } from "@/components/page-header";
+import { ContestSettingsCard } from "@/components/planner/contest-settings";
 import { Card } from "@/components/ui/card";
 import { WarnIcon } from "@/components/ui/icons";
 import { LoadError } from "@/components/ui/load-error";
@@ -16,6 +17,8 @@ import { NOTICE_COOKIE, noticeFromCookie } from "@/lib/google/notice";
 import { PENDING_COOKIE, pendingFromCookie } from "@/lib/google/oauth";
 import { googleDeps, googleRunDeps } from "@/lib/google/server";
 import { readSyncStatus } from "@/lib/google/sync-status";
+import { loadPlannerContests } from "@/lib/planner/contests-load";
+import { createClient } from "@/lib/supabase/server";
 import {
   addClassroomCourse,
   connectGoogle,
@@ -26,6 +29,7 @@ import {
   setClassroomDecision,
   syncCalendarNow,
 } from "../google-actions";
+import { setContestDecision, setContestType } from "../planner-actions";
 
 export const metadata: Metadata = { title: "Planner settings" };
 
@@ -33,8 +37,8 @@ export const metadata: Metadata = { title: "Planner settings" };
 const IITH = "iith.ac.in";
 
 /**
- * Planner settings: for now, the Google trial (part 3, phase 0), which finds
- * out what IITH's Google account lets Kernel do before anything is built on it.
+ * Planner settings: the Google connection (the trial, the Classroom import
+ * and the Kernel calendar), then which Codeforces rounds are in the Planner.
  */
 export default function SettingsPage() {
   return (
@@ -43,7 +47,30 @@ export default function SettingsPage() {
       <Suspense fallback={<GoogleSkeleton />}>
         <Google />
       </Suspense>
+      <Suspense fallback={<ContestsSkeleton />}>
+        <Contests />
+      </Suspense>
     </>
+  );
+}
+
+/** Which Codeforces rounds are in the Planner, read with the session (RLS). */
+async function Contests() {
+  const supabase = await createClient();
+  const now = readNow();
+  const load = await loadPlannerContests(supabase, now);
+  return <ContestSettingsCard load={load} now={now} setType={setContestType} decide={setContestDecision} />;
+}
+
+function ContestsSkeleton() {
+  return (
+    <Card title="Codeforces contests" meta="In Tasks, Due soon and the Kernel calendar">
+      <div aria-hidden className="flex flex-wrap gap-2 px-5 py-4">
+        {[0, 1, 2, 3].map((chip) => (
+          <span key={chip} className="h-9 w-20 rounded-control bg-surface-active motion-safe:animate-pulse" />
+        ))}
+      </div>
+    </Card>
   );
 }
 

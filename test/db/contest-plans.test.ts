@@ -1,5 +1,6 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { roundTypeOf } from "@/lib/contests/round-type";
 import { asRole, countAs, createTestDatabase } from "./pglite";
 
 /*
@@ -138,6 +139,27 @@ describe("the round types in the Planner to start with", () => {
       { round_type: "global", included: true },
       { round_type: "other", included: true },
     ]);
+  });
+
+  it("are read the same by cp_round_type() and roundTypeOf()", async () => {
+    const names = [
+      "Codeforces Round 1001 (Div. 1)",
+      "Codeforces Round 1001 (Div. 2)",
+      "Codeforces Round 1002 (Div. 3)",
+      "Codeforces Round 1003 (Div. 4)",
+      "Codeforces Round 1004 (Div. 1 + Div. 2)",
+      "CodeTON Round 10 (Div. 1 + Div. 2, Rated, Prizes!)",
+      "Codeforces Round 1005 (Div.1+Div.2)",
+      "Educational Codeforces Round 180 (Rated for Div. 2)",
+      "Codeforces Global Round 30",
+      "Good Bye 2026",
+      "Kotlin Heroes: Episode 12",
+    ];
+    const { rows } = await db.query<{ name: string; round_type: string }>(
+      "select name, public.cp_round_type(name) as round_type from unnest($1::text[]) as name",
+      [names],
+    );
+    expect(rows.map((row) => row.round_type)).toEqual(names.map(roundTypeOf));
   });
 
   it("are cp_round_type()'s values and no others", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "./model";
-import { filterTasks, parseTaskFilters, taskFiltersQuery } from "./task-filters";
+import { filterTasks, parseTaskFilters, showsContests, taskFiltersQuery } from "./task-filters";
 
 const task = (id: string, courseId: string | null, kind: Task["kind"]): Task => ({
   id,
@@ -48,6 +48,25 @@ describe("filterTasks", () => {
   it("keeps deadlines or to-dos", () => {
     expect(ids(filterTasks(TASKS, { course: null, show: "deadlines", done: false }))).toEqual(["ds-quiz"]);
     expect(ids(filterTasks(TASKS, { course: null, show: "todos", done: false }))).toEqual(["ds-read", "chores"]);
+  });
+
+  it("keeps no task when only contests show", () => {
+    expect(filterTasks(TASKS, { course: null, show: "contests", done: false })).toEqual([]);
+  });
+});
+
+describe("showsContests", () => {
+  it("shows rounds with everything or contests only, and never with a course picked", () => {
+    expect(showsContests({ course: null, show: "all", done: false })).toBe(true);
+    expect(showsContests({ course: null, show: "contests", done: true })).toBe(true);
+    expect(showsContests({ course: null, show: "deadlines", done: false })).toBe(false);
+    expect(showsContests({ course: null, show: "todos", done: false })).toBe(false);
+    expect(showsContests({ course: "ds", show: "all", done: false })).toBe(false);
+    expect(showsContests({ course: "none", show: "contests", done: false })).toBe(false);
+  });
+
+  it("reads show=contests from the address", () => {
+    expect(parseTaskFilters({ show: "contests" }).show).toBe("contests");
   });
 });
 

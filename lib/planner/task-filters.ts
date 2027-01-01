@@ -1,12 +1,13 @@
 import type { Task } from "./model";
 
-export const TASK_SHOWS = ["all", "deadlines", "todos"] as const;
+export const TASK_SHOWS = ["all", "deadlines", "todos", "contests"] as const;
 export type TaskShow = (typeof TASK_SHOWS)[number];
 
 export const SHOW_LABELS: Readonly<Record<TaskShow, string>> = {
-  all: "Deadlines and to-dos",
+  all: "Everything",
   deadlines: "Deadlines",
   todos: "To-dos",
+  contests: "Contests",
 };
 
 /** The Tasks page's filters, from its URL: a bookmark keeps them. */
@@ -33,7 +34,13 @@ export function parseTaskFilters(params: Params): TaskFilters {
   };
 }
 
+/** Codeforces rounds show with everything or contests only; they have no course, so never under one. */
+export function showsContests(filters: TaskFilters): boolean {
+  return filters.course === null && (filters.show === "all" || filters.show === "contests");
+}
+
 export function filterTasks(tasks: readonly Task[], filters: TaskFilters): Task[] {
+  if (filters.show === "contests") return [];
   return tasks.filter(
     (task) =>
       (filters.course === null || (filters.course === "none" ? task.courseId === null : task.courseId === filters.course)) &&

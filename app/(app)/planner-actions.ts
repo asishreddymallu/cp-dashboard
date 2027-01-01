@@ -14,7 +14,11 @@ import { getOwnerSession } from "@/lib/auth/session";
 import { pushTaskToGoogle } from "@/lib/google/server";
 import { loadCourses } from "@/lib/planner/load";
 import type { Course } from "@/lib/planner/model";
-import { plannerChangeDeps } from "@/lib/planner/server";
+import {
+  setContestDecision as setContestDecisionWith,
+  setContestType as setContestTypeWith,
+} from "@/lib/planner/contest-change";
+import { contestChangeDeps, plannerChangeDeps } from "@/lib/planner/server";
 import { createClient } from "@/lib/supabase/server";
 
 /** Quick add's courses, read when it opens, so no page reads them for it: the active ones. */
@@ -53,6 +57,16 @@ export async function deleteTask(input: unknown): Promise<PlannerChange> {
 
 export async function restoreTask(input: unknown): Promise<PlannerChange> {
   return pushed(await restoreTaskWith(input, plannerChangeDeps()));
+}
+
+/** Skip a Codeforces round, include it whatever its type, or give it back to its type. */
+export async function setContestDecision(input: unknown): Promise<PlannerChange> {
+  return setContestDecisionWith(input, contestChangeDeps());
+}
+
+/** Switch a type of Codeforces round on or off in the Planner. */
+export async function setContestType(input: unknown): Promise<PlannerChange> {
+  return setContestTypeWith(input, contestChangeDeps());
 }
 
 
