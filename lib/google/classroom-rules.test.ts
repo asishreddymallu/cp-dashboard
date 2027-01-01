@@ -165,6 +165,7 @@ describe("planWork: one piece of coursework, imported once", () => {
     dueAt: work.due?.at ?? 0,
     dueAllDay: true,
     doneByClassroom: false,
+    taskCreatedAt: NOW - 86_400_000,
   };
   const task = { id: "t1", status: "todo" as const, deletedAt: null };
 
@@ -231,8 +232,12 @@ describe("planWork: one piece of coursework, imported once", () => {
     expect(reclaimed).toEqual({ action: "update", taskId: "t1", changes: { status: "todo", done_at: null }, doneByClassroom: false });
   });
 
+  test("a task deleted for good (its record's task id gone null) is never made again", () => {
+    expect(planWork({ work, record: { ...record, taskId: null, taskCreatedAt: NOW - 86_400_000 }, task: null, courseId: "ds", now: NOW })).toEqual({ action: "keep" });
+  });
+
   test("a waiting record is imported once its course is linked", () => {
-    expect(planWork({ work, record: { ...record, taskId: null }, task: null, courseId: "ds", now: NOW })).toMatchObject({ action: "create" });
+    expect(planWork({ work, record: { ...record, taskId: null, taskCreatedAt: null }, task: null, courseId: "ds", now: NOW })).toMatchObject({ action: "create" });
   });
 
   test("a title longer than a task takes is cut to 200 characters", () => {

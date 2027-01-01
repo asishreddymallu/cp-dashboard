@@ -109,7 +109,7 @@ async function importCourse(deps: ImportDeps, course: ClassroomCourse, courseId:
     if (plan.action === "create") counts.created += 1;
     if (plan.action === "update") counts.updated += 1;
     if (plan.action === "wait") counts.waiting += 1;
-    const row = recordOf(course.id, work, plan, record, taskId);
+    const row = recordOf(course.id, work, plan, record, taskId, now);
     if (row) rows.push(row);
   }
   const saved = await store.saveWork(rows, new Date(now));
@@ -136,7 +136,14 @@ async function apply(
 }
 
 /** What to remember of the coursework now: Classroom's latest, so only its later changes count. */
-function recordOf(classroomId: string, work: Coursework, plan: WorkPlan, record: WorkRow | null, taskId: string | null): WorkRow | null {
+function recordOf(
+  classroomId: string,
+  work: Coursework,
+  plan: WorkPlan,
+  record: WorkRow | null,
+  taskId: string | null,
+  now: number,
+): WorkRow | null {
   const due = work.due ?? (record ? { at: record.dueAt, allDay: record.dueAllDay } : null);
   if (!due) return null;
   const doneByClassroom = plan.action === "create" || plan.action === "update" ? plan.doneByClassroom : (record?.doneByClassroom ?? false);
@@ -150,5 +157,6 @@ function recordOf(classroomId: string, work: Coursework, plan: WorkPlan, record:
     submissionState: work.submissionState,
     doneByClassroom,
     link: work.link,
+    taskCreatedAt: plan.action === "create" ? now : (record?.taskCreatedAt ?? null),
   };
 }

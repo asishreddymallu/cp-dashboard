@@ -38,6 +38,8 @@ export interface WorkRow {
   submissionState: string | null;
   doneByClassroom: boolean;
   link: string | null;
+  /** When the import made its task: see classroom-rules.ts WorkRecord. */
+  taskCreatedAt: number | null;
 }
 
 export interface TaskState {
@@ -169,7 +171,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       rows(
         await client
           .from("pl_classroom_work")
-          .select("coursework_id, classroom_id, task_id, title, due_at, due_all_day, submission_state, done_by_classroom, link")
+          .select("coursework_id, classroom_id, task_id, title, due_at, due_all_day, submission_state, done_by_classroom, link, task_created_at")
           .eq("classroom_id", classroomId),
         (row) => ({
           courseworkId: String(row.coursework_id),
@@ -181,6 +183,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
           submissionState: (row.submission_state as string | null) ?? null,
           doneByClassroom: Boolean(row.done_by_classroom),
           link: (row.link as string | null) ?? null,
+          taskCreatedAt: time(row.task_created_at as string | null),
         }),
       ),
     saveWork: async (work, at) =>
@@ -198,6 +201,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
                 submission_state: row.submissionState?.slice(0, 40) ?? null,
                 done_by_classroom: row.doneByClassroom,
                 link: row.link?.slice(0, 2048) ?? null,
+                task_created_at: row.taskCreatedAt === null ? null : iso(row.taskCreatedAt),
                 updated_at: at.toISOString(),
               })),
               { onConflict: "coursework_id" },

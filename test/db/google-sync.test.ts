@@ -100,6 +100,20 @@ describe("what the tables accept", () => {
     expect(await refusal(`insert into public.pl_classroom_work (coursework_id, classroom_id, task_id, title, due_at, due_all_day) values ('w2', 'c1', '${TASK}', 'Other', now(), false)`)).toMatch(/pl_classroom_work_task_id_key/);
   });
 
+  it("remembers when the import made a task, after the task is deleted for good", async () => {
+    const kept = await asServer(async (tx) => {
+      await tx.exec(`
+        update public.pl_classroom_work set task_created_at = '2027-01-05T04:30:00Z' where coursework_id = 'w1';
+        delete from public.pl_calendar_events;
+        delete from public.pl_tasks where id = '${TASK}';
+      `);
+      return (await tx.query<{ task_id: string | null; made: string | null }>(
+        "select task_id, task_created_at::text as made from public.pl_classroom_work where coursework_id = 'w1'",
+      )).rows[0];
+    });
+    expect(kept).toEqual({ task_id: null, made: "2027-01-05 04:30:00+00" });
+  });
+
   it("keeps coursework waiting for a course: no task yet", async () => {
     expect(await refusal(`insert into public.pl_classroom_work (coursework_id, classroom_id, title, due_at, due_all_day) values ('w3', 'c1', 'Lab 1', now(), true)`)).toBeNull();
   });

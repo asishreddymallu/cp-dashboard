@@ -160,6 +160,8 @@ export interface WorkRecord {
   dueAt: number;
   dueAllDay: boolean;
   doneByClassroom: boolean;
+  /** When the import made its task; set and no task means the task was deleted for good. */
+  taskCreatedAt: number | null;
 }
 
 export type WorkPlan =
@@ -187,6 +189,8 @@ interface WorkInput {
  * last time is copied, so your own edits and moves stay.
  */
 export function planWork({ work, record, task, courseId, now }: WorkInput): WorkPlan {
+  // Made once and deleted for good since: never made again.
+  if (record?.taskCreatedAt != null && (record.taskId === null || task === null)) return { action: "keep" };
   const imported = record !== null && record.taskId !== null && task !== null;
   if (!imported) {
     if (!work.due) return { action: "skip", reason: "no_due" };

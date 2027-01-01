@@ -132,6 +132,21 @@ describe("importClassroom", () => {
     expect(state.tasks.size).toBe(1);
   });
 
+  test("a task deleted for good is never made again, though its record now looks like one waiting for a course", async () => {
+    const { state, store, writes } = memory();
+    await importClassroom({ api: googleApi("a", classroom()), store, writes, now: NOW });
+
+    // What "on delete set null" leaves when the task row itself is deleted.
+    state.tasks.clear();
+    const row = state.work.get("w1");
+    if (row) state.work.set("w1", { ...row, taskId: null });
+    const again = await importClassroom({ api: googleApi("a", classroom()), store, writes, now: NOW });
+
+    expect(again).toMatchObject({ ok: true, summary: { created: 0 } });
+    expect(state.tasks.size).toBe(0);
+    expect(state.work.get("w1")?.taskCreatedAt).toBe(NOW);
+  });
+
   test("turned-in work is marked done on the next run", async () => {
     const { state, store, writes } = memory();
 
