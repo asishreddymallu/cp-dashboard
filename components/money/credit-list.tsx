@@ -40,6 +40,11 @@ function CreditRow({ credit, expenses, repayable, today, actions }: { credit: Cr
   const [editing, setEditing] = useState(false);
   const [repaysId, setRepaysId] = useState(credit.repaysId ?? "");
   const repays = credit.repaysId === null ? null : expenses[credit.repaysId];
+  // Each Edit starts from the saved row: a cancelled change doesn't come back.
+  const startEditing = () => {
+    setRepaysId(credit.repaysId ?? "");
+    setEditing(true);
+  };
   if (editing) {
     const options = repayable.some((expense) => expense.id === credit.repaysId) || credit.repaysId === null || !repays
       ? repayable
@@ -84,7 +89,7 @@ function CreditRow({ credit, expenses, repayable, today, actions }: { credit: Cr
           {formatShortDay(credit.day)} · {repays ? `Repays “${repays.remarks}” (${formatShortDay(repays.day)})` : credit.repaysId ? "Repays an expense" : "Money in"}
         </p>
       </div>
-      <RowActions label={label} edit={() => setEditing(true)} remove={() => actions.remove({ id: credit.id })} restore={() => actions.save(input)} />
+      <RowActions label={label} edit={startEditing} remove={() => actions.remove({ id: credit.id })} restore={() => actions.save(input)} />
     </li>
   );
 }

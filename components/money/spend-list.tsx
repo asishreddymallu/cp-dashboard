@@ -70,6 +70,12 @@ function SpendRow({ spend, category, categories, repaid, today, actions }: Spend
   const [kind, setKind] = useState<Kind>(spend.kind);
   const [categoryText, setCategoryText] = useState(category ?? "");
   const label = `“${spend.remarks}”, ${formatRupees(spend.amountPaise)}`;
+  // Each Edit starts from the saved row: a cancelled change doesn't come back.
+  const startEditing = () => {
+    setKind(spend.kind);
+    setCategoryText(category ?? "");
+    setEditing(true);
+  };
   if (editing) {
     return (
       <li className="px-5 py-3.5">
@@ -78,7 +84,7 @@ function SpendRow({ spend, category, categories, repaid, today, actions }: Spend
           textLabel="What it was"
           textRequired
           today={today}
-          read={(fields) => spendEdit(spend.id, { ...fields, kind, category: categoryText })}
+          read={(fields) => spendEdit(spend.id, { ...fields, kind, category: categoryText }, { category, categoryBy: spend.categoryBy })}
           save={actions.save}
           close={() => setEditing(false)}
           extra={(idPrefix) => (
@@ -126,7 +132,7 @@ function SpendRow({ spend, category, categories, repaid, today, actions }: Spend
       <KindChip kind={spend.kind} />
       <RowActions
         label={label}
-        edit={() => setEditing(true)}
+        edit={startEditing}
         remove={() => actions.remove({ id: spend.id })}
         restore={() => actions.log(restoreInput)}
       />

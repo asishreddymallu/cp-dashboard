@@ -112,15 +112,23 @@ describe("categories", () => {
 
 describe("reading the edit forms back", () => {
   it("reads an expense's fields, the category as yours", () => {
-    expect(spendEdit("s", { amount: "12.5", text: "chai", day: "2027-01-05", kind: "want", category: " Drink " })).toEqual({
+    expect(spendEdit("s", { amount: "12.5", text: "chai", day: "2027-01-05", kind: "want", category: " Drink " }, { category: null, categoryBy: null })).toEqual({
       ok: true,
       input: { id: "s", day: "2027-01-05", amountPaise: 1250, remarks: "chai", kind: "want", category: "Drink", categoryBy: "you" },
     });
-    expect(spendEdit("s", { amount: "12.5", text: "chai", day: "2027-01-05", kind: "want", category: "" })).toMatchObject({ input: { category: null } });
+    expect(spendEdit("s", { amount: "12.5", text: "chai", day: "2027-01-05", kind: "want", category: "" }, { category: null, categoryBy: null })).toMatchObject({ input: { category: null } });
+  });
+
+  it("keeps a kept guess a guess when only the amount changes, and makes a changed category yours", () => {
+    const fields = { amount: "60", text: "canteen", day: "2027-01-05", kind: "need" as const };
+    const saved = { category: "Canteen", categoryBy: "guess" as const };
+    expect(spendEdit("s", { ...fields, category: "canteen" }, saved)).toMatchObject({ input: { category: "canteen", categoryBy: "guess" } });
+    expect(spendEdit("s", { ...fields, category: "Snacks" }, saved)).toMatchObject({ input: { categoryBy: "you" } });
+    expect(spendEdit("s", { ...fields, category: "Canteen" }, { category: "Canteen", categoryBy: "you" })).toMatchObject({ input: { categoryBy: "you" } });
   });
 
   it("refuses an amount it can't read", () => {
-    expect(spendEdit("s", { amount: "fifty", text: "chai", day: "2027-01-05", kind: "want", category: "" })).toEqual({ ok: false, error: "Type an amount, like 50 or 12.50." });
+    expect(spendEdit("s", { amount: "fifty", text: "chai", day: "2027-01-05", kind: "want", category: "" }, { category: null, categoryBy: null })).toEqual({ ok: false, error: "Type an amount, like 50 or 12.50." });
     expect(creditEdit("c", { amount: "", text: "x", day: "2027-01-05", repaysId: "" })).toMatchObject({ ok: false });
   });
 

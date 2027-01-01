@@ -24,11 +24,16 @@ function amountError(paise: number): string | null {
   return null;
 }
 
+/** A currency mark written apart from its amount ("rs 50", "₹ 50", "50 rs") joined to it, so it reads as one. */
+function joinCurrency(line: string): string {
+  return line.replace(/(^|\s)(₹|rs\.?|inr)\s+(?=\d)/gi, "$1$2").replace(/(\d)\s+(₹|rs\.?|inr|\/-)(?=\s|$)/gi, "$1$2");
+}
+
 /** Splits a line at each amount; words before the first amount come back as `lead`. */
 function split(line: string): { lead: string[]; entries: { amountPaise: number; words: string[] }[] } {
   const lead: string[] = [];
   const entries: { amountPaise: number; words: string[] }[] = [];
-  for (const token of line.trim().split(/\s+/).filter(Boolean)) {
+  for (const token of joinCurrency(line.trim()).split(/\s+/).filter(Boolean)) {
     const paise = parsePaise(token);
     const current = entries.at(-1);
     if (paise !== null) entries.push({ amountPaise: paise, words: [] });

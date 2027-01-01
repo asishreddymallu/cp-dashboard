@@ -40,6 +40,11 @@ function NoteRowView({ row, what, today, actions }: { row: NoteRow; what: string
   const [editing, setEditing] = useState(false);
   const [purpose, setPurpose] = useState<Purpose | null>(row.loan?.purpose ?? null);
   const loan = row.loan;
+  // Each Edit starts from the saved row: a cancelled change doesn't come back.
+  const startEditing = () => {
+    setPurpose(row.loan?.purpose ?? null);
+    setEditing(true);
+  };
   if (editing) {
     return (
       <li className="px-5 py-3.5">
@@ -76,7 +81,7 @@ function NoteRowView({ row, what, today, actions }: { row: NoteRow; what: string
           {row.note ? ` · ${row.note}` : ""}
         </p>
       </div>
-      <RowActions label={label} edit={() => setEditing(true)} remove={() => actions.remove({ id: row.id })} restore={() => actions.save(input)} />
+      <RowActions label={label} edit={startEditing} remove={() => actions.remove({ id: row.id })} restore={() => actions.save(input)} />
     </li>
   );
 }

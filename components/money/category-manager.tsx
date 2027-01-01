@@ -44,11 +44,18 @@ function CategoryRow({ category, count, others, actions }: { category: Category;
   const [name, setName] = useState(category.name);
   const [into, setInto] = useState(others[0]?.id ?? "");
   const change = useChange();
+  // The target must still be one of the others: categories change under the page as you log.
+  const target = others.some((other) => other.id === into) ? into : (others[0]?.id ?? "");
   const close = () => setMode("view");
+  const open = (next: Mode) => {
+    setName(category.name);
+    setInto(target);
+    setMode(next);
+  };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (mode === "rename") change.run(actions.rename, { id: category.id, name }, close);
-    else change.run(actions.merge, { from: category.id, into }, close);
+    else change.run(actions.merge, { from: category.id, into: target }, close);
   };
   const uses = count === 1 ? "1 expense" : `${count} expenses`;
   if (mode !== "view") {
@@ -67,7 +74,7 @@ function CategoryRow({ category, count, others, actions }: { category: Category;
               <label htmlFor={`${idPrefix}-into`} className={FIELD_LABEL}>
                 Move {category.name}&apos;s {uses} into
               </label>
-              <select id={`${idPrefix}-into`} value={into} autoFocus onChange={(event) => setInto(event.target.value)} className={CONTROL}>
+              <select id={`${idPrefix}-into`} value={target} autoFocus onChange={(event) => setInto(event.target.value)} className={CONTROL}>
                 {others.map((other) => (
                   <option key={other.id} value={other.id}>
                     {other.name}
@@ -94,11 +101,11 @@ function CategoryRow({ category, count, others, actions }: { category: Category;
         <p className="text-xs text-text-muted">{uses}</p>
       </div>
       <span className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setMode("rename")} aria-label={`Rename ${category.name}`} className={SMALL_BUTTON}>
+        <button type="button" onClick={() => open("rename")} aria-label={`Rename ${category.name}`} className={SMALL_BUTTON}>
           Rename
         </button>
         {others.length > 0 ? (
-          <button type="button" onClick={() => setMode("merge")} aria-label={`Merge ${category.name} into another category`} className={SMALL_BUTTON}>
+          <button type="button" onClick={() => open("merge")} aria-label={`Merge ${category.name} into another category`} className={SMALL_BUTTON}>
             Merge
           </button>
         ) : null}

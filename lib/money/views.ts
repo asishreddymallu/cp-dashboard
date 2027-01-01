@@ -1,5 +1,5 @@
 import { parsePaise } from "./amount";
-import { FIRST_YEAR, type Category, type Credit, type Kind, type Purpose, type Spend } from "./model";
+import { FIRST_YEAR, type Category, type CategoryBy, type Credit, type Kind, type Purpose, type Spend } from "./model";
 import { monthOf, type Month } from "./stats";
 
 /*
@@ -126,14 +126,31 @@ function amountOf(text: string): Read<number> {
   return { ok: true, input: paise };
 }
 
-/** An expense's edit form read back, for saveSpend: the category by name, yours now. */
-export function spendEdit(id: string, fields: RowFields & { kind: Kind; category: string }): Read<unknown> {
+/**
+ * An expense's edit form read back, for saveSpend, the category by name. A
+ * category you typed or changed is yours; one left as the tagger guessed it
+ * stays a guess, so fixing only the amount doesn't teach the tagger.
+ */
+export function spendEdit(
+  id: string,
+  fields: RowFields & { kind: Kind; category: string },
+  saved: { category: string | null; categoryBy: CategoryBy | null },
+): Read<unknown> {
   const amount = amountOf(fields.amount);
   if (!amount.ok) return amount;
   const category = fields.category.trim();
+  const unchanged = saved.categoryBy === "guess" && saved.category !== null && category.toLowerCase() === saved.category.toLowerCase();
   return {
     ok: true,
-    input: { id, day: fields.day, amountPaise: amount.input, remarks: fields.text, kind: fields.kind, category: category === "" ? null : category, categoryBy: "you" },
+    input: {
+      id,
+      day: fields.day,
+      amountPaise: amount.input,
+      remarks: fields.text,
+      kind: fields.kind,
+      category: category === "" ? null : category,
+      categoryBy: unchanged ? "guess" : "you",
+    },
   };
 }
 

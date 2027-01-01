@@ -26,6 +26,27 @@ describe("a line of expenses", () => {
     });
   });
 
+  it("reads a currency mark written apart from the amount", () => {
+    expect(parseSpendLine("rs 50 canteen ₹ 20 chai")).toEqual({
+      ok: true,
+      entries: [
+        { amountPaise: 5000, text: "canteen" },
+        { amountPaise: 2000, text: "chai" },
+      ],
+    });
+    expect(parseSpendLine("50 rs canteen 20 /- chai")).toEqual({
+      ok: true,
+      entries: [
+        { amountPaise: 5000, text: "canteen" },
+        { amountPaise: 2000, text: "chai" },
+      ],
+    });
+  });
+
+  it("leaves words that only contain rs alone", () => {
+    expect(parseSpendLine("120 offers rs")).toEqual({ ok: true, entries: [{ amountPaise: 12000, text: "offers rs" }] });
+  });
+
   it("keeps words with digits in them, like 2pc, as words", () => {
     expect(parseSpendLine("40 samosa 2pc")).toEqual({ ok: true, entries: [{ amountPaise: 4000, text: "samosa 2pc" }] });
   });
