@@ -76,3 +76,93 @@ describe("the money writes", () => {
     expect(await writes.loanMoves()).toEqual({ ok: false, error: NO_SECRET_KEY });
   });
 });
+
+describe("each money write", () => {
+  const row = { id: "r1", day: "2027-01-05", amount_paise: 100, updated_at: "now" };
+
+  it("categories: read by name, add, rename, delete", async () => {
+    const { supabase, fake } = supabaseWith(
+      on("GET", "mn_categories", () => jsonResponse([{ id: "c1", name: "Cab" }])),
+      on("POST", "mn_categories", () => jsonResponse({ id: "c2" }, 201)),
+      on("PATCH", "mn_categories", () => jsonResponse([{ id: "c1" }])),
+      on("DELETE", "mn_categories", () => jsonResponse([{ id: "c1" }])),
+    );
+    const writes = createSupabaseMoneyWrites(supabase);
+    expect(await writes.categories()).toEqual({ ok: true, rows: [{ id: "c1", name: "Cab" }] });
+    expect(await writes.insertCategory("Travel")).toEqual({ ok: true, id: "c2" });
+    expect(await writes.renameCategory("c1", "Taxi", "now")).toEqual({ ok: true, id: "c1" });
+    expect(sent(fake, 2).body).toEqual({ name: "Taxi", updated_at: "now" });
+    expect(await writes.deleteCategory("c1")).toEqual({ ok: true, id: "c1" });
+  });
+
+  it("expenses: update by id with its other columns, delete, and say when one isn't there", async () => {
+    const { supabase, fake } = supabaseWith(
+      on("PATCH", "mn_spends", () => jsonResponse([{ id: "s1" }])),
+      on("DELETE", "mn_spends", () => jsonResponse([])),
+      on("GET", "mn_spends", () => jsonResponse(null)),
+      on("GET", "mn_credits", () => jsonResponse([])),
+    );
+    const writes = createSupabaseMoneyWrites(supabase);
+    const spend = { ...SPEND, kind: "need" as const, category_by: "guess" as const, updated_at: "now" };
+    expect(await writes.updateSpend(spend)).toEqual({ ok: true, id: "s1" });
+    expect(sent(fake, 0).params.get("id")).toBe("eq.s1");
+    expect(sent(fake, 0).body).not.toHaveProperty("id");
+    expect((await writes.deleteSpend("gone")).ok).toBe(false);
+    expect(await writes.expense("gone")).toEqual({ ok: true, expense: null });
+  });
+
+  it("credits, the allowance and the loan: upsert on the id, and delete", async () => {
+    const { supabase, fake } = supabaseWith(
+      on("POST", "mn_credits", () => jsonResponse({ id: "r1" }, 201)),
+      on("DELETE", "mn_credits", () => jsonResponse([{ id: "r1" }])),
+      on("POST", "mn_allowances", () => jsonResponse({ id: "r1" }, 201)),
+      on("DELETE", "mn_allowances", () => jsonResponse([{ id: "r1" }])),
+      on("GET", "mn_family_loan", () => jsonResponse([{ id: "l1", kind: "borrowed", amount_paise: 100 }])),
+      on("POST", "mn_family_loan", () => jsonResponse({ id: "r1" }, 201)),
+      on("DELETE", "mn_family_loan", () => jsonResponse([{ id: "r1" }])),
+    );
+    const writes = createSupabaseMoneyWrites(supabase);
+    expect(await writes.upsertCredit({ ...row, reason: "movie", repays_id: null })).toEqual({ ok: true, id: "r1" });
+    expect(sent(fake, 0).params.get("on_conflict")).toBe("id");
+    expect(await writes.deleteCredit("r1")).toEqual({ ok: true, id: "r1" });
+    expect(await writes.upsertAllowance({ ...row, note: null })).toEqual({ ok: true, id: "r1" });
+    expect(await writes.deleteAllowance("r1")).toEqual({ ok: true, id: "r1" });
+    expect(await writes.loanMoves()).toEqual({ ok: true, rows: [{ id: "l1", kind: "borrowed", amount_paise: 100 }] });
+    expect(await writes.upsertLoanMove({ ...row, kind: "repaid", purpose: null, note: null })).toEqual({ ok: true, id: "r1" });
+    expect(await writes.deleteLoanMove("r1")).toEqual({ ok: true, id: "r1" });
+  });
+
+  it("pass a refused read on", async () => {
+    const { supabase } = supabaseWith(
+      on("GET", "mn_categories", refused("permission denied for table mn_categories")),
+      on("GET", "mn_family_loan", refused("permission denied for table mn_family_loan")),
+      on("GET", "mn_spends", refused("permission denied for table mn_spends")),
+      on("GET", "mn_credits", () => jsonResponse([])),
+    );
+    const writes = createSupabaseMoneyWrites(supabase);
+    expect(await writes.categories()).toMatchObject({ ok: false });
+    expect(await writes.loanMoves()).toMatchObject({ ok: false });
+    expect(await writes.expense("s1")).toMatchObject({ ok: false });
+  });
+
+  it("say so for each of them with no secret key", async () => {
+    const writes = createSupabaseMoneyWrites(null);
+    const answers = await Promise.all([
+      writes.categories(),
+      writes.insertCategory("x"),
+      writes.renameCategory("x", "y", "now"),
+      writes.deleteCategory("x"),
+      writes.mergeCategories("x", "y"),
+      writes.insertSpends([]),
+      writes.updateSpend({ ...SPEND, kind: "need", category_by: null, updated_at: "now" }),
+      writes.expense("x"),
+      writes.upsertCredit({ ...row, reason: "x", repays_id: null }),
+      writes.deleteCredit("x"),
+      writes.upsertAllowance({ ...row, note: null }),
+      writes.deleteAllowance("x"),
+      writes.upsertLoanMove({ ...row, kind: "repaid", purpose: null, note: null }),
+      writes.deleteLoanMove("x"),
+    ]);
+    expect(answers.every((answer) => !answer.ok && answer.error === NO_SECRET_KEY)).toBe(true);
+  });
+});
