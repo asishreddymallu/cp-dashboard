@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { WarnIcon } from "@/components/ui/icons";
-import { courseTotal, markRows, oneDecimal, totalLine, type Mark } from "@/lib/planner/marks";
+import { courseTotal, markRows, oneDecimal, totalLine, totalMeta, type Mark } from "@/lib/planner/marks";
 import type { Course, Task } from "@/lib/planner/model";
 import { CourseTag } from "./course-tag";
 import { MarkRowView, NewMark, type MarkAction } from "./mark-editor";
@@ -26,7 +26,7 @@ export function MarksCard({ course, marks, exams, save, remove }: MarksCardProps
           <span className="font-normal text-text-soft">{course.name}</span>
         </span>
       }
-      meta={total.percent === null ? "Nothing marked yet" : `${oneDecimal(total.percent)}% so far`}
+      meta={totalMeta(total)}
     >
       <div className="flex flex-col gap-1 border-b border-border-subtle px-5 py-3">
         <p className="font-medium">{totalLine(total)}</p>

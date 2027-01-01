@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { CrossIcon } from "@/components/ui/icons";
 import type { PlannerChange } from "@/lib/planner/change";
 import { courseInputFrom, nextColour } from "@/lib/planner/course-form";
@@ -32,6 +32,12 @@ export function CourseForm({ course, courses, save, remove }: CourseFormProps) {
   const id = useId();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  /** Delete asks once: it can't be undone. */
+  const [asking, setAsking] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
   const colour = course?.colour ?? nextColour(courses);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -52,6 +58,7 @@ export function CourseForm({ course, courses, save, remove }: CourseFormProps) {
 
   const deleteIt = () => {
     if (pending || !course || !remove) return;
+    setAsking(false);
     setError(null);
     startTransition(async () => {
       const result = await remove({ id: course.id });
@@ -170,10 +177,21 @@ export function CourseForm({ course, courses, save, remove }: CourseFormProps) {
         <Link href="/courses" className={SECONDARY_BUTTON}>
           Cancel
         </Link>
-        {course && remove ? (
-          <button type="button" aria-disabled={pending || undefined} onClick={deleteIt} className={`${SMALL_BUTTON} ml-auto text-bad`}>
+        {course && remove && !asking ? (
+          <button type="button" aria-disabled={pending || undefined} onClick={() => setAsking(true)} className={`${SMALL_BUTTON} ml-auto text-bad`}>
             Delete
           </button>
+        ) : null}
+        {course && remove && asking ? (
+          <div role="group" aria-label={`Delete ${course.shortName}?`} className="ml-auto flex flex-wrap items-center gap-2">
+            <span>Delete {course.shortName}? This can&apos;t be undone.</span>
+            <button ref={keep} type="button" onClick={() => setAsking(false)} className={SMALL_BUTTON}>
+              Keep it
+            </button>
+            <button type="button" aria-disabled={pending || undefined} onClick={deleteIt} className={`${SMALL_BUTTON} text-bad`}>
+              Delete
+            </button>
+          </div>
         ) : null}
       </div>
     </form>

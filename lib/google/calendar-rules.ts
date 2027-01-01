@@ -87,8 +87,8 @@ export function eventBody(task: SyncTask & { dueAt: number }, course: { shortNam
     start: time.kind === "allDay" ? { date: time.day } : { dateTime: istDateTime(time.start), timeZone: OWNER_TIME_ZONE },
     end: time.kind === "allDay" ? { date: shiftDay(time.day, 1) } : { dateTime: istDateTime(time.end), timeZone: OWNER_TIME_ZONE },
     ...(course ? { colorId: COLOR_IDS[course.colour] } : {}),
-    // Sent only when there is one, so a location you add in Google to anything else stays.
-    ...(task.room ? { location: task.room } : {}),
+    // A quiz's or exam's location is its room, Kernel's: cleared with it. Anything else's is yours in Google.
+    ...(isEvent(task.kind) ? { location: task.room ?? "" } : {}),
     // A quiz or exam takes your time; a due-by marker doesn't.
     transparency: time.kind === "timed" && isEvent(task.kind) ? "opaque" : "transparent",
     extendedProperties: { private: { kernelTaskId: task.id } },

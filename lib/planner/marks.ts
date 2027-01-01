@@ -33,6 +33,8 @@ export interface CourseTotal {
   toCome: number;
   /** The weights given add up to more than 100. */
   overweight: boolean;
+  /** Marks with a score, weighted or not. */
+  scored: number;
 }
 
 const counts = (mark: Mark): mark is Mark & { score: number; weight: number } => mark.score !== null && mark.weight !== null;
@@ -50,6 +52,7 @@ export function courseTotal(marks: readonly Mark[]): CourseTotal {
     percent: weighed > 0 ? (earned / weighed) * 100 : null,
     toCome: Math.max(0, 100 - weighed),
     overweight: planned > 100,
+    scored: marks.filter((mark) => mark.score !== null).length,
   };
 }
 
@@ -58,9 +61,18 @@ export function oneDecimal(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
-/** "32.5 of 40 so far (81.3%) · 60% still to come", "50 of 100 (50%)", or "Nothing marked yet". */
+/** What the card's header says: "81.3% so far", "No weights yet" or "Nothing marked yet". */
+export function totalMeta(total: CourseTotal): string {
+  if (total.percent !== null) return `${oneDecimal(total.percent)}% so far`;
+  return total.scored > 0 ? "No weights yet" : "Nothing marked yet";
+}
+
+/**
+ * "32.5 of 40 so far (81.3%) · 60% still to come", "50 of 100 (50%)",
+ * "Give the marked ones a weight to see the total", or "Nothing marked yet".
+ */
 export function totalLine(total: CourseTotal): string {
-  if (total.percent === null) return "Nothing marked yet";
+  if (total.percent === null) return total.scored > 0 ? "Give the marked ones a weight to see the total" : "Nothing marked yet";
   const share = `${oneDecimal(total.earned)} of ${oneDecimal(total.weighed)}`;
   const percent = `(${oneDecimal(total.percent)}%)`;
   return total.toCome > 0 ? `${share} so far ${percent} · ${oneDecimal(total.toCome)}% still to come` : `${share} ${percent}`;

@@ -29,8 +29,11 @@ export interface GradeWrites {
   insertGrade(row: GradeRowWrite): Promise<Written>;
   updateGrade(id: string, changes: GradeRowWrite & { updated_at: string }): Promise<Written>;
   deleteGrade(id: string): Promise<Written>;
-  /** Adds or replaces a semester's courses by code. */
-  upsertGrades(rows: readonly GradeRowWrite[]): Promise<Written>;
+  /**
+   * Adds or replaces a semester's courses by code. No Additional in the rows:
+   * a new course takes the default (counted), and one already there keeps its own.
+   */
+  upsertGrades(rows: readonly Omit<GradeRowWrite, "additional">[]): Promise<Written>;
   setGradePoints(letter: string, points: number | null, at: string): Promise<Written>;
 }
 
@@ -128,7 +131,8 @@ export async function addPastedGrades(input: unknown, deps: GradeChangeDeps): Pr
   if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
   const parsed = pastedInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const rows = parsed.data.rows.map((row) => ({ semester_id: parsed.data.semesterId, ...row, additional: false }));
+  // Additional is left out: the upsert writes only the columns sent, so a course marked Additional stays so.
+  const rows = parsed.data.rows.map((row) => ({ semester_id: parsed.data.semesterId, ...row }));
   const written = await deps.writes.upsertGrades(rows);
   return written.ok ? { ok: true, id: parsed.data.semesterId } : settle(written, explainGrades);
 }

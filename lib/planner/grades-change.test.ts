@@ -96,7 +96,8 @@ describe("addPastedGrades and setGradePoints", () => {
       ok: true,
       id: SEMESTER,
     });
-    expect(calls).toEqual([["upsertGrades", [{ semester_id: SEMESTER, code: "CS1010", name: "Discrete", credits: 3, letter: "A", additional: false }]]]);
+    // No Additional: a course already there and marked Additional keeps it.
+    expect(calls).toEqual([["upsertGrades", [{ semester_id: SEMESTER, code: "CS1010", name: "Discrete", credits: 3, letter: "A" }]]]);
     expect(await addPastedGrades({ semesterId: SEMESTER, rows: [] }, deps(writes))).toEqual({ ok: false, error: "There's nothing to add." });
   });
 
@@ -121,7 +122,8 @@ describe("createSupabaseGradeWrites", () => {
     );
     const writes = createSupabaseGradeWrites(supabase);
 
-    expect(await writes.upsertGrades([{ semester_id: SEMESTER, code: "CS1010", name: "Discrete", credits: 3, letter: "A", additional: false }])).toEqual({ ok: true, id: ID });
+    expect(await writes.upsertGrades([{ semester_id: SEMESTER, code: "CS1010", name: "Discrete", credits: 3, letter: "A" }])).toEqual({ ok: true, id: ID });
+    expect(sent(fake, 0).body).toEqual([{ semester_id: SEMESTER, code: "CS1010", name: "Discrete", credits: 3, letter: "A" }]);
     expect(sent(fake, 0).params.get("on_conflict")).toBe("semester_id,code");
     expect(await writes.setGradePoints("A-", 9, NOW.toISOString())).toEqual({ ok: true, id: "A-" });
     expect(sent(fake, 1).params.get("letter")).toBe("eq.A-");

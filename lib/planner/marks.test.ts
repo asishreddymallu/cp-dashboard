@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { courseTotal, markInputFrom, markRows, totalLine, type Mark } from "./marks";
+import { courseTotal, markInputFrom, markRows, totalLine, totalMeta, type Mark } from "./marks";
 import type { Task } from "./model";
 
 const mark = (id: string, fields: Partial<Mark> = {}): Mark => ({
@@ -40,7 +40,7 @@ describe("courseTotal: the running total", () => {
       mark("Bonus", { score: 2, maxScore: 2 }),
     ]);
 
-    expect(total).toEqual({ earned: 32.5, weighed: 40, planned: 90, percent: 81.25, toCome: 60, overweight: false });
+    expect(total).toEqual({ earned: 32.5, weighed: 40, planned: 90, percent: 81.25, toCome: 60, overweight: false, scored: 3 });
   });
 
   test("says so when the weights pass 100%", () => {
@@ -58,7 +58,16 @@ describe("totalLine", () => {
       "32.5 of 40 so far (81.3%) · 60% still to come",
     );
     expect(totalLine(courseTotal([]))).toBe("Nothing marked yet");
+    expect(totalLine(courseTotal([mark("Quiz 1", { score: 8 })]))).toBe("Give the marked ones a weight to see the total");
     expect(totalLine(courseTotal([mark("a", { score: 5, weight: 100 })]))).toBe("50 of 100 (50%)");
+  });
+});
+
+describe("totalMeta", () => {
+  test("says what the card's header shows, scored marks without weights apart from none at all", () => {
+    expect(totalMeta(courseTotal([mark("Midsem", { score: 24.5, maxScore: 30, weight: 30 })]))).toBe("81.7% so far");
+    expect(totalMeta(courseTotal([mark("Quiz 1", { score: 8 })]))).toBe("No weights yet");
+    expect(totalMeta(courseTotal([mark("Endsem", { weight: 50 })]))).toBe("Nothing marked yet");
   });
 });
 

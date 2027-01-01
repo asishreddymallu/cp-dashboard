@@ -24,9 +24,10 @@ const task = (fields: Partial<SyncTask> = {}): SyncTask => ({
 const dated = (fields: Partial<SyncTask> = {}) => task(fields) as SyncTask & { dueAt: number };
 
 describe("eventBody: a quiz's or exam's room", () => {
-  test("is the event's location, sent only when there is one", () => {
+  test("is a quiz's or exam's location, cleared when the room is; anything else's is left to you", () => {
     expect(eventBody(dated({ kind: "exam", title: "Midsem", room: "LHC 1" }), null)).toMatchObject({ location: "LHC 1" });
-    expect(eventBody(dated({ kind: "exam", title: "Midsem" }), null)).not.toHaveProperty("location");
+    expect(eventBody(dated({ kind: "exam", title: "Midsem" }), null)).toMatchObject({ location: "" });
+    expect(eventBody(dated({ kind: "assignment" }), null)).not.toHaveProperty("location");
   });
 });
 
