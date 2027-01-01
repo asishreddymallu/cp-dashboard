@@ -40,6 +40,19 @@ describe("sortApiError", () => {
     });
   });
 
+  test.each(["rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded", "usageLimits"])(
+    "Google Calendar's usage limit (403 %s) is an error, not IITH blocking Kernel",
+    (reason) => {
+      const body = googleError(403, "PERMISSION_DENIED", "Calendar usage limits exceeded.", reason);
+
+      expect(sortApiError(403, body, "Google Calendar API")).toMatchObject({
+        status: "error",
+        summary: "Google's usage limits stopped this: try again later.",
+        google: { reason },
+      });
+    },
+  );
+
   test("a scope Google says wasn't granted is not allowed", () => {
     const body = googleError(403, "PERMISSION_DENIED", "Request had insufficient authentication scopes.", "insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT");
 

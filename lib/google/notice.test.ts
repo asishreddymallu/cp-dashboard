@@ -1,22 +1,17 @@
 import { describe, expect, test } from "vitest";
-import { noticeText, readNotice, settingsPath } from "./notice";
+import { noticeFromCookie, noticeText, noticeToCookie } from "./notice";
 
-describe("settingsPath and readNotice", () => {
-  test("round-trip a step that worked", () => {
-    const path = settingsPath({ step: "calendar", error: null, detail: null });
+const NOW = Date.parse("2027-01-02T10:00:00+05:30");
+const cookieOf = (step: "connect" | "calendar" | "classroom" | null, error: string | null, detail: string | null) =>
+  noticeToCookie({ step, error, detail }, NOW);
 
-    expect(path).toBe("/settings?google=calendar&allowed=1");
-    expect(readNotice(Object.fromEntries(new URL(path, "https://k.example").searchParams))).toEqual({
-      step: "calendar",
-      error: null,
-      detail: null,
-    });
+describe("the notice's cookie, which only Kernel's callback sets (never the address, which anyone can write)", () => {
+  test("round-trips a step that worked", () => {
+    expect(noticeFromCookie(cookieOf("calendar", null, null), NOW + 1_000)).toEqual({ step: "calendar", error: null, detail: null });
   });
 
-  test("round-trip Google's error and its description", () => {
-    const path = settingsPath({ step: "classroom", error: "invalid_grant", detail: "Bad Request" });
-
-    expect(readNotice(Object.fromEntries(new URL(path, "https://k.example").searchParams))).toEqual({
+  test("round-trips Google's error and its description", () => {
+    expect(noticeFromCookie(cookieOf("classroom", "invalid_grant", "Bad Request"), NOW)).toEqual({
       step: "classroom",
       error: "invalid_grant",
       detail: "Bad Request",
@@ -24,20 +19,24 @@ describe("settingsPath and readNotice", () => {
   });
 
   test("an answer with no pending request has no step: it shows under Connect", () => {
-    expect(settingsPath({ step: null, error: "expired", detail: null })).toBe("/settings?google=connect&error=expired");
+    expect(noticeFromCookie(cookieOf(null, "expired", null), NOW)).toEqual({ step: "connect", error: "expired", detail: null });
   });
 
   test("cuts a long description", () => {
-    const path = settingsPath({ step: "connect", error: "save_failed", detail: "x".repeat(500) });
-
-    expect(readNotice(Object.fromEntries(new URL(path, "https://k.example").searchParams))?.detail).toHaveLength(300);
+    expect(noticeFromCookie(cookieOf("connect", "save_failed", "x".repeat(500)), NOW)?.detail).toHaveLength(300);
   });
 
-  test("reads nothing from other pages' parameters, and never trusts an odd code", () => {
-    expect(readNotice({})).toBeNull();
-    expect(readNotice({ google: "gmail", allowed: "1" })).toBeNull();
-    expect(readNotice({ google: "connect", error: "<script>" })).toEqual({ step: "connect", error: "unknown_error", detail: null });
-    expect(readNotice({ google: ["connect", "calendar"], allowed: "1" })).toBeNull();
+  test("never passes on an odd code", () => {
+    expect(noticeFromCookie(cookieOf("connect", "<script>", null), NOW)?.error).toBe("unknown_error");
+  });
+
+  test("is nothing when missing, garbled, of an unknown step, or over a minute old", () => {
+    const stale = Buffer.from(JSON.stringify({ step: "gmail", error: null, detail: null, at: NOW })).toString("base64url");
+
+    expect(noticeFromCookie(undefined, NOW)).toBeNull();
+    expect(noticeFromCookie("not-json", NOW)).toBeNull();
+    expect(noticeFromCookie(stale, NOW)).toBeNull();
+    expect(noticeFromCookie(cookieOf("calendar", null, null), NOW + 60_001)).toBeNull();
   });
 });
 

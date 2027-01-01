@@ -158,11 +158,16 @@ export async function runTrial(deps: GoogleDeps): Promise<{ ok: true } | { ok: f
  */
 export async function disconnect(deps: GoogleDeps): Promise<{ ok: true; note: string | null } | { ok: false; error: string }> {
   if (!(await deps.isOwner())) return { ok: false, error: NOT_OWNER };
+  // Off where Google isn't set up: a preview shares the production database, and
+  // would delete production's connection without revoking it.
+  if (!deps.google) {
+    return { ok: false, error: `${notSetUp(deps.problem)} To cut Kernel off now, remove it at myaccount.google.com/connections.` };
+  }
   const read = await deps.store.read();
   if (!read.ok) return { ok: false, error: read.error };
   if (!read.value) return { ok: true, note: null };
 
-  const token = deps.google ? openToken(read.value.sealedToken, deps.google.tokenKey) : null;
+  const token = openToken(read.value.sealedToken, deps.google.tokenKey);
   let note: string | null = null;
   if (token === null) {
     note = `Kernel couldn't revoke its access at Google, so ${MANUAL_REMOVAL}`;

@@ -11,7 +11,7 @@ import { WarnIcon } from "@/components/ui/icons";
 import { LoadError } from "@/components/ui/load-error";
 import { formatIstDateTime } from "@/lib/date";
 import { readStatus, type GoogleStatus } from "@/lib/google/connection";
-import { readNotice } from "@/lib/google/notice";
+import { NOTICE_COOKIE, noticeFromCookie } from "@/lib/google/notice";
 import { PENDING_COOKIE, pendingFromCookie } from "@/lib/google/oauth";
 import { googleDeps } from "@/lib/google/server";
 import { connectGoogle, disconnectGoogle, runGoogleTrial } from "../google-actions";
@@ -25,12 +25,12 @@ const IITH = "iith.ac.in";
  * Planner settings: for now, the Google trial (part 3, phase 0), which finds
  * out what IITH's Google account lets Kernel do before anything is built on it.
  */
-export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
+export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Planner settings" meta="Planner" />
       <Suspense fallback={<GoogleSkeleton />}>
-        <Google searchParams={searchParams} />
+        <Google />
       </Suspense>
     </>
   );
@@ -41,12 +41,14 @@ function readNow(): number {
   return Date.now();
 }
 
-async function Google({ searchParams }: { searchParams: PageProps<"/settings">["searchParams"] }) {
+async function Google() {
   // The request first: the build's prerender stops here, before the server's secrets are needed.
-  const [params, jar] = await Promise.all([searchParams, cookies()]);
+  const jar = await cookies();
   const status = await readStatus(googleDeps());
-  const notice = readNotice(params);
-  const pending = pendingFromCookie(jar.get(PENDING_COOKIE)?.value, readNow());
+  const now = readNow();
+  // How the last step went: only the callback sets this cookie, so no link can put words here.
+  const notice = noticeFromCookie(jar.get(NOTICE_COOKIE)?.value, now);
+  const pending = pendingFromCookie(jar.get(PENDING_COOKIE)?.value, now);
   const off = status.problem !== null;
   const connection = status.connection;
 

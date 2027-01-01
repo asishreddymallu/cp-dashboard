@@ -7,7 +7,7 @@ import { CheckIcon, CrossIcon } from "@/components/ui/icons";
 
 interface TrialActionsProps {
   connected: boolean;
-  /** Google isn't set up here: the trial can't run, though you can still disconnect. */
+  /** Google isn't set up here (always on previews, which share the production database): neither button runs. */
   off: boolean;
   run: () => Promise<{ ok: true } | { ok: false; error: string }>;
   disconnect: () => Promise<{ ok: true; note: string | null } | { ok: false; error: string }>;
@@ -65,7 +65,14 @@ export function TrialActions({ connected, off, run, disconnect }: TrialActionsPr
           <button type="button" onClick={runTrial} aria-disabled={off || pending || undefined} className={PRIMARY_BUTTON}>
             {pending && doing === "run" ? "Running…" : "Run trial"}
           </button>
-          <button type="button" onClick={() => setConfirming(true)} className={SECONDARY_BUTTON}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!off) setConfirming(true);
+            }}
+            aria-disabled={off || pending || undefined}
+            className={`${SECONDARY_BUTTON} aria-disabled:opacity-70`}
+          >
             Disconnect
           </button>
         </div>

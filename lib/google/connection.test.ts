@@ -268,6 +268,19 @@ describe("disconnect", () => {
   test("with nothing connected, there's nothing to do", async () => {
     expect(await disconnect(deps())).toEqual({ ok: true, note: null });
   });
+
+  test("without the Google settings (a preview, which shares the production database), leaves the connection alone", async () => {
+    const { store, state } = memoryStore(connection());
+    const fetchFn = fakeFetch();
+
+    expect(await disconnect(deps({ store, fetchFn, google: null, problem: "Google is off on previews: they share the production database" }))).toEqual({
+      ok: false,
+      error:
+        "Google isn't set up here: Google is off on previews: they share the production database. To cut Kernel off now, remove it at myaccount.google.com/connections.",
+    });
+    expect(state.row).not.toBeNull();
+    expect(fetchFn.calls).toHaveLength(0);
+  });
 });
 
 describe("readStatus", () => {

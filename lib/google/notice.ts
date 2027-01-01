@@ -1,11 +1,19 @@
-import { isGoogleStep, type GoogleStep } from "./steps";
+import { z } from "zod";
+import { GOOGLE_STEPS, type GoogleStep } from "./steps";
 
 /*
- * What the Google callback tells the settings page, in its address:
- * /settings?google=<step>&allowed=1, or &error=<code>[&detail=…]. The code
- * is Google's own (access_denied, invalid_grant, …) or Kernel's (expired,
- * other_account, …); it's only ever shown, and only in a safe shape.
+ * What the Google callback tells the settings page, in a short-lived
+ * httpOnly cookie that only the callback sets: never in the address, where
+ * anyone could write a link that puts their own words on the page (and
+ * where emails would end up in history and logs). The code is Google's own
+ * (access_denied, invalid_grant, …) or Kernel's (expired, other_account, …);
+ * it's only ever shown, and only in a safe shape.
  */
+
+/** The cookie that carries how the last step went to the settings page. */
+export const NOTICE_COOKIE = "kernel_google_notice";
+/** Long enough to reach the page after the callback; a reload a minute later shows no stale notice. */
+export const NOTICE_MAX_AGE_MS = 60_000;
 
 export interface StepNotice {
   step: GoogleStep;
@@ -23,31 +31,41 @@ export function safeCode(code: string): string {
   return CODE.test(code) ? code : "unknown_error";
 }
 
-/** Where the callback sends you: the settings page, saying how the step went. */
-export function settingsPath({ step, error, detail }: { step: GoogleStep | null; error: string | null; detail: string | null }): string {
-  const params = new URLSearchParams({ google: step ?? "connect" });
-  if (error === null) {
-    params.set("allowed", "1");
-  } else {
-    params.set("error", safeCode(error));
-    if (detail) params.set("detail", detail.slice(0, MAX_DETAIL));
-  }
-  return `/settings?${params.toString()}`;
+/** How a step went, as the callback stores it for the page; an answer with no step shows under Connect. */
+export function noticeToCookie(
+  { step, error, detail }: { step: GoogleStep | null; error: string | null; detail: string | null },
+  now: number,
+): string {
+  const notice = {
+    step: step ?? "connect",
+    error: error === null ? null : safeCode(error),
+    detail: error === null || !detail ? null : detail.slice(0, MAX_DETAIL),
+    at: now,
+  };
+  return Buffer.from(JSON.stringify(notice)).toString("base64url");
 }
 
-type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
+const cookieSchema = z.object({
+  step: z.enum(GOOGLE_STEPS),
+  error: z.string().nullable(),
+  detail: z.string().nullable(),
+  at: z.number(),
+});
 
-/** The settings page's notice, from its address; null when the address has none. */
-export function readNotice(params: SearchParams): StepNotice | null {
-  const one = (name: string) => {
-    const value = params[name];
-    return typeof value === "string" ? value : null;
-  };
-  const step = one("google");
-  if (!isGoogleStep(step)) return null;
-  const error = one("error");
-  if (error !== null) return { step, error: safeCode(error), detail: one("detail")?.slice(0, MAX_DETAIL) || null };
-  return one("allowed") === "1" ? { step, error: null, detail: null } : null;
+/** The settings page's notice, from the callback's cookie; null when there's none, or it's garbled or stale. */
+export function noticeFromCookie(value: string | undefined, now: number): StepNotice | null {
+  if (!value) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  const notice = cookieSchema.safeParse(parsed);
+  if (!notice.success) return null;
+  const { step, error, detail, at } = notice.data;
+  if (now - at > NOTICE_MAX_AGE_MS || at - now > NOTICE_MAX_AGE_MS) return null;
+  return { step, error: error === null ? null : safeCode(error), detail: detail?.slice(0, MAX_DETAIL) || null };
 }
 
 const TEXTS: Readonly<Record<string, string>> = {

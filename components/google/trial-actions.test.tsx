@@ -20,10 +20,10 @@ describe("TrialActions", () => {
     expect(textOf(renderHtml(<TrialActions connected={false} off={false} run={run} disconnect={disconnect} />))).toBe("");
   });
 
-  test("with Google not set up here, the trial can't run, but you can still disconnect", () => {
+  test("with Google not set up here (a preview, say), neither the trial nor Disconnect runs", () => {
     const html = renderHtml(<TrialActions connected off run={run} disconnect={disconnect} />);
 
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Run trial<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*>Disconnect<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Disconnect<\/button>/);
   });
 });

@@ -41,6 +41,15 @@ const apiErrorSchema = z.object({
 const SETUP_REASONS: ReadonlySet<string> = new Set(["SERVICE_DISABLED", "accessNotConfigured"]);
 /** The access token lacks the scope: the step wasn't allowed after all. */
 const SCOPE_REASONS: ReadonlySet<string> = new Set(["ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"]);
+/** Google Calendar answers its usage limits with 403 too: Google's limits, not IITH saying no. */
+const LIMIT_REASONS: ReadonlySet<string> = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "dailyLimitExceeded",
+  "quotaExceeded",
+  "usageLimits",
+  "RATE_LIMIT_EXCEEDED",
+]);
 
 export const BLOCKED_SUMMARY = "Google refused: IITH's settings may not allow this.";
 
@@ -69,6 +78,9 @@ export function sortApiError(httpStatus: number, body: unknown, api: string): So
   }
   if (reasons.some((reason) => SCOPE_REASONS.has(reason))) {
     return { status: "not_allowed", summary: "Google says this step's access wasn't granted: press Allow again.", google };
+  }
+  if (reasons.some((reason) => LIMIT_REASONS.has(reason))) {
+    return { status: "error", summary: "Google's usage limits stopped this: try again later.", google };
   }
   if (httpStatus === 401) return { status: "error", summary: "Google didn't accept the access token.", google };
   if (httpStatus === 403) return { status: "blocked", summary: BLOCKED_SUMMARY, google };
