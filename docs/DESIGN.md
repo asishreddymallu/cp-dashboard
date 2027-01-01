@@ -77,6 +77,7 @@ Rating chips: monospace number, 12 px, padding 3px 8px, radius 6 px, 1 px border
 - **List row:** padding 14px 20px, divider `border-subtle`, hover `surface-hover`; id column 76 px mono muted, no wrapping.
 - **Primary button:** `accent` fill, `accent-ink` text, 600, height 40–44 px, radius 10, no border.
 - **Secondary button:** transparent or `surface`, 1 px `border-strong`, `text`, height 36–40 px.
+- **Off button** (can't be used here, such as the Google buttons on a preview, or a step waiting for Connect): the secondary outline, `text-muted`, no fill and no hover, a not-allowed cursor, whatever the button is when on; never the accent. A busy button is different: it keeps its look, with a wait cursor.
 - **Verdict chip:** 1 px coloured border, coloured 600 text, a check or cross icon, optional mono timing in muted. A neutral chip (`border-strong`, `text-soft`, words only) is for results with nothing to judge: "Sample 3 not run", "Custom input ran", "Testing".
 - **Verdict bar** (milestone 6), under the tests panel and outside its scroll:
   - Pending: `accent-bg` background, amber spinner arc, "Waiting for verdict" in accent, the explanation in muted, and the watched handle at the end. Then "In queue" and "Testing on test N", with a link to the submission.

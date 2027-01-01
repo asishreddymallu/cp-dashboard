@@ -25,10 +25,16 @@ const STEP_SCOPES: Readonly<Record<GoogleStep, readonly string[]>> = {
   classroom: [GOOGLE_SCOPES.courses, GOOGLE_SCOPES.coursework],
 };
 
-/** Google grants "email" under its long name. */
-const LONG_NAMES: Readonly<Record<string, string>> = {
-  email: "https://www.googleapis.com/auth/userinfo.email",
-};
+/**
+ * Names Google grants the same permission under, each group one permission:
+ * "email" comes back under its long name, and Classroom's coursework scope
+ * under its older name, student-submissions (as the IITH account's grant
+ * showed on 1 Jan 2027).
+ */
+const SCOPE_ALIASES: readonly (readonly string[])[] = [
+  ["email", "https://www.googleapis.com/auth/userinfo.email"],
+  [GOOGLE_SCOPES.coursework, "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly"],
+];
 
 export function isGoogleStep(value: unknown): value is GoogleStep {
   return typeof value === "string" && (GOOGLE_STEPS as readonly string[]).includes(value);
@@ -44,9 +50,14 @@ export function requestScopes(step: GoogleStep): string[] {
  * step's own scopes for the rest. You can untick a scope on its consent screen.
  */
 export function stepGranted(step: GoogleStep, granted: readonly string[]): boolean {
-  const have = new Set(granted);
   const needed = step === "connect" ? IDENTITY : STEP_SCOPES[step];
-  return needed.every((scope) => have.has(scope) || have.has(LONG_NAMES[scope] ?? scope));
+  return needed.every((scope) => scopeGranted(scope, granted));
+}
+
+/** Whether Google's list of granted scopes holds `scope`, under any name Google gives that permission. */
+export function scopeGranted(scope: string, granted: readonly string[]): boolean {
+  const names = SCOPE_ALIASES.find((group) => group.includes(scope)) ?? [scope];
+  return names.some((name) => granted.includes(name));
 }
 
 export const STEP_LABELS: Readonly<Record<GoogleStep, string>> = {

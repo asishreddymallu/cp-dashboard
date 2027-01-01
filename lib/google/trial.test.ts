@@ -239,6 +239,18 @@ describe("what isn't allowed", () => {
 
     expect(checks[2]?.status).toBe("not_allowed");
   });
+
+  test("Classroom runs when Google grants its coursework scope under the older name, as it did on production", async () => {
+    const submissions = "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly";
+    const fetchFn = fakeFetch(on("GET", COURSES_URL, () => jsonResponse({})));
+
+    const { checks } = await runTrialChecks(
+      { accessToken: "a", granted: [GOOGLE_SCOPES.courses, submissions], calendarId: null, now: NOW },
+      fetchFn,
+    );
+
+    expect(checks[2]).toMatchObject({ status: "works", summary: "Google answered: you're in no active Classroom courses." });
+  });
 });
 
 describe("failedTrial", () => {
