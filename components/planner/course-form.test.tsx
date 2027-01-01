@@ -55,6 +55,13 @@ describe("CourseForm", () => {
     expect(html).toContain(">Orange<");
   });
 
+  test("editing offers Delete; adding doesn't", () => {
+    const remove = async () => ({ ok: false as const, error: "This course has marks: delete them first." });
+
+    expect(renderHtml(<CourseForm course={DS} courses={[DS]} save={save} remove={remove} />)).toMatch(/<button type="button"[^>]*>Delete<\/button>/);
+    expect(renderHtml(<CourseForm course={null} courses={[DS]} save={save} remove={remove} />)).not.toContain(">Delete<");
+  });
+
   test("editing fills in the course as it is", () => {
     const html = renderHtml(<CourseForm course={DS} courses={[DS]} save={save} />);
 

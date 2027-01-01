@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { loadCourses } from "@/lib/planner/load";
 import { createClient } from "@/lib/supabase/server";
-import { saveCourse, setCourseArchived } from "../planner-actions";
+import { deleteCourse, saveCourse, setCourseArchived } from "../planner-actions";
 
 export const metadata: Metadata = { title: "Courses" };
 
@@ -71,7 +71,7 @@ async function Courses({ searchParams }: { searchParams: PageProps<"/courses">["
     <>
       {formOpen ? (
         <Card title={course ? `Edit ${course.shortName}` : "Add a course"}>
-          <CourseForm key={course?.id ?? "new"} course={course} courses={load.courses} save={saveCourse} />
+          <CourseForm key={course?.id ?? "new"} course={course} courses={load.courses} save={saveCourse} remove={deleteCourse} />
         </Card>
       ) : null}
       <CourseList courses={active} setArchived={setCourseArchived} />

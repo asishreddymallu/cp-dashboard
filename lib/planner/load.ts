@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DAY_MS } from "@/lib/date";
 import { supabaseReason } from "@/lib/supabase/reason";
 import { COURSE_COLOURS, EXAM_PARTS, TASK_KINDS, TASK_SOURCES, TASK_STATUSES, type Course, type Task } from "./model";
+import type { Mark } from "./marks";
 import { DUE_SOON_DAYS, dueSoon } from "./sections";
 
 /** Done tasks stay on the Tasks page this long. */
@@ -135,6 +136,46 @@ export async function loadExams(supabase: SupabaseClient): Promise<TasksLoad> {
       .order("due_at", { ascending: true })
       .limit(TASK_LIMIT),
   );
+}
+
+export type MarksLoad = { ok: true; marks: Mark[] } | { ok: false; error: string };
+
+/** PostgREST may send a numeric as a string. */
+const numeric = z.union([z.number(), z.string()]).transform((value) => Number(value)).refine(Number.isFinite);
+
+const markRowsSchema = z.array(
+  z.object({
+    id: z.string(),
+    course_id: z.string(),
+    task_id: z.string().nullable(),
+    title: z.string(),
+    score: numeric.nullable(),
+    max_score: numeric,
+    weight: numeric.nullable(),
+  }),
+);
+
+/** Every mark, read with the signed-in session (RLS), oldest first. */
+export async function loadMarks(supabase: SupabaseClient): Promise<MarksLoad> {
+  const { data, error, status } = await supabase
+    .from("pl_marks")
+    .select("id, course_id, task_id, title, score, max_score, weight")
+    .order("created_at", { ascending: true });
+  if (error) return { ok: false, error: supabaseReason(error, status) };
+  const rows = markRowsSchema.safeParse(data);
+  if (!rows.success) return { ok: false, error: "Supabase returned marks in an unexpected shape." };
+  return {
+    ok: true,
+    marks: rows.data.map((row) => ({
+      id: row.id,
+      courseId: row.course_id,
+      taskId: row.task_id,
+      title: row.title,
+      score: row.score,
+      maxScore: row.max_score,
+      weight: row.weight,
+    })),
+  };
 }
 
 async function readTasks(

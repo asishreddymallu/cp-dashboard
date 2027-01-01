@@ -6,6 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChangeDeps } from "./change";
 import type { ContestChangeDeps } from "./contest-change";
 import { createSupabaseContestPlanWrites } from "./contest-store";
+import type { MarkChangeDeps } from "./marks-change";
+import { createSupabaseMarkWrites } from "./marks-store";
 import { createSupabasePlannerWrites } from "./store";
 
 /**
@@ -25,6 +27,15 @@ export function contestChangeDeps(): ContestChangeDeps {
   return {
     isOwner,
     writes: createSupabaseContestPlanWrites(secretClient()),
+    now: () => new Date(),
+  };
+}
+
+/** What a change to marks, or a course's deletion, runs on. */
+export function markChangeDeps(): MarkChangeDeps {
+  return {
+    isOwner,
+    writes: createSupabaseMarkWrites(secretClient()),
     now: () => new Date(),
   };
 }

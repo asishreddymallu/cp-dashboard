@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jsonResponse } from "@/test/fake-fetch";
 import { on, refused, sent, supabaseWith } from "@/test/supabase-fake";
-import { loadCourses, loadDueSoonTasks, loadExams, loadTasks } from "./load";
+import { loadCourses, loadDueSoonTasks, loadExams, loadMarks, loadTasks } from "./load";
 
 const NOW = Date.parse("2027-01-01T15:00:00+05:30");
 
@@ -159,5 +159,26 @@ describe("loadExams", () => {
     expect(params.get("kind")).toBe("in.(quiz,exam)");
     expect(params.get("order")).toBe("due_at.asc");
     expect(load.ok && load.tasks[0]?.examPart).toBe("endsem");
+  });
+});
+
+describe("loadMarks", () => {
+  it("reads every mark, numbers as numbers however PostgREST sends them", async () => {
+    const { supabase } = supabaseWith(
+      on("GET", "pl_marks", () =>
+        jsonResponse([{ id: "m1", course_id: "c1", task_id: "t1", title: "Midsem", score: "24.50", max_score: 30, weight: "30.00" }]),
+      ),
+    );
+
+    expect(await loadMarks(supabase)).toEqual({
+      ok: true,
+      marks: [{ id: "m1", courseId: "c1", taskId: "t1", title: "Midsem", score: 24.5, maxScore: 30, weight: 30 }],
+    });
+  });
+
+  it("says why when Supabase refuses", async () => {
+    const { supabase } = supabaseWith(on("GET", "pl_marks", refused("permission denied for table pl_marks")));
+
+    expect(await loadMarks(supabase)).toEqual({ ok: false, error: "permission denied for table pl_marks" });
   });
 });

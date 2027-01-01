@@ -80,7 +80,8 @@ export function createSupabasePlannerWrites(write: SupabaseClient | null): Plann
   };
 }
 
-function answer(reply: Reply): Written {
+/** A write's reply as Written: the row's id, or why it failed and the constraint it broke. */
+export function answer(reply: Reply): Written {
   const failure = writeFailure(reply);
   if (failure !== null) return { ok: false, error: failure, constraint: CONSTRAINT.exec(failure)?.[1] ?? null };
   const id: unknown = (reply.data as { id?: unknown } | null | undefined)?.id;
