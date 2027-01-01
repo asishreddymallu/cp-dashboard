@@ -2,9 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { DAY_MS, MINUTE_MS, OWNER_TIME_ZONE, istDay, istDayAt, shiftDay } from "@/lib/date";
 import { formatDue, timeOfDay } from "@/lib/planner/format";
-import { fetchWithTimeout, parseJson, type FetchFn } from "@/lib/probe/run";
-import { sortApiError, sortTokenFailure, type CheckStatus, type GoogleError, type Sorted } from "./errors";
-import { unreachable, type GoogleFailure } from "./oauth";
+import type { FetchFn } from "@/lib/probe/run";
+import { googleApi, type Api } from "./api";
+import { sortTokenFailure, type CheckStatus, type GoogleError, type Sorted } from "./errors";
+import type { GoogleFailure } from "./oauth";
 import { stepGranted } from "./steps";
 
 /*
@@ -62,7 +63,7 @@ const NOT_ALLOWED: Omit<CheckResult, "check"> = {
 
 /** Runs each allowed check at once; a check you haven't allowed sends Google nothing. */
 export async function runTrialChecks(input: TrialInput, fetchFn: FetchFn = fetch): Promise<TrialOutcome> {
-  const api = apiCaller(input.accessToken, fetchFn);
+  const api = googleApi(input.accessToken, fetchFn);
   const allowed = (check: TrialCheck) => stepGranted(check, input.granted);
   const [calendar, freebusy, classroom] = await Promise.all([
     allowed("calendar") ? tryCalendar(api, input) : { result: { check: "calendar" as const, ...NOT_ALLOWED }, calendarId: input.calendarId },
@@ -80,35 +81,6 @@ export function failedTrial(failure: GoogleFailure, granted: readonly string[], 
       stepGranted(check, granted) ? { check, ...sorted, details: [] } : { check, ...NOT_ALLOWED },
     ),
     calendarId,
-  };
-}
-
-type Reply = { ok: true; body: unknown } | { ok: false; sorted: Sorted };
-type Api = (name: string, method: "GET" | "POST" | "DELETE", url: string, body?: unknown) => Promise<Reply>;
-
-/** Calls a Google API with the access token; a refusal comes back sorted, with Google's words. */
-function apiCaller(accessToken: string, fetchFn: FetchFn): Api {
-  return async (name, method, url, body) => {
-    try {
-      const response = await fetchWithTimeout(fetchFn, url, {
-        method,
-        headers: { authorization: `Bearer ${accessToken}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const text = await response.text();
-      const parsed = text === "" ? null : parseJson(text);
-      return response.ok ? { ok: true, body: parsed } : { ok: false, sorted: sortApiError(response.status, parsed, name) };
-    } catch (error: unknown) {
-      const failure = unreachable(error);
-      return {
-        ok: false,
-        sorted: {
-          status: "error",
-          summary: "Couldn't reach Google.",
-          google: { httpStatus: null, status: null, reason: failure.error, message: failure.description ?? "" },
-        },
-      };
-    }
   };
 }
 
