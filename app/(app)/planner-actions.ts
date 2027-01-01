@@ -9,7 +9,9 @@ import {
   setTaskStatus as setTaskStatusWith,
   type PlannerChange,
 } from "@/lib/planner/change";
+import { after } from "next/server";
 import { getOwnerSession } from "@/lib/auth/session";
+import { pushTaskToGoogle } from "@/lib/google/server";
 import { loadCourses } from "@/lib/planner/load";
 import type { Course } from "@/lib/planner/model";
 import { plannerChangeDeps } from "@/lib/planner/server";
@@ -38,17 +40,27 @@ export async function setCourseArchived(input: unknown): Promise<PlannerChange> 
 }
 
 export async function saveTask(input: unknown): Promise<PlannerChange> {
-  return saveTaskWith(input, plannerChangeDeps());
+  return pushed(await saveTaskWith(input, plannerChangeDeps()));
 }
 
 export async function setTaskStatus(input: unknown): Promise<PlannerChange> {
-  return setTaskStatusWith(input, plannerChangeDeps());
+  return pushed(await setTaskStatusWith(input, plannerChangeDeps()));
 }
 
 export async function deleteTask(input: unknown): Promise<PlannerChange> {
-  return deleteTaskWith(input, plannerChangeDeps());
+  return pushed(await deleteTaskWith(input, plannerChangeDeps()));
 }
 
 export async function restoreTask(input: unknown): Promise<PlannerChange> {
-  return restoreTaskWith(input, plannerChangeDeps());
+  return pushed(await restoreTaskWith(input, plannerChangeDeps()));
+}
+
+
+/**
+ * After a task changes, its event on the Kernel calendar follows, once the
+ * reply has gone (after()): best-effort, the scheduled sync catching up.
+ */
+function pushed(change: PlannerChange): PlannerChange {
+  if (change.ok) after(() => pushTaskToGoogle(change.id));
+  return change;
 }

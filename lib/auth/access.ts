@@ -18,6 +18,7 @@ export const NOT_ALLOWED_PATH = `${LOGIN_PATH}?error=not_allowed`;
  */
 export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set([
   "/api/sync/codeforces",
+  "/api/sync/google",
   "/api/statements",
   "/api/contests/registrations",
   "/capture.user.js",

@@ -6,10 +6,15 @@ import type { SyncResult } from "./sync";
 const NO_STORE = { "cache-control": "no-store" } as const;
 const BEARER = /^Bearer\s+(.+)$/i;
 
-export interface SyncRouteOptions {
+/** What a scheduled run says: another run holds its lease, or it ran, well or not. */
+type RouteResult = { status: "busy" } | { status: "done"; ok: boolean };
+
+export interface SyncRouteOptions<R extends RouteResult = SyncResult> {
   /** The shared secret, or null when unset, which refuses every request. */
   readSecret: () => string | null;
-  sync: () => Promise<SyncResult>;
+  sync: () => Promise<R>;
+  /** Names the sync in logs. */
+  label?: string;
 }
 
 /**
@@ -21,7 +26,7 @@ export interface SyncRouteOptions {
  * resource failed (details in the body and cp_sync_state) · 401 wrong or
  * missing secret · 500 not configured, or the run itself failed.
  */
-export function syncRouteHandler({ readSecret, sync }: SyncRouteOptions) {
+export function syncRouteHandler<R extends RouteResult>({ readSecret, sync, label = "Codeforces" }: SyncRouteOptions<R>) {
   return async function POST(request: Request): Promise<NextResponse> {
     const secret = readSecret();
     if (secret === null) {
@@ -30,12 +35,12 @@ export function syncRouteHandler({ readSecret, sync }: SyncRouteOptions) {
     }
     if (!carriesSecret(request, secret)) return reply({ error: "Missing or wrong secret." }, 401);
 
-    let result: SyncResult;
+    let result: R;
     try {
       result = await sync();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error("[sync] the Codeforces sync failed:", message);
+      console.error(`[sync] the ${label} sync failed:`, message);
       return reply({ error: message }, 500);
     }
 

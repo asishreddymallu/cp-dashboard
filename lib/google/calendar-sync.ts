@@ -178,11 +178,13 @@ function settled(stored: { ok: true } | { ok: false; error: string }): Done {
 /**
  * Right after a change in Kernel: the one task, against its event as Google
  * has it now (read first, so a change made in Google since isn't written over).
+ * A calendar deleted in Google fails here, and the next scheduled sync makes it again.
  */
 export async function syncOneTask(deps: CalendarDeps, taskId: string): Promise<Done> {
   const { api, store, now } = deps;
-  const calendar = await ensureCalendar(api, deps.calendarId);
-  if (!calendar.ok) return { ok: false, error: calendar.sorted.summary };
+  // Only the scheduled sync makes the calendar, and saves its id: until then there's nothing to push to.
+  if (deps.calendarId === null) return { ok: true };
+  const calendar = { calendarId: deps.calendarId };
   const [mappings, tasks, courses] = await Promise.all([
     store.calendarMappings(),
     store.syncTasks([taskId], now - SYNC_WINDOW_DAYS * DAY_MS),

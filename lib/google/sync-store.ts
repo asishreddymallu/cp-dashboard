@@ -55,6 +55,12 @@ export interface KernelCourse {
   archivedAt: number | null;
 }
 
+export interface SyncState {
+  calendarId: string | null;
+  syncToken: string | null;
+  lastImportAt: number | null;
+}
+
 export interface SyncStore {
   classroomCourses(): Promise<Stored<ClassroomCourseRow[]>>;
   /** Records the courses Classroom listed, keeping each one's link and decision. */
@@ -66,6 +72,8 @@ export interface SyncStore {
   taskStates(ids: readonly string[]): Promise<Stored<TaskState[]>>;
   kernelCourses(): Promise<Stored<KernelCourse[]>>;
   saveImport(at: Date, summary: unknown): Promise<Stored<null>>;
+  /** The Kernel calendar, Google's bookmark for it, and when Classroom was last imported. */
+  syncState(): Promise<Stored<SyncState>>;
   calendarMappings(): Promise<Stored<Mapping[]>>;
   saveMapping(mapping: Mapping, at: Date): Promise<Stored<null>>;
   deleteMapping(taskId: string): Promise<Stored<null>>;
@@ -108,6 +116,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       taskStates: async () => none,
       kernelCourses: async () => none,
       saveImport: async () => none,
+      syncState: async () => none,
       calendarMappings: async () => none,
       saveMapping: async () => none,
       deleteMapping: async () => none,
@@ -203,6 +212,18 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       })),
     saveImport: async (at, summary) =>
       done(await client.from("pl_google_connection").update({ last_import_at: at.toISOString(), last_import: summary }).eq("id", 1)),
+    syncState: async () => {
+      const { data, error, status } = await client
+        .from("pl_google_connection")
+        .select("kernel_calendar_id, calendar_sync_token, last_import_at")
+        .eq("id", 1)
+        .maybeSingle<{ kernel_calendar_id: string | null; calendar_sync_token: string | null; last_import_at: string | null }>();
+      if (error) return { ok: false, error: supabaseReason(error, status) };
+      return {
+        ok: true,
+        value: { calendarId: data?.kernel_calendar_id ?? null, syncToken: data?.calendar_sync_token ?? null, lastImportAt: time(data?.last_import_at ?? null) },
+      };
+    },
     calendarMappings: async () =>
       rows(
         await client.from("pl_calendar_events").select("task_id, event_id, etag, start_at, end_at, all_day, task_synced_at, event_updated_at"),
