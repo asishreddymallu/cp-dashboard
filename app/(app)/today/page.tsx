@@ -13,11 +13,14 @@ import { PicksCard, PicksSkeleton } from "@/components/today/picks-card";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { TodayWorkoutCard } from "@/components/fitness/today-workout-card";
 import { TodayMealsCard } from "@/components/food/today-meals-card";
+import { TodaySpendingCard } from "@/components/money/today-spending-card";
 import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { loadSessions, loadSplit } from "@/lib/fitness/load";
 import { dayView } from "@/lib/fitness/today";
 import { loadDayChecks, loadFoodPlan } from "@/lib/food/load";
+import { loadLedger } from "@/lib/money/load";
+import { monthOf, monthStats } from "@/lib/money/stats";
 import { assembleView } from "@/lib/contests/live";
 import { loadContestCalendar, pickBanner } from "@/lib/contests/load";
 import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
@@ -89,13 +92,16 @@ export default function TodayPage() {
             <Upcoming />
           </Suspense>
         </div>
-        {/* Fitness and Food beside the upcoming rounds: today's workout, then today's meals. */}
+        {/* Fitness, Food and Money beside the upcoming rounds: today's workout, today's meals, then spending. */}
         <div className="flex min-w-0 flex-[2_1_20rem] flex-col gap-6">
           <Suspense fallback={<SmallCardSkeleton title="Today's workout" />}>
             <Workout />
           </Suspense>
           <Suspense fallback={<SmallCardSkeleton title="Meals" />}>
             <Meals />
+          </Suspense>
+          <Suspense fallback={<SmallCardSkeleton title="Spending" />}>
+            <Spending />
           </Suspense>
         </div>
       </div>
@@ -146,6 +152,27 @@ async function Meals() {
     );
   }
   return <TodayMealsCard day={read.day} plan={read.plan} checks={read.checks} actions={{ checkMeal, tickTarget }} />;
+}
+
+/** The ledger, read with the session (RLS), and today's India-time date. */
+async function readSpending() {
+  const supabase = await createClient();
+  const day = istDay(Date.now());
+  return { day, ledger: await loadLedger(supabase) };
+}
+
+/** This month's spending and today's expenses. */
+async function Spending() {
+  const { day, ledger } = await readSpending();
+  if (!ledger.ok) {
+    return (
+      <Card title="Spending">
+        <LoadError error={`Couldn't read your spending: ${ledger.error}`} />
+      </Card>
+    );
+  }
+  const today = ledger.data.spends.filter((spend) => spend.day === day);
+  return <TodaySpendingCard month={monthStats(ledger.data, monthOf(day))} today={today} />;
 }
 
 function SmallCardSkeleton({ title }: { title: string }) {

@@ -67,7 +67,7 @@ describe("Sidebar", () => {
     expect(textOf(html)).not.toContain("CP Dashboard");
   });
 
-  test.each([["Practice"], ["Planner"], ["Fitness and Food"]])("groups links under a %s label, which names their list", (section) => {
+  test.each([["Practice"], ["Planner"], ["Fitness and Food"], ["Money"]])("groups links under a %s label, which names their list", (section) => {
     const { nav } = renderAt("/today");
 
     const label = nav.match(new RegExp(`<p[^>]*id="([^"]+)"[^>]*>${section}</p>`));
@@ -75,8 +75,8 @@ describe("Sidebar", () => {
     expect(nav).toMatch(new RegExp(`<ul[^>]*aria-labelledby="${label?.[1]}"`));
   });
 
-  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks, Courses, Exams and Settings; then Fitness and Food", () => {
-    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFood");
+  test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks, Courses, Exams and Settings; then Fitness and Food, and Money", () => {
+    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFoodMoneySpendingFamily loan");
   });
 
   test("marks Tasks on the Tasks page, and Courses while editing one", () => {
@@ -116,7 +116,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFood");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesExamsSettingsFitness and FoodFitnessFoodMoneySpendingFamily loan");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });
