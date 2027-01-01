@@ -14,12 +14,21 @@ interface OtherWorkoutProps {
   start: ChangeAction;
 }
 
+/**
+ * The workout Start sends: the one picked, while it's still in the list. Once
+ * a workout starts it leaves the list, and the select shows the first: so does this.
+ */
+export function chosenWorkout(picked: string, workouts: readonly { id: string }[]): string {
+  return workouts.some((workout) => workout.id === picked) ? picked : (workouts[0]?.id ?? "");
+}
+
 /** A workout that isn't the week's for the day: pick it and Start. */
 export function OtherWorkout({ day, workouts, label, start }: OtherWorkoutProps) {
-  const [choice, setChoice] = useState(workouts[0]?.id ?? "");
+  const [picked, setChoice] = useState(workouts[0]?.id ?? "");
   const change = useChange();
   const selectId = useId();
   if (workouts.length === 0) return null;
+  const choice = chosenWorkout(picked, workouts);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

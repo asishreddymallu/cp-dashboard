@@ -102,6 +102,15 @@ describe("exercises", () => {
     ]);
   });
 
+  it("won't archive one still in a workout, which an edit would then split into a new exercise", async () => {
+    const { calls, writes } = fakeWrites({ exerciseHolds: async () => ({ ok: true, name: "Bench press", sets: 12, workouts: 1 }) });
+    expect(await setExerciseArchived({ id: BENCH, archived: true }, deps(writes))).toEqual({
+      ok: false,
+      error: "Bench press is in a workout: take it out of the workout first.",
+    });
+    expect(calls).toEqual([]);
+  });
+
   it("deletes one nothing hangs off, and says why not for the rest", async () => {
     const free = fakeWrites();
     expect(await deleteExercise({ id: BENCH }, deps(free.writes))).toEqual({ ok: true, id: "new" });
@@ -153,13 +162,13 @@ describe("workouts", () => {
 });
 
 describe("saveWorkoutExercise", () => {
-  it("matches the exercise's name in any case, and adds it after the last", async () => {
+  it("matches the exercise's name in any case, and adds it after the rest", async () => {
     const { calls, writes } = fakeWrites({ workoutExercises: async () => ({ ok: true, rows: [placed(WE2, OHP, 3)] }) });
     expect(await saveWorkoutExercise(ROW, deps(writes))).toEqual({ ok: true, id: "new" });
     expect(calls).toEqual([
       [
         "insertWorkoutExercise",
-        { workout_id: PUSH, position: 4, exercise_id: BENCH, target_sets: 4, target_reps_low: 8, target_reps_high: 10, target_weight_kg: 60, rest_seconds: 120 },
+        { workout_id: PUSH, position: 2, exercise_id: BENCH, target_sets: 4, target_reps_low: 8, target_reps_high: 10, target_weight_kg: 60, rest_seconds: 120 },
       ],
     ]);
   });
@@ -252,14 +261,34 @@ describe("moving and removing a workout's exercise", () => {
     expect(calls).toEqual([["updateWorkoutExercise", WE1, { position: 2, updated_at: AT }]]);
   });
 
-  it("says when it's gone, and removes one", async () => {
+  it("says when it's gone", async () => {
     const { calls, writes } = fakeWrites(reads);
-    expect(await moveWorkoutExercise({ id: "77777777-7777-4777-8777-777777777777", direction: "up" }, deps(writes))).toEqual({
-      ok: false,
-      error: "It isn't there any more: reload the page.",
+    const gone = "77777777-7777-4777-8777-777777777777";
+    const error = { ok: false, error: "It isn't there any more: reload the page." };
+    expect(await moveWorkoutExercise({ id: gone, direction: "up" }, deps(writes))).toEqual(error);
+    expect(await removeWorkoutExercise({ id: gone }, deps(writes))).toEqual(error);
+    expect(calls).toEqual([]);
+  });
+
+  it("removes one and numbers the rest 1, 2, 3 … again, so positions never creep up", async () => {
+    const left = [placed(WE1, BENCH, 1), placed(WE3, "dips", 3)];
+    const { calls, writes } = fakeWrites({
+      workoutExercise: async () => ({ ok: true, row: placed(WE2, OHP, 2) }),
+      // Read after the delete: what's left.
+      workoutExercises: async () => ({ ok: true, rows: left }),
     });
-    await removeWorkoutExercise({ id: WE2 }, deps(writes));
-    expect(calls).toEqual([["deleteWorkoutExercise", WE2]]);
+    expect(await removeWorkoutExercise({ id: WE2 }, deps(writes))).toEqual({ ok: true, id: WE2 });
+    expect(calls).toEqual([
+      ["deleteWorkoutExercise", WE2],
+      ["updateWorkoutExercise", WE3, { position: 2, updated_at: AT }],
+    ]);
+  });
+
+  it("places a new exercise no further than after the rest, whatever gaps came before", async () => {
+    const gapped = [placed(WE1, BENCH, 40), placed(WE3, "dips", 49)];
+    const { calls, writes } = fakeWrites({ workoutExercises: async () => ({ ok: true, rows: gapped }) });
+    await saveWorkoutExercise({ ...ROW, exerciseName: "Overhead press" }, deps(writes));
+    expect(calls.at(-1)?.[1]).toMatchObject({ position: 3 });
   });
 });
 

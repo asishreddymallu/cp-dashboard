@@ -86,11 +86,20 @@ export async function saveExercise(input: unknown, deps: SplitChangeDeps): Promi
   return settle(written, TAG, (constraint) => (constraint === "ft_exercises_name_active" ? `You have an exercise called ${name} already.` : null));
 }
 
-/** Archives an exercise (out of the pickers; its history stays), or brings it back. */
+/**
+ * Archives an exercise that's in no workout (out of the pickers; its history
+ * stays), or brings it back. One still in a workout would be matched by name
+ * as a new exercise when that workout is next edited, splitting its history.
+ */
 export async function setExerciseArchived(input: unknown, deps: SplitChangeDeps): Promise<Change> {
   if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
   const parsed = archiveInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error, FALLBACK);
+  if (parsed.data.archived) {
+    const holds = await deps.writes.exerciseHolds(parsed.data.id);
+    if (!holds.ok) return { ok: false, error: `Couldn't check the exercise: ${holds.error}` };
+    if (holds.workouts > 0) return { ok: false, error: `${holds.name ?? "This exercise"} is in a workout: take it out of the workout first.` };
+  }
   const now = deps.now().toISOString();
   const written = await deps.writes.updateExercise(parsed.data.id, { archived_at: parsed.data.archived ? now : null, updated_at: now });
   return settle(written, TAG, (constraint) =>
@@ -194,7 +203,8 @@ export async function saveWorkoutExercise(input: unknown, deps: SplitChangeDeps)
     target_weight_kg: parsed.data.targetWeightKg === null ? null : Math.round(parsed.data.targetWeightKg * 100) / 100,
     rest_seconds: parsed.data.restSeconds,
   };
-  const position = others.reduce((last, row) => Math.max(last, row.position), 0) + 1;
+  // After the last, and never past the count: a tie with a gap left behind still lists it last (by created_at).
+  const position = Math.min(others.reduce((last, row) => Math.max(last, row.position), 0) + 1, others.length + 1);
   const written =
     id === null
       ? await deps.writes.insertWorkoutExercise({ workout_id: workoutId, position, ...targets })
@@ -240,22 +250,34 @@ export async function moveWorkoutExercise(input: unknown, deps: SplitChangeDeps)
   const to = from + (parsed.data.direction === "up" ? -1 : 1);
   if (from < 0 || to < 0 || to >= order.length) return { ok: true, id: parsed.data.id };
   [order[from], order[to]] = [order[to] as PlacedExercise, order[from] as PlacedExercise];
-  // Number them 1, 2, 3 …: writes only the rows whose place changed, which fixes any ties too.
+  return renumber(order, parsed.data.id, deps);
+}
+
+/** Takes an exercise out of a workout (its logged sets stay), then numbers the rest 1, 2, 3 … again. */
+export async function removeWorkoutExercise(input: unknown, deps: SplitChangeDeps): Promise<Change> {
+  if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
+  const parsed = idInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error, FALLBACK);
+  const found = await deps.writes.workoutExercise(parsed.data.id);
+  if (!found.ok) return { ok: false, error: `Couldn't read the workout: ${found.error}` };
+  if (found.row === null) return { ok: false, error: "It isn't there any more: reload the page." };
+  const removed = await deps.writes.deleteWorkoutExercise(parsed.data.id);
+  if (!removed.ok) return settle(removed, TAG);
+  // Without this, positions would only grow as exercises come and go, past the database's 50.
+  const siblings = await deps.writes.workoutExercises(found.row.workout_id);
+  if (!siblings.ok) return { ok: false, error: `Removed, but couldn't renumber the rest: ${siblings.error}` };
+  return renumber(siblings.rows, parsed.data.id, deps);
+}
+
+/** Numbers a workout's exercises 1, 2, 3 … in `order`: writes only the rows whose place changed, which fixes any ties too. */
+async function renumber(order: readonly PlacedExercise[], id: string, deps: SplitChangeDeps): Promise<Change> {
   const now = deps.now().toISOString();
   for (const [index, row] of order.entries()) {
     if (row.position === index + 1) continue;
     const written = await deps.writes.updateWorkoutExercise(row.id, { position: index + 1, updated_at: now });
     if (!written.ok) return settle(written, TAG);
   }
-  return { ok: true, id: parsed.data.id };
-}
-
-/** Takes an exercise out of a workout; its logged sets stay. */
-export async function removeWorkoutExercise(input: unknown, deps: SplitChangeDeps): Promise<Change> {
-  if (!(await deps.isOwner())) return { ok: false, error: SIGNED_OUT };
-  const parsed = idInput.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error, FALLBACK);
-  return settle(await deps.writes.deleteWorkoutExercise(parsed.data.id), TAG);
+  return { ok: true, id };
 }
 
 /** Puts a workout on a weekday, with a usual time, or makes the day a rest day (no workout). */

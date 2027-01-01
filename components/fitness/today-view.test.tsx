@@ -3,6 +3,7 @@ import type { DatedSet, LoggedSet, Session, Split } from "@/lib/fitness/model";
 import { dayView } from "@/lib/fitness/today";
 import { renderHtml, textOf, visibleTextOf } from "@/test/render";
 import { dayName, DayPicker } from "./day-picker";
+import { chosenWorkout } from "./other-workout";
 import { TodayView, type FitnessTodayActions } from "./today-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/fitness" }));
@@ -119,5 +120,14 @@ describe("TodayView", () => {
   test("shows a workout with no exercises with a way to add them", () => {
     const text = textOf(render(TODAY, [], { ...SPLIT, workoutExercises: [] }));
     expect(text).toContain("Push has no exercises yet. Add them on the Split.");
+  });
+});
+
+describe("chosenWorkout", () => {
+  test("keeps the pick while it's listed, and falls back to the first once it has left", () => {
+    const listed = [{ id: "legs" }, { id: "pull" }];
+    expect(chosenWorkout("pull", listed)).toBe("pull");
+    expect(chosenWorkout("pull", [{ id: "legs" }])).toBe("legs");
+    expect(chosenWorkout("pull", [])).toBe("");
   });
 });
