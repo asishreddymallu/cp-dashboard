@@ -6,6 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChangeDeps } from "./change";
 import type { ContestChangeDeps } from "./contest-change";
 import { createSupabaseContestPlanWrites } from "./contest-store";
+import type { GradeChangeDeps } from "./grades-change";
+import { createSupabaseGradeWrites } from "./grades-store";
 import type { MarkChangeDeps } from "./marks-change";
 import { createSupabaseMarkWrites } from "./marks-store";
 import { createSupabasePlannerWrites } from "./store";
@@ -36,6 +38,15 @@ export function markChangeDeps(): MarkChangeDeps {
   return {
     isOwner,
     writes: createSupabaseMarkWrites(secretClient()),
+    now: () => new Date(),
+  };
+}
+
+/** What a change to semesters, grades or grade points runs on. */
+export function gradeChangeDeps(): GradeChangeDeps {
+  return {
+    isOwner,
+    writes: createSupabaseGradeWrites(secretClient()),
     now: () => new Date(),
   };
 }
