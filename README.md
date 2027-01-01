@@ -281,6 +281,28 @@ Kernel's second module ([docs/PLANNER.md](docs/PLANNER.md)): courses, and the de
 
 Function logs: `[planner]`.
 
+### Google trial
+
+Planner part 3, phase 0 ([docs/PLANNER.md](docs/PLANNER.md)): **/settings** (Planner → Settings) finds out what your IITH Google account lets Kernel do before any calendar feature is built. Login stays GitHub-only; Google is a connected account.
+
+- Four steps, each asked of Google on its own: **Connect** (email only), **Kernel calendar** (`calendar.app.created`), **Free/busy** (`calendar.freebusy`) and **Classroom** (`classroom.courses.readonly`, `classroom.coursework.me.readonly`).
+- **Run trial** makes or reuses a calendar called Kernel, adds a test event and deletes it, reads 7 days of busy times, and lists your active Classroom courses with a few due dates. Each check reads works, blocked (Google said no, with its exact error), error, or not allowed.
+- **Disconnect** revokes Kernel's access at Google and deletes the connection.
+- The refresh token is sealed with AES-256-GCM before it's stored in `pl_google_connection` (migration `20270101200000_pl_google_connection.sql`), a table no signed-in role reads, the owner included. Access tokens aren't stored.
+- If Google stops on its own page ("Access blocked … Error 400: admin_policy_enforced"), that's the step's answer: IITH blocks it.
+- The callbacks are registered for kernel-asish.vercel.app, cp-dashboard-mu.vercel.app and localhost:3000 only (Google allows no wildcards), so the trial can't run on previews; it's also switched off there in code, as previews share the production database.
+- `/privacy` is public: the consent screen links to it.
+
+Set these in Vercel for **Production and Development only, not Preview** (the two secrets marked Sensitive), and in `.env.local` with `SUPABASE_SECRET_KEY` for `npm run dev`, then redeploy:
+
+| Name | Value |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | The OAuth client's ID (….apps.googleusercontent.com), from Google Auth Platform → Clients |
+| `GOOGLE_CLIENT_SECRET` | Its secret. `npm run build` fails if its name turns up in a browser bundle. |
+| `GOOGLE_TOKEN_KEY` | 32 random bytes in base64, from `openssl rand -base64 32`. Changing it makes the saved connection unreadable: disconnect and connect again. |
+
+Function logs: `[google]`.
+
 ## Contests
 
 Codeforces rounds only; AtCoder and LeetCode contests come in version 2.
