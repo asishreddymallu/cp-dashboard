@@ -301,6 +301,12 @@ Set these in Vercel for **Production only, never Preview** (as secrets), then re
 | `GOOGLE_CLIENT_SECRET` | Its secret. `npm run build` fails if its name turns up in a browser bundle. |
 | `GOOGLE_TOKEN_KEY` | 32 random bytes in base64, from `openssl rand -base64 32`. Changing it makes the saved connection unreadable: disconnect and connect again. |
 
+**Classroom import and the Kernel calendar** (round 1): Planner settings imports this semester's Classroom coursework as deadlines (Import now, and every 2 hours) and keeps the Kernel calendar in step both ways (Sync now, every 10 minutes, and right after each task change). The rules are in [docs/PLANNER.md](docs/PLANNER.md). The schedule is a pg_cron job posting to `/api/sync/google` with the Codeforces sync's secret; it does nothing until Vault also has the route's address:
+
+```sql
+select vault.create_secret('https://kernel-asish.vercel.app/api/sync/google', 'google_sync_url');
+```
+
 Function logs: `[google]`.
 
 ## Contests

@@ -47,6 +47,10 @@ describe("TaskRow", () => {
     expect(text).toContain("Assignment · Fri 8 Jan, 23:59 · 2 h · Doing");
   });
 
+  test("says a task came from Classroom, at the end of its line", () => {
+    expect(textOf(render({ ...TASK, source: "classroom" }))).toContain("Assignment · Fri 8 Jan, 23:59 · 2 h · Doing · From Classroom");
+  });
+
   test("says Overdue in words, with an icon, not only in red", () => {
     const html = render({ ...TASK, dueAt: Date.parse("2026-12-31T23:59:00+05:30"), dueAllDay: true });
 

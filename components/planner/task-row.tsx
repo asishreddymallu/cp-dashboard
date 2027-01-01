@@ -130,6 +130,7 @@ function taskMeta(task: Task, now: number): ReactNode[] {
     task.dueAt === null ? null : formatDue(task.dueAt, task.dueAllDay, now),
     task.estimateMinutes === null ? null : formatEstimate(task.estimateMinutes),
     task.status === "doing" ? "Doing" : null,
+    task.source === "classroom" ? "From Classroom" : null,
   ].filter((part) => part !== null);
 }
 
