@@ -48,3 +48,18 @@ export function stepGranted(step: GoogleStep, granted: readonly string[]): boole
   const needed = step === "connect" ? IDENTITY : STEP_SCOPES[step];
   return needed.every((scope) => have.has(scope) || have.has(LONG_NAMES[scope] ?? scope));
 }
+
+export const STEP_LABELS: Readonly<Record<GoogleStep, string>> = {
+  connect: "Connect",
+  calendar: "Kernel calendar",
+  freebusy: "Free/busy",
+  classroom: "Classroom",
+};
+
+/** What each step lets Kernel do, in plain words, as the settings page lists it. */
+export const STEP_ASKS: Readonly<Record<GoogleStep, string>> = {
+  connect: "Your email address, to see which account connects: only basic sign-in info.",
+  calendar: "Make and manage one calendar called Kernel. Your other calendars stay unseen.",
+  freebusy: "See when you're busy on your main calendar, never what.",
+  classroom: "Read your Classroom classes, and your own coursework and due dates.",
+};
