@@ -220,3 +220,61 @@ export function readFriendHandles(env: EnvSource = process.env): string[] {
     })
     .slice(0, MAX_FRIEND_HANDLES);
 }
+
+export interface GoogleEnv {
+  /** The OAuth client's ID: ….apps.googleusercontent.com. */
+  clientId: string;
+  clientSecret: string;
+  /** 32 bytes for AES-256-GCM: the refresh token is sealed with it before it's stored. */
+  tokenKey: Buffer;
+}
+
+const GOOGLE_CLIENT_ID = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+/** Google's secrets are GOCSPX- and 28 characters now; older ones differ, so only the length is checked. */
+const MIN_GOOGLE_SECRET_LENGTH = 16;
+/** What `openssl rand -base64 32` writes: 32 bytes as 44 characters, ending in one "=". */
+const BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/;
+
+/** Previews use the production database, so with these set a preview could use the production Google connection. */
+function isPreview(env: EnvSource): boolean {
+  return env.VERCEL_ENV?.trim() === "preview";
+}
+
+/**
+ * The Google OAuth client and the key that seals its refresh token (Planner
+ * part 3); null when any is missing or malformed, and always on Vercel
+ * previews, which keeps the Google buttons off.
+ */
+export function readGoogleEnv(env: EnvSource = process.env): GoogleEnv | null {
+  if (isPreview(env)) return null;
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  const key = env.GOOGLE_TOKEN_KEY?.trim();
+  if (!clientId || !GOOGLE_CLIENT_ID.test(clientId)) return null;
+  if (!clientSecret || clientSecret.length < MIN_GOOGLE_SECRET_LENGTH) return null;
+  if (!key || !BASE64_32_BYTES.test(key)) return null;
+  return { clientId, clientSecret, tokenKey: Buffer.from(key, "base64") };
+}
+
+/**
+ * What's wrong with the Google settings, by variable name and never value,
+ * or null when readGoogleEnv can use them.
+ */
+export function googleProblem(env: EnvSource = process.env): string | null {
+  if (isPreview(env)) return "Google is off on previews: they share the production database";
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  const key = env.GOOGLE_TOKEN_KEY?.trim();
+  if (!clientId && !clientSecret && !key) return "set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_TOKEN_KEY";
+  const problems = [
+    !clientId ? "set GOOGLE_CLIENT_ID" : null,
+    clientId && !GOOGLE_CLIENT_ID.test(clientId)
+      ? "GOOGLE_CLIENT_ID isn't a Google OAuth client ID (….apps.googleusercontent.com)"
+      : null,
+    !clientSecret ? "set GOOGLE_CLIENT_SECRET" : null,
+    clientSecret && clientSecret.length < MIN_GOOGLE_SECRET_LENGTH ? "GOOGLE_CLIENT_SECRET is too short to be one" : null,
+    !key ? "set GOOGLE_TOKEN_KEY" : null,
+    key && !BASE64_32_BYTES.test(key) ? "GOOGLE_TOKEN_KEY isn't 32 bytes in base64 (make one with openssl rand -base64 32)" : null,
+  ].filter((problem) => problem !== null);
+  return problems.length === 0 ? null : problems.join("; ");
+}

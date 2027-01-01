@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
+  googleProblem,
   readCaptureToken,
   readCodeforcesAuth,
   readCronSecret,
+  readGoogleEnv,
   readFriendHandles,
   gitHubSolutionsProblem,
   readGitHubSolutionsEnv,
@@ -273,5 +275,66 @@ describe("readFriendHandles", () => {
   test("keeps at most 100", () => {
     const many = Array.from({ length: 150 }, (_, index) => `user${index}`).join(",");
     expect(readFriendHandles({ CF_FRIEND_HANDLES: many })).toHaveLength(100);
+  });
+});
+
+describe("readGoogleEnv", () => {
+  // Built from parts: GitHub's secret scanning takes the whole string for a real client ID.
+  const CLIENT_ID = ["123456789012", "abcdefghijklmnopqrstuvwxyz012345"].join("-") + ".apps.googleusercontent.com";
+  const CLIENT_SECRET = "test-client-secret-not-a-real-one";
+  /** 32 bytes, as `openssl rand -base64 32` writes them. */
+  const KEY = Buffer.alloc(32, 7).toString("base64");
+  const env = { GOOGLE_CLIENT_ID: ` ${CLIENT_ID} `, GOOGLE_CLIENT_SECRET: ` ${CLIENT_SECRET} `, GOOGLE_TOKEN_KEY: ` ${KEY} ` };
+
+  test("returns the OAuth client and the 32-byte token key, trimmed", () => {
+    const google = readGoogleEnv(env);
+
+    expect(google).toMatchObject({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+    expect(google?.tokenKey.equals(Buffer.alloc(32, 7))).toBe(true);
+  });
+
+  test("returns null when any is missing or malformed", () => {
+    expect(readGoogleEnv({})).toBeNull();
+    expect(readGoogleEnv({ ...env, GOOGLE_CLIENT_ID: "123.example.com" })).toBeNull();
+    expect(readGoogleEnv({ ...env, GOOGLE_CLIENT_SECRET: "short" })).toBeNull();
+    expect(readGoogleEnv({ ...env, GOOGLE_TOKEN_KEY: Buffer.alloc(16).toString("base64") })).toBeNull();
+    expect(readGoogleEnv({ ...env, GOOGLE_TOKEN_KEY: "not base64 at all, but 44 characters long!!!" })).toBeNull();
+  });
+
+  test("is off on Vercel previews, which share the production database, even if they're set there", () => {
+    expect(readGoogleEnv({ ...env, VERCEL_ENV: "preview" })).toBeNull();
+    expect(readGoogleEnv({ ...env, VERCEL_ENV: "production" })).not.toBeNull();
+    expect(readGoogleEnv({ ...env, VERCEL_ENV: "development" })).not.toBeNull();
+  });
+});
+
+describe("googleProblem", () => {
+  // Built from parts: GitHub's secret scanning takes the whole string for a real client ID.
+  const CLIENT_ID = ["123456789012", "abcdefghijklmnopqrstuvwxyz012345"].join("-") + ".apps.googleusercontent.com";
+  const KEY = Buffer.alloc(32, 7).toString("base64");
+  const env = { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "test-client-secret-not-a-real-one", GOOGLE_TOKEN_KEY: KEY };
+
+  test("is null when readGoogleEnv can use them", () => {
+    expect(googleProblem(env)).toBeNull();
+  });
+
+  test("asks for all three when none is set", () => {
+    expect(googleProblem({})).toBe("set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_TOKEN_KEY");
+  });
+
+  test("names what's missing or malformed, never the value", () => {
+    const problem = googleProblem({ GOOGLE_CLIENT_ID: "my-client", GOOGLE_TOKEN_KEY: "c2hvcnQ=" });
+
+    expect(problem).toBe(
+      "GOOGLE_CLIENT_ID isn't a Google OAuth client ID (….apps.googleusercontent.com); set GOOGLE_CLIENT_SECRET; " +
+        "GOOGLE_TOKEN_KEY isn't 32 bytes in base64 (make one with openssl rand -base64 32)",
+    );
+    expect(problem).not.toContain("my-client");
+  });
+
+  test("says Google is off on previews", () => {
+    expect(googleProblem({ ...env, VERCEL_ENV: "preview" })).toBe(
+      "Google is off on previews: they share the production database",
+    );
   });
 });

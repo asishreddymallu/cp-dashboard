@@ -32,7 +32,7 @@ export interface ProbeResult {
 }
 
 export interface ProbeRequest {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   headers?: Record<string, string>;
   body?: string;
   /** Defaults to PROBE_TIMEOUT_MS. */

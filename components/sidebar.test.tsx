@@ -76,7 +76,7 @@ describe("Sidebar", () => {
   });
 
   test("Practice holds Today, Problems, Contests and Analytics; the Planner, Tasks and Courses", () => {
-    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCourses");
+    expect(textOf(renderAt("/today").nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesSettings");
   });
 
   test("marks Tasks on the Tasks page, and Courses while editing one", () => {
@@ -108,7 +108,7 @@ describe("Sidebar", () => {
   test("shows every link unmarked while the path isn't known, so the shell can be prerendered", () => {
     const { html, nav } = renderAt(null, <span>asishreddymallu</span>);
 
-    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCourses");
+    expect(textOf(nav)).toBe("PracticeTodayProblemsContestsAnalyticsPlannerTasksCoursesSettings");
     expect(nav).not.toContain("aria-current");
     expect(textOf(html)).toContain("asishreddymallu");
   });

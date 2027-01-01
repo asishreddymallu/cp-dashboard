@@ -45,6 +45,31 @@ describe("decideAccess when signed out", () => {
   });
 });
 
+describe("decideAccess for the public privacy page", () => {
+  test("lets anyone read /privacy, signed in or not, and signs nobody out for it", () => {
+    for (const userId of [null, OWNER, STRANGER]) {
+      expect(decideAccess({ pathname: "/privacy", userId, ownerUserId: OWNER })).toEqual({ action: "allow", signOut: false });
+    }
+  });
+
+  test("opens only /privacy itself: anything under it stays private", () => {
+    expect(decideAccess({ pathname: "/privacy/more", userId: null, ownerUserId: OWNER })).toEqual({
+      action: "redirect",
+      location: "/login",
+      signOut: false,
+    });
+  });
+});
+
+describe("decideAccess for the Google trial's callback", () => {
+  test("needs the owner's session, like every other API route", () => {
+    const pathname = "/api/google/callback";
+
+    expect(decideAccess({ pathname, userId: null, ownerUserId: OWNER })).toEqual({ action: "deny", status: 401, signOut: false });
+    expect(decideAccess({ pathname, userId: OWNER, ownerUserId: OWNER })).toEqual({ action: "allow", signOut: false });
+  });
+});
+
 describe("decideAccess when signed in as the owner", () => {
   test("allows app pages and API routes", () => {
     for (const pathname of ["/today", "/analytics", "/api/probe/cf-api", "/"]) {

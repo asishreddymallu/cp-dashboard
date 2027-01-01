@@ -23,6 +23,12 @@ export const SELF_AUTHENTICATED_PATHS: ReadonlySet<string> = new Set([
   "/capture.user.js",
 ]);
 
+/**
+ * Pages anyone may read, signed in or not, exact paths only: the privacy
+ * page, which Google's consent screen links to for the Planner's Google trial.
+ */
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set(["/privacy"]);
+
 export type AccessDecision =
   | { action: "allow"; signOut: boolean }
   | { action: "redirect"; location: string; signOut: boolean }
@@ -49,6 +55,7 @@ export function decideAccess({ pathname, userId, ownerUserId }: AccessRequest): 
   // race with the cookies it is about to set. The next request is checked.
   if (pathname === CALLBACK_PATH) return { action: "allow", signOut: false };
   if (SELF_AUTHENTICATED_PATHS.has(pathname)) return { action: "allow", signOut: false };
+  if (PUBLIC_PATHS.has(pathname)) return { action: "allow", signOut: false };
 
   const isLogin = pathname === LOGIN_PATH;
   const isApi = isApiPath(pathname);
