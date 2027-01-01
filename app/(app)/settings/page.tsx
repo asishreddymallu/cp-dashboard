@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { GoogleSteps } from "@/components/google/google-steps";
+import { CalendarCard, ClassroomCard } from "@/components/google/sync-cards";
 import { PendingNotice, StepNotice } from "@/components/google/google-notices";
 import { TrialActions } from "@/components/google/trial-actions";
 import { TrialResults } from "@/components/google/trial-results";
@@ -13,8 +14,18 @@ import { formatIstDateTime } from "@/lib/date";
 import { readStatus, type GoogleStatus } from "@/lib/google/connection";
 import { NOTICE_COOKIE, noticeFromCookie } from "@/lib/google/notice";
 import { PENDING_COOKIE, pendingFromCookie } from "@/lib/google/oauth";
-import { googleDeps } from "@/lib/google/server";
-import { connectGoogle, disconnectGoogle, runGoogleTrial } from "../google-actions";
+import { googleDeps, googleRunDeps } from "@/lib/google/server";
+import { readSyncStatus } from "@/lib/google/sync-status";
+import {
+  addClassroomCourse,
+  connectGoogle,
+  disconnectGoogle,
+  importClassroomNow,
+  linkClassroomCourse,
+  runGoogleTrial,
+  setClassroomDecision,
+  syncCalendarNow,
+} from "../google-actions";
 
 export const metadata: Metadata = { title: "Planner settings" };
 
@@ -44,7 +55,10 @@ function readNow(): number {
 async function Google() {
   // The request first: the build's prerender stops here, before the server's secrets are needed.
   const jar = await cookies();
-  const status = await readStatus(googleDeps());
+  const deps = googleDeps();
+  const status = await readStatus(deps);
+  // The Classroom import and the calendar sync, once Google is connected.
+  const sync = status.connection ? await readSyncStatus({ isOwner: deps.isOwner, syncStore: googleRunDeps().syncStore }) : null;
   const now = readNow();
   // How the last step went: only the callback sets this cookie, so no link can put words here.
   const notice = noticeFromCookie(jar.get(NOTICE_COOKIE)?.value, now);
@@ -70,6 +84,23 @@ async function Google() {
         <GoogleSteps allowed={connection?.allowed ?? null} off={off} connect={connectGoogle} />
         <TrialActions connected={connection !== null} off={off} run={runGoogleTrial} disconnect={disconnectGoogle} />
       </Card>
+      {sync?.error ? (
+        <Card title="Classroom and calendar">
+          <LoadError error={sync.error} />
+        </Card>
+      ) : sync ? (
+        <>
+          <ClassroomCard
+            status={sync}
+            off={off}
+            importNow={importClassroomNow}
+            decide={setClassroomDecision}
+            link={linkClassroomCourse}
+            add={addClassroomCourse}
+          />
+          <CalendarCard status={sync} off={off} syncNow={syncCalendarNow} />
+        </>
+      ) : null}
       {connection ? (
         <Card title="Last trial" meta={connection.lastTrialAt ? `Ran ${formatIstDateTime(Date.parse(connection.lastTrialAt))}` : undefined}>
           {connection.checks ? (

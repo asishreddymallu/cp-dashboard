@@ -55,6 +55,13 @@ export interface KernelCourse {
   archivedAt: number | null;
 }
 
+export interface LastRuns {
+  lastImportAt: number | null;
+  lastImport: unknown;
+  lastSyncAt: number | null;
+  lastSync: unknown;
+}
+
 export interface SyncState {
   calendarId: string | null;
   syncToken: string | null;
@@ -72,6 +79,8 @@ export interface SyncStore {
   taskStates(ids: readonly string[]): Promise<Stored<TaskState[]>>;
   kernelCourses(): Promise<Stored<KernelCourse[]>>;
   saveImport(at: Date, summary: unknown): Promise<Stored<null>>;
+  /** The last import's and the last calendar sync's time and summary, as stored. */
+  lastRuns(): Promise<Stored<LastRuns>>;
   /** The Kernel calendar, Google's bookmark for it, and when Classroom was last imported. */
   syncState(): Promise<Stored<SyncState>>;
   calendarMappings(): Promise<Stored<Mapping[]>>;
@@ -117,6 +126,7 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       kernelCourses: async () => none,
       saveImport: async () => none,
       syncState: async () => none,
+      lastRuns: async () => none,
       calendarMappings: async () => none,
       saveMapping: async () => none,
       deleteMapping: async () => none,
@@ -222,6 +232,23 @@ export function createSupabaseSyncStore(client: SupabaseClient | null): SyncStor
       return {
         ok: true,
         value: { calendarId: data?.kernel_calendar_id ?? null, syncToken: data?.calendar_sync_token ?? null, lastImportAt: time(data?.last_import_at ?? null) },
+      };
+    },
+    lastRuns: async () => {
+      const { data, error, status } = await client
+        .from("pl_google_connection")
+        .select("last_import_at, last_import, last_sync_at, last_sync")
+        .eq("id", 1)
+        .maybeSingle<{ last_import_at: string | null; last_import: unknown; last_sync_at: string | null; last_sync: unknown }>();
+      if (error) return { ok: false, error: supabaseReason(error, status) };
+      return {
+        ok: true,
+        value: {
+          lastImportAt: time(data?.last_import_at ?? null),
+          lastImport: data?.last_import ?? null,
+          lastSyncAt: time(data?.last_sync_at ?? null),
+          lastSync: data?.last_sync ?? null,
+        },
       };
     },
     calendarMappings: async () =>
