@@ -4,9 +4,12 @@ import {
   formatDayLabel,
   formatIstDateTime,
   formatMonthYear,
+  formatShortDay,
+  ISO_WEEKDAY_NAMES,
   istDay,
   istDayAt,
   istWeekStart,
+  istWeekday,
   shiftDay,
 } from "./date";
 
@@ -102,5 +105,29 @@ describe("formatDayLabel", () => {
 
   test("and at midnight IST it is already the 25th", () => {
     expect(formatDayLabel(new Date("2026-12-24T18:30:00Z"))).toBe("Friday, 25 December");
+  });
+});
+
+describe("istWeekday", () => {
+  test("counts ISO weekdays, Monday 1 to Sunday 7, as Postgres's isodow does", () => {
+    expect(istWeekday("2027-01-04")).toBe(1);
+    expect(istWeekday("2027-01-09")).toBe(6);
+    expect(istWeekday("2027-01-10")).toBe(7);
+  });
+
+  test("goes by the India day: 19:00 UTC on Sunday 3 Jan is already Monday in India", () => {
+    expect(istWeekday(istDay(Date.parse("2027-01-03T19:00:00Z")))).toBe(1);
+  });
+
+  test("names weekday n at n - 1", () => {
+    expect(ISO_WEEKDAY_NAMES[istWeekday("2027-01-04") - 1]).toBe("Monday");
+    expect(ISO_WEEKDAY_NAMES[istWeekday("2027-01-10") - 1]).toBe("Sunday");
+  });
+});
+
+describe("formatShortDay", () => {
+  test("gives the weekday, date and month without the year", () => {
+    expect(formatShortDay("2026-12-30")).toBe("Wed 30 Dec");
+    expect(formatShortDay("2027-01-04")).toBe("Mon 4 Jan");
   });
 });

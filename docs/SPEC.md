@@ -140,7 +140,7 @@ Milestone 7 builds it for Codeforces; AtCoder and LeetCode follow in version 2.
 
 Fifteen Supabase (Postgres) tables cover version 1: fourteen `cp_` tables, which leave room for the other platforms (every row carries a `platform` column, `cf`, `lc` or `ac`, except a template's: it serves them all), and `app_owner`.
 
-Other modules (planner, fitness, food) will share this database, so this dashboard’s tables and views start with `cp_`. The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
+Other modules share this database, so this dashboard’s tables and views start with `cp_`: the Planner's with `pl_` (`docs/PLANNER.md`), Fitness's with `ft_` and Food's with `fd_` (`docs/FITNESS-FOOD.md`). The owner table `app_owner` and the check `private.is_owner()` serve every module, so they have no prefix.
 
 | Table | Holds | Key columns |
 | --- | --- | --- |

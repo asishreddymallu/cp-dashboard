@@ -11,7 +11,13 @@ import { TodayStatTiles, TodayStatTilesSkeleton } from "@/components/today/stat-
 import { SyncStatus, SyncStatusSkeleton } from "@/components/today/sync-status";
 import { PicksCard, PicksSkeleton } from "@/components/today/picks-card";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
+import { TodayWorkoutCard } from "@/components/fitness/today-workout-card";
+import { TodayMealsCard } from "@/components/food/today-meals-card";
 import { Card } from "@/components/ui/card";
+import { LoadError } from "@/components/ui/load-error";
+import { loadSessions, loadSplit } from "@/lib/fitness/load";
+import { dayView } from "@/lib/fitness/today";
+import { loadDayChecks, loadFoodPlan } from "@/lib/food/load";
 import { assembleView } from "@/lib/contests/live";
 import { loadContestCalendar, pickBanner } from "@/lib/contests/load";
 import { loadPastRounds, pickLastRound } from "@/lib/contests/rounds";
@@ -22,10 +28,11 @@ import { loadPlannerContests } from "@/lib/planner/contests-load";
 import { loadCourses, loadDueSoonTasks } from "@/lib/planner/load";
 import { loadTodaysPicks } from "@/lib/picks/service";
 import { createServerPicksStore } from "@/lib/picks/server";
-import { formatDayLabel } from "@/lib/date";
+import { formatDayLabel, istDay } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { loadTodayStats } from "@/lib/today/load";
 import { loadUpsolveQueue } from "@/lib/upsolve/load";
+import { checkMeal, tickTarget } from "../food-actions";
 import { setContestDecision, setTaskStatus } from "../planner-actions";
 import { dismissUpsolve, hidePickToday, restorePick, restoreUpsolve, skipPick, syncNow } from "./actions";
 
@@ -82,8 +89,76 @@ export default function TodayPage() {
             <Upcoming />
           </Suspense>
         </div>
+        {/* Fitness and Food beside the upcoming rounds: today's workout, then today's meals. */}
+        <div className="flex min-w-0 flex-[2_1_20rem] flex-col gap-6">
+          <Suspense fallback={<SmallCardSkeleton title="Today's workout" />}>
+            <Workout />
+          </Suspense>
+          <Suspense fallback={<SmallCardSkeleton title="Meals" />}>
+            <Meals />
+          </Suspense>
+        </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Today's workout: the split and today's sessions, read with the session
+ * (RLS), on today's India-time date, read once the request has started.
+ */
+async function readWorkout() {
+  const supabase = await createClient();
+  const day = istDay(Date.now());
+  const [split, sessions] = await Promise.all([loadSplit(supabase), loadSessions(supabase, day, day)]);
+  if (!split.ok || !sessions.ok) return { ok: false as const, error: !split.ok ? split.error : !sessions.ok ? sessions.error : "" };
+  return { ok: true as const, day, view: dayView(day, split.data, sessions.data) };
+}
+
+async function Workout() {
+  const read = await readWorkout();
+  if (!read.ok) {
+    return (
+      <Card title="Today's workout">
+        <LoadError error={`Couldn't read your workouts: ${read.error}`} />
+      </Card>
+    );
+  }
+  return <TodayWorkoutCard day={read.day} view={read.view} />;
+}
+
+/** Today's meal plan and checks, read with the session (RLS), on today's India-time date. */
+async function readMeals() {
+  const supabase = await createClient();
+  const day = istDay(Date.now());
+  const [plan, checks] = await Promise.all([loadFoodPlan(supabase), loadDayChecks(supabase, day)]);
+  if (!plan.ok || !checks.ok) return { ok: false as const, error: !plan.ok ? plan.error : !checks.ok ? checks.error : "" };
+  return { ok: true as const, day, plan: plan.data, checks: checks.data };
+}
+
+async function Meals() {
+  const read = await readMeals();
+  if (!read.ok) {
+    return (
+      <Card title="Meals">
+        <LoadError error={`Couldn't read your meals: ${read.error}`} />
+      </Card>
+    );
+  }
+  return <TodayMealsCard day={read.day} plan={read.plan} checks={read.checks} actions={{ checkMeal, tickTarget }} />;
+}
+
+function SmallCardSkeleton({ title }: { title: string }) {
+  return (
+    <Card title={title}>
+      <ul aria-hidden className="divide-y divide-border-subtle">
+        {[0, 1].map((row) => (
+          <li key={row} className="flex items-center gap-3 px-5 py-3.5">
+            <span className="h-4 w-40 rounded-kbd bg-surface-active motion-safe:animate-pulse" />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { writeFailure } from "@/lib/supabase/reason";
+import { answer, NO_SECRET_KEY, NOT_THERE, type Written } from "@/lib/supabase/written";
 import type { CourseColour, ExamPart, TaskKind, TaskSource, TaskStatus } from "./model";
+
+// Kept here too, where the Planner's modules have always imported them.
+export { answer, NOT_THERE, type Written };
 
 /** A pl_courses row as the server writes it. */
 export interface CourseRow {
@@ -39,9 +42,6 @@ export interface TaskRow {
 /** Where a task came from never changes once it's saved. */
 export type TaskChanges = Partial<Omit<TaskRow, "source">> & { deleted_at?: string | null; updated_at?: string };
 
-/** The row's id, or why the write failed and the constraint it broke, if it named one. */
-export type Written = { ok: true; id: string } | { ok: false; error: string; constraint: string | null };
-
 /** The Planner's writes, made with the secret key after the owner check (lib/planner/change.ts). */
 export interface PlannerWrites {
   insertCourse(row: CourseRow): Promise<Written>;
@@ -49,11 +49,6 @@ export interface PlannerWrites {
   insertTask(row: TaskRow): Promise<Written>;
   updateTask(id: string, changes: TaskChanges): Promise<Written>;
 }
-
-/** An update that matched no row: deleted, or never there. */
-export const NOT_THERE = "It isn't there any more: reload the page.";
-const NO_SECRET_KEY = "The server has no SUPABASE_SECRET_KEY, so nothing can be saved.";
-const CONSTRAINT = /constraint "([^"]+)"/;
 
 interface Reply {
   data: unknown;
@@ -78,12 +73,4 @@ export function createSupabasePlannerWrites(write: SupabaseClient | null): Plann
     insertTask: (row) => insert("pl_tasks", row),
     updateTask: (id, changes) => update("pl_tasks", id, changes),
   };
-}
-
-/** A write's reply as Written: the row's id, or why it failed and the constraint it broke. */
-export function answer(reply: Reply): Written {
-  const failure = writeFailure(reply);
-  if (failure !== null) return { ok: false, error: failure, constraint: CONSTRAINT.exec(failure)?.[1] ?? null };
-  const id: unknown = (reply.data as { id?: unknown } | null | undefined)?.id;
-  return typeof id === "string" ? { ok: true, id } : { ok: false, error: NOT_THERE, constraint: null };
 }

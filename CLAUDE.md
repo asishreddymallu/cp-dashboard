@@ -2,7 +2,7 @@
 
 # Kernel
 
-A personal system with one user, the owner. Its first module, Practice, is a competitive-programming dashboard; the Planner comes next. Kernel was called CP Dashboard until 31 Dec 2026. The spec is `docs/SPEC.md`.
+A personal system with one user, the owner. Its first module, Practice, is a competitive-programming dashboard; then the Planner (`docs/PLANNER.md`) and Fitness and Food (`docs/FITNESS-FOOD.md`). Kernel was called CP Dashboard until 31 Dec 2026. The spec is `docs/SPEC.md`.
 
 ## Stack
 
