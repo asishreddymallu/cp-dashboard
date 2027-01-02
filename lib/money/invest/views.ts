@@ -24,6 +24,8 @@ export interface HoldingRow {
   pnlPaise: number;
   /** The day's change on the shares held; null without a previous close. */
   dayChangePaise: number | null;
+  /** The buys' charges on the shares still held, first in first out (part of the cost). */
+  chargesPaise: number;
   /** Fractions of a share a split or bonus left, to log as a dividend. */
   fractions: Position["fractions"];
 }
@@ -31,6 +33,28 @@ export interface HoldingRow {
 export interface AnnualReturn {
   kind: "xirr" | "simple";
   rate: number;
+}
+
+/** India's financial year, April to March: "FY 2026–27" runs 1 Apr 2026 to 31 Mar 2027. */
+export interface FinancialYear {
+  label: string;
+  from: string;
+  to: string;
+}
+
+/** The financial year a day ("YYYY-MM-DD") falls in. */
+export function financialYearOf(day: string): FinancialYear {
+  const year = Number(day.slice(0, 4));
+  const start = day.slice(5) >= "04-01" ? year : year - 1;
+  return { label: `FY ${start}–${String((start + 1) % 100).padStart(2, "0")}`, from: `${start}-04-01`, to: `${start + 1}-03-31` };
+}
+
+/** Brokerage and taxes paid on every buy and sell. */
+export interface ChargesPaid {
+  allTimePaise: number;
+  /** In the financial year today falls in. */
+  yearPaise: number;
+  year: FinancialYear;
 }
 
 export interface Summary {
@@ -44,6 +68,7 @@ export interface Summary {
   dayChangeDay: string | null;
   realisedPaise: number;
   dividendsPaise: number;
+  charges: ChargesPaid;
   annual: AnnualReturn | null;
   /** Symbols held with no price yet: counted at their cost. */
   unpriced: string[];
@@ -79,6 +104,7 @@ export function investmentsOf(portfolio: Portfolio, now: number): Investments {
   const dayChangeDay = changes.map((row) => row.price?.day ?? "").reduce((latest, each) => (each > latest ? each : latest), "") || null;
   const flows = cashFlows(portfolio.trades, portfolio.dividends, today, valuePaise);
   const firstBuy = portfolio.trades.find((trade) => trade.side === "buy")?.day ?? null;
+  const year = financialYearOf(today);
   return {
     holdings,
     positions,
@@ -92,6 +118,11 @@ export function investmentsOf(portfolio: Portfolio, now: number): Investments {
       dayChangeDay,
       realisedPaise: sum([...positions.values()].map((position) => position.realisedPaise)),
       dividendsPaise: sum(portfolio.dividends.map((dividend) => dividend.amountPaise)),
+      charges: {
+        allTimePaise: sum(portfolio.trades.map((trade) => trade.chargesPaise)),
+        yearPaise: sum(portfolio.trades.filter((trade) => trade.day >= year.from && trade.day <= year.to).map((trade) => trade.chargesPaise)),
+        year,
+      },
       annual: annualReturn(flows, firstBuy, now),
       unpriced: holdings.filter((row) => row.price === null).map((row) => row.symbol),
     },
@@ -143,6 +174,7 @@ function holdingRow(position: Position, info: SymbolInfo | null, price: CurrentP
     valuePaise,
     pnlPaise: valuePaise - position.costPaise,
     dayChangePaise: price && prevClose !== null ? dayChangeOf(position.quantity, price.pricePaise, prevClose, today.trades) : null,
+    chargesPaise: position.chargesPaise,
     fractions: position.fractions,
   };
 }

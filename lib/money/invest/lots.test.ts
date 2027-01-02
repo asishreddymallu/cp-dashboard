@@ -38,6 +38,40 @@ describe("mulDiv and shareOut", () => {
   });
 });
 
+describe("charges on the shares still held", () => {
+  it("keeps each lot's share of its buy's charges, first in first out", () => {
+    // Selling 20 takes the 5 and the 10, then 5 of the 20; the rest keep their charges.
+    const held = position([
+      buy("2026-08-03", 5, 20000, { chargesPaise: 100 }),
+      buy("2026-09-07", 10, 18000, { chargesPaise: 150 }),
+      buy("2026-10-05", 20, 15000, { chargesPaise: 300 }),
+      sell("2026-11-02", 20, 17000, { chargesPaise: 250 }),
+      buy("2026-12-07", 10, 16000, { chargesPaise: 200 }),
+    ]);
+    expect(held.lots.map((lot) => [lot.day, lot.quantity, lot.chargesPaise])).toEqual([
+      ["2026-10-05", 15, 225],
+      ["2026-12-07", 10, 200],
+    ]);
+    expect(held).toMatchObject({ quantity: 25, costPaise: 385425, chargesPaise: 425, realisedPaise: -15575 });
+  });
+
+  it("keeps a lot's charges through a split, and gives a bonus lot none", () => {
+    const held = position([buy("2027-01-04", 2, 10000, { chargesPaise: 30 })], [
+      action({ day: "2027-02-01", kind: "split", perHeld: 1, newShares: 5 }),
+      action({ day: "2027-03-01", kind: "bonus", perHeld: 1, newShares: 1 }),
+    ]);
+    expect(held.lots.map((lot) => [lot.quantity, lot.chargesPaise, lot.bonus])).toEqual([
+      [10, 30, false],
+      [10, 0, true],
+    ]);
+    expect(held.chargesPaise).toBe(30);
+  });
+
+  it("leaves no charges once everything is sold", () => {
+    expect(position([buy("2027-01-04", 3, 100, { chargesPaise: 7 }), sell("2027-01-05", 3, 100)]).chargesPaise).toBe(0);
+  });
+});
+
 describe("buying and selling, first in first out", () => {
   it("counts a buy's charges in its cost", () => {
     const held = position([buy("2027-01-04", 10, 28926, { chargesPaise: 1593 })]);

@@ -61,7 +61,7 @@ export function PriceStatus({ state, latest, now }: { state: PriceState; latest:
   );
 }
 
-/** The totals as stat tiles: invested, value, P&L, the day's change, and the annual return. */
+/** The totals as stat tiles: invested, value, P&L, the day's change, the annual return, and this financial year's charges. */
 export function InvestTiles({ summary, today }: { summary: Summary; today: string }) {
   const dayLabel = summary.dayChangeDay === null || summary.dayChangeDay === today ? "Today" : `On ${formatShortDay(summary.dayChangeDay)}`;
   const annual = summary.annual;
@@ -76,10 +76,12 @@ export function InvestTiles({ summary, today }: { summary: Summary; today: strin
           label={annual?.kind === "simple" ? "Return so far" : "Annual return (XIRR)"}
           value={annual ? <span className={TONE[direction(annual.rate)]}>{formatRate(annual.rate)}</span> : <span className="text-text-muted">—</span>}
         />
+        <StatTile label={`Charges paid, ${summary.charges.year.label}`} value={formatRupees(summary.charges.yearPaise)} />
       </div>
       <p className="text-xs text-text-muted">
         Booked <span className="font-mono text-text-soft">{formatSigned(summary.realisedPaise)}</span> · dividends{" "}
-        <span className="font-mono text-text-soft">{formatRupees(summary.dividendsPaise)}</span>
+        <span className="font-mono text-text-soft">{formatRupees(summary.dividendsPaise)}</span> · charges{" "}
+        <span className="font-mono text-text-soft">{formatRupees(summary.charges.allTimePaise)}</span> all time
         {annual?.kind === "simple" ? " · the yearly rate shows once your first buy is 90 days old" : ""}
         {summary.unpriced.length > 0 ? ` · no price yet for ${summary.unpriced.join(", ")}: counted at cost` : ""}
       </p>
@@ -87,7 +89,7 @@ export function InvestTiles({ summary, today }: { summary: Summary; today: strin
   );
 }
 
-/** Each holding as a row of labelled figures: six to a row from `lg`, two on a phone, so nothing scrolls sideways. */
+/** Each holding as a row of labelled figures: seven to a row from `lg`, two on a phone, so nothing scrolls sideways. */
 export function HoldingsList({ holdings, today }: { holdings: readonly HoldingRow[]; today: string }) {
   return (
     <ul className="divide-y divide-border-subtle">
@@ -100,13 +102,14 @@ export function HoldingsList({ holdings, today }: { holdings: readonly HoldingRo
               {row.price ? ` · ${priceAsOf(row.price, today)}` : " · no price yet"}
             </p>
           </div>
-          <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 lg:grid-cols-6">
+          <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 lg:grid-cols-7">
             <Figure label="Shares" value={row.quantity.toLocaleString("en-IN")} />
             <Figure label="Avg cost" value={formatRupees(row.averagePaise)} />
             <Figure label="Price" value={row.price ? formatRupees(row.price.pricePaise) : "—"} />
             <Figure label="Value" value={formatRupees(row.valuePaise)} />
             <Figure label="P&L" value={<Signed paise={row.pnlPaise} rate={row.costPaise > 0 ? row.pnlPaise / row.costPaise : null} />} />
             <Figure label="Day" value={row.dayChangePaise === null ? "—" : <Signed paise={row.dayChangePaise} />} />
+            <Figure label="Charges" value={formatRupees(row.chargesPaise)} />
           </dl>
         </li>
       ))}
