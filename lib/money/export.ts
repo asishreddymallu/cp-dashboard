@@ -1,5 +1,7 @@
 import { formatDay, istDay } from "@/lib/date";
 import { paiseDecimal } from "./amount";
+import { investmentsSheet } from "./invest/export-sheet";
+import type { Portfolio } from "./invest/model";
 import { FIRST_YEAR, KIND_NAMES, PURPOSE_NAMES, type Ledger } from "./model";
 import { outstanding } from "./stats";
 import { blank, date, money, text, writeXlsx, XLSX_TYPE, type Sheet } from "./xlsx";
@@ -12,6 +14,8 @@ import { blank, date, money, text, writeXlsx, XLSX_TYPE, type Sheet } from "./xl
  *  3. Allowance: Date, Amount, Note.
  *  4. Family loan: Date, Borrowed, Repaid, Purpose, Note, and the running
  *     Outstanding, from a "Brought forward" row when earlier movements count.
+ *  5. Investments (round 2): the period's trades, dividends, splits and
+ *     bonus issues, then the holdings at the period's end.
  * Each row belongs by its own day. Dates are India-time days, written as dates.
  */
 
@@ -40,8 +44,15 @@ export function exportFileName(scope: ExportScope, today: string): string {
   return `kernel-money-${scope.kind === "all" ? `all-${today}` : prefix(scope)}.xlsx`;
 }
 
-/** The workbook's four sheets for `scope`. */
-export function moneySheets(ledger: Ledger, scope: ExportScope): Sheet[] {
+/** The last day a scope covers, no later than today: the Investments sheet's holdings are as of it. */
+export function scopeEnd(scope: ExportScope, today: string): string {
+  const lastOfMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  const end = scope.kind === "all" ? today : scope.kind === "year" ? `${scope.year}-12-31` : lastOfMonth(Number(scope.month.slice(0, 4)), Number(scope.month.slice(5, 7)));
+  return end < today ? end : today;
+}
+
+/** The workbook's sheets for `scope`: four, and Investments when the portfolio's given. */
+export function moneySheets(ledger: Ledger, scope: ExportScope, invest?: { portfolio: Portfolio; now: number }): Sheet[] {
   const within = inScope(scope);
   const names = new Map(ledger.categories.map((category) => [category.id, category.name]));
   const expenses = new Map(ledger.spends.map((spend) => [spend.id, spend]));
@@ -93,7 +104,10 @@ export function moneySheets(ledger: Ledger, scope: ExportScope): Sheet[] {
     rows: ledger.allowances.filter((row) => within(row.day)).map((row) => [date(row.day), money(paiseDecimal(row.amountPaise)), optional(row.note)]),
   };
 
-  return [spending, credits, allowance, loanSheet(ledger, scope)];
+  const sheets = [spending, credits, allowance, loanSheet(ledger, scope)];
+  if (!invest) return sheets;
+  const endDay = scopeEnd(scope, istDay(invest.now));
+  return [...sheets, investmentsSheet(invest.portfolio, { within, endDay }, invest.now)];
 }
 
 function loanSheet(ledger: Ledger, scope: ExportScope): Sheet {
@@ -132,6 +146,7 @@ function loanSheet(ledger: Ledger, scope: ExportScope): Sheet {
 export interface ExportDeps {
   isOwner: () => Promise<boolean>;
   readLedger: () => Promise<{ ok: true; data: Ledger } | { ok: false; error: string }>;
+  readPortfolio: () => Promise<{ ok: true; data: Portfolio } | { ok: false; error: string }>;
   now: () => number;
 }
 
@@ -142,9 +157,10 @@ export async function exportMoney(params: URLSearchParams, deps: ExportDeps): Pr
   const today = istDay(deps.now());
   const scope = exportScope(params, today);
   if (scope === null) return new Response("Ask for ?month=2027-01, ?year=2027 or ?all=1, up to this month.", { status: 400, headers });
-  const ledger = await deps.readLedger();
+  const [ledger, portfolio] = await Promise.all([deps.readLedger(), deps.readPortfolio()]);
   if (!ledger.ok) return new Response(`Couldn't read your money: ${ledger.error}`, { status: 502, headers });
-  const bytes = writeXlsx(moneySheets(ledger.data, scope));
+  if (!portfolio.ok) return new Response(`Couldn't read your investments: ${portfolio.error}`, { status: 502, headers });
+  const bytes = writeXlsx(moneySheets(ledger.data, scope, { portfolio: portfolio.data, now: deps.now() }));
   return new Response(new Blob([bytes.slice().buffer], { type: XLSX_TYPE }), {
     headers: { ...headers, "content-type": XLSX_TYPE, "content-disposition": `attachment; filename="${exportFileName(scope, today)}"` },
   });

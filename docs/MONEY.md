@@ -1,6 +1,6 @@
 # Kernel Money spec
 
-Jan 1, 2027. Money is Kernel's fourth module, after Practice (`docs/SPEC.md`), the Planner (`docs/PLANNER.md`) and Fitness and Food (`docs/FITNESS-FOOD.md`). Round 1, built here, is **Spending** (it replaces the planned "Ledger" app) and the **Family loan**. Round 2 is **Investments**, right after round 1 merges. This file records the approved plan, what was built, and what round 2 will need. UI rules are in `docs/DESIGN.md`.
+Jan 1, 2027. Money is Kernel's fourth module, after Practice (`docs/SPEC.md`), the Planner (`docs/PLANNER.md`) and Fitness and Food (`docs/FITNESS-FOOD.md`). Round 1, built here, is **Spending** (it replaces the planned "Ledger" app) and the **Family loan**. Round 2, **Investments**, is built too (see its section). This file records the approved plans and what was built in each round. UI rules are in `docs/DESIGN.md`.
 
 ## Shape
 
@@ -95,12 +95,78 @@ Migration `20270105100000_mn_money.sql`. It only adds tables, with nothing seede
 - amounts as real numbers written from exact decimal text (formatted `"₹"#,##0.00`);
 - a bold, frozen header row and set column widths.
 
-## Round 2: Investments (next; not built)
+## Round 2: Investments (built 2 Jan 2027)
 
-Round 2 starts right after round 1 merges, with its own plan.
+You log each buy and sell of NSE stocks and ETFs, and splits, bonus issues and dividends. Kernel fetches prices on a schedule and shows each holding's value, profit and loss, the allocation, the value over time and the annual return. **Tracking only:** Kernel places no orders and gives no advice.
 
-- **What it does:** you log each buy and sell of NSE stocks and ETFs (date, quantity, price). Kernel fetches current prices on a schedule and shows each holding's value, profit and loss, the allocation, and returns over time.
-- **Tracking only:** no orders and no advice.
-- **Prices, stage 1:** a free price source, to be researched and tested in round 2's plan.
-- **Prices, stage 2 (optional):** ICICI Direct's Breeze API.
-- **Round 1's hook:** a family-loan borrowing with purpose `investing` is where a loan links to the investments it paid for. Round 2 adds that link (an `investment_id`, or a table of links) with no rework of round 1.
+### Decisions (the owner, 2 Jan 2027)
+
+1. **First in, first out.** India's tax rules sell demat shares oldest first, and brokers' statements (ICICI Direct's too) do the same, so Kernel's realised profit and average cost match them. A buy's charges add to its cost; a sell's come off what it brought in.
+2. **Dividends stay in Investments.** They count in the returns, never as income in Spending's "Left".
+3. **Trades go in quick entry**, as a sixth tab, Trade (no new shortcut), and on the Investments page's Log trade button.
+4. **The annual return** is XIRR once the first buy is 90 days old; before that, the simple return, labelled "Return so far".
+5. **No new dependencies.** Recharts draws the chart; fflate, already here, unzips NSE's files.
+6. **The symbol lists load on the first run after a deploy**, whatever the hour, so trades can be logged at once.
+
+### Price sources (tested 2 Jan 2027, from a Vercel function in `bom1`)
+
+| Source | From Vercel `bom1` | Use |
+|---|---|---|
+| NSE's daily price file (bhavcopy), `nsearchives.nseindia.com` | 200, three runs | **Primary:** each trading day's official close. Published at about 16:35; a day with no file had no trading. Since 8 July 2024 the "UDiFF" zip, before it the older `cmDDMONYYYYbhav.csv.zip`: Kernel reads both |
+| NSE's symbol lists (`EQUITY_L.csv`, `eq_etfseclist.csv`) | 200 | What a trade's symbol is checked against: about 2,670 stocks and 370 ETFs |
+| Yahoo's chart endpoint (`query1.finance.yahoo.com/v8/finance/chart/RELIANCE.NS`) | 200 with any user agent; 40 symbols back to back all 200 in 5.1 s | **Fallback**, and prices during the day. Unofficial and undocumented: it can change or refuse without notice |
+| NSE's website and live quote API | 403 | Refuses cloud servers: not used |
+
+Yahoo's closes matched NSE's to the paisa (RELIANCE 1230.70, NIFTYBEES 289.26, TCS 2506.00). From this machine Yahoo answered 429 to browser and curl user agents, and 200 to Kernel's own. `GET /api/probe/prices` (owner only) checks both sources answer from where it runs.
+
+**Stage 2 (optional, not built):** ICICI Direct's Breeze API (live prices and demat holdings, read-only, with a daily session token). The closes and quotes tables take `breeze` as a source, and the run's price reading is one small module (`lib/money/invest/yahoo.ts`) a Breeze reader can sit beside.
+
+### Tables
+
+Migration `20270106100000_mn_investments.sql`: owner-read, service_role-written, nothing seeded but the price run's one state row.
+
+| Table | Holds |
+|---|---|
+| `mn_symbols` | NSE's lists: symbol, ISIN, name, stock or ETF, series, still listed. A symbol that leaves the lists stays, unlisted; renaming one carries its trades and prices with it |
+| `mn_trades` | A buy or sell: id made where it's typed, day, symbol, whole shares (1 to 1 crore), price of one in paise (to ₹10 lakh), charges (to ₹1 lakh), note, and the family-loan borrowing that paid for a buy |
+| `mn_corporate_actions` | A split (every `per_held` become `new_shares`: 1 → 5, or 10 → 1) or bonus issue (`new_shares` more for every `per_held`), from its ex-date; one of each kind per symbol per day |
+| `mn_dividends` | Symbol, day, amount, note |
+| `mn_closes` | Each trading day's close per symbol, as traded (never adjusted for later splits), from NSE, Yahoo or later Breeze |
+| `mn_quotes` | The latest price during market hours, with the previous close and when it traded |
+| `mn_market_days` | Each day NSE's file was looked for: open, or shut |
+| `mn_price_state` | The run's lease, the last run and its error, the last that went through, and when the symbol lists were read |
+
+**The server enforces** (`lib/money/invest/change.ts`): a symbol NSE lists; no future days; after any change (a trade saved or deleted, a split or bonus added or removed), no sell of more shares than were held that day; a buy's loan is an investing borrowing, and that borrowing can't become "other" or be deleted while a buy names it.
+
+### The numbers
+
+- **Lots** (`lib/money/invest/lots.ts`): each buy is a lot. A sell takes the oldest shares first, and its share of each lot's cost in whole paise (exact past 2^53), so the paise always add up. Within a day, splits and bonuses come first (the ex-date opens the day), then buys, then sells.
+- **Splits** scale every lot's shares, keeping its cost and day. **Bonus issues** add a lot that cost nothing, dated the ex-date, after the lots held, as tax counts them. The company allots on the whole holding, so the total is rounded down once and shared over the lots by largest remainder; a fraction is paid in cash (log it as a dividend). A lot a consolidation leaves with no whole share books its cost as a loss until that cash is logged.
+- **Average cost** is the cost of the shares held over their number. **P&L** is value less that cost; **booked** profit is the sells'. A holding with no price yet counts at its cost, and says so.
+- **Today's change** is the move from the previous close on the shares held through the day, plus each share bought that day from its own price and each sold up to its sale price; when the market's shut it's the last trading day's, labelled "On Fri 1 Jan". On a split's or bonus's ex-date, NSE's previous close is scaled to the new share count (Yahoo's comes adjusted).
+- **Value over time** is each trading day's shares at that day's close (the last one before when a symbol didn't trade), and today's at the latest prices, beside what the shares held cost.
+- **The loan's money:** the shares still held from buys a borrowing paid for (bonus shares keep their lot's loan), at cost and at today's prices.
+
+### Prices on a schedule (`/api/sync/prices`)
+
+pg_cron posts every 15 minutes (at :07, :22, :37 and :52, clear of the other syncs) with the cron secret; the route's address lives in Vault as `invest_prices_url`. A 90-second lease keeps one run at a time. What's due, by India time (`lib/money/invest/schedule.ts`):
+
+- **Every run:** NSE's symbol lists when they were never read (so the first run after a deploy) or are a week old; then up to 8 earlier days' files still missing, a second apart, newest first, from each symbol's first trade. A day read before a trade in a symbol was logged for it is read again once. A day whose file fails is passed over (the older ones still come), two failures in a row leave the rest for the next run, and an earlier day's failure never makes today's prices stale.
+- **Weekdays 09:15–15:45:** Yahoo's price of each holding, at most 50, stopping at a 429.
+- **15:45–16:30:** Yahoo's close, until NSE's is out.
+- **From 16:30:** NSE's file for the day, until it's read. None by 23:00 and no close from Yahoo either: the market was shut.
+
+Every logged buy also fetches its symbol's price once the reply has gone, so a new holding never waits for the next run. **"As of"** shows on every price; a **warning** shows when the last run failed (with its error), when none has gone through for 45 minutes, or when none ever has.
+
+### Pages
+
+- **Investments (`/investments`)**, under Money: the price status, Download everything and **Log trade**; the tiles; every holding; Allocation beside Value over time; Trades; Dividends beside Splits and bonus issues. Every row edits in place and deletes with Undo.
+- **Today:** an **Investments** card under Spending: the value, the day's change and P&L, and a warning when prices may be out of date.
+- **Family loan:** beside Outstanding, what the loan's investments are worth now and what they cost.
+- **Excel download:** a fifth sheet, **Investments**: the period's trades (Date, Symbol, Name, Type, Shares, Price, Charges, Amount, Paid with), dividends and splits or bonuses by day, then the holdings at the period's end: at the latest prices for a period that runs to today, otherwise at each symbol's last close on or before its last day.
+
+### Known limits
+
+- **Weekend sessions:** NSE's rare Saturday or Sunday sessions get no prices, as the schedule runs on weekdays.
+- **A day recorded as shut** (no file by 23:00, or a 404 for an earlier day) isn't looked at again.
+- **Undo** puts a deleted trade back in its place among the day's; a trade whose day or price is edited keeps its place too.

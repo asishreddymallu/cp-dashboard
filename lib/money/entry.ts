@@ -13,15 +13,18 @@ import { normaliseRemarks, type TaggedRemark } from "./tagger";
 /** The browser event the Log buttons send, and the dialog listens for; its detail may name the tab. */
 export const OPEN_MONEY_ENTRY = "kernel:money-entry";
 
-/** Quick entry's tabs: what the line logs. */
-export const ENTRY_MODES = ["spend", "credit", "allowance", "borrowed", "repaid"] as const;
+/** Quick entry's tabs: what the line logs, and Trade (Investments), which has its own fields. */
+export const ENTRY_MODES = ["spend", "credit", "allowance", "borrowed", "repaid", "trade"] as const;
 export type EntryMode = (typeof ENTRY_MODES)[number];
+/** The tabs that log one line. */
+export type LineMode = Exclude<EntryMode, "trade">;
 export const ENTRY_MODE_NAMES: Readonly<Record<EntryMode, string>> = {
   spend: "Spend",
   credit: "Credit",
   allowance: "Allowance",
   borrowed: "Borrowed",
   repaid: "Repaid",
+  trade: "Trade",
 };
 
 /** The tab an open event names, or Spend. */

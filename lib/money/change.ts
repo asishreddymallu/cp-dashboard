@@ -206,6 +206,7 @@ async function owedAfter(deps: MoneyChangeDeps, change: { row?: { id: string; ki
   return { ok: true as const, owed: all.reduce((total, move) => total + (move.kind === "borrowed" ? move.amountPaise : -move.amountPaise), 0) };
 }
 
+const FUNDS_BUYS = "Buys on Investments say this borrowing paid for them: change those first.";
 const OVERPAID = (owed: number) => `That's more than you owe: it would leave ${formatRupees(-owed)} repaid past the loan.`;
 
 /** A family loan movement, new or changed: what's owed can't go below zero. */
@@ -218,6 +219,11 @@ export async function saveLoanMove(input: unknown, deps: MoneyChangeDeps): Promi
   const after = await owedAfter(deps, { row: move });
   if (!after.ok) return after;
   if (after.owed < 0) return { ok: false, error: OVERPAID(after.owed) };
+  if (move.purpose !== "investing") {
+    const funded = await deps.writes.fundedBuys(move.id);
+    if (!funded.ok) return funded;
+    if (funded.count > 0) return { ok: false, error: FUNDS_BUYS };
+  }
   const row = { id: move.id, day: move.day, kind: move.kind, amount_paise: move.amountPaise, purpose: move.purpose, note: move.note, updated_at: deps.now().toISOString() };
   return settle(await deps.writes.upsertLoanMove(row), TAG);
 }
@@ -229,7 +235,8 @@ export async function deleteLoanMove(input: unknown, deps: MoneyChangeDeps): Pro
   const after = await owedAfter(deps, { removing: parsed.data.id });
   if (!after.ok) return after;
   if (after.owed < 0) return { ok: false, error: "Without this borrowing, your repayments would be more than you owe: change those first." };
-  return settle(await deps.writes.deleteLoanMove(parsed.data.id), TAG);
+  const explain = (constraint: string) => (constraint === "mn_trades_loan_id_fkey" ? FUNDS_BUYS : null);
+  return settle(await deps.writes.deleteLoanMove(parsed.data.id), TAG, explain);
 }
 
 export async function renameCategory(input: unknown, deps: MoneyChangeDeps): Promise<Change> {

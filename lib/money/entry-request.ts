@@ -1,5 +1,5 @@
 import { formatRupees } from "./amount";
-import { draftSpends, type DraftOverride, type EntryMode, type SpendDraft } from "./entry";
+import { draftSpends, type DraftOverride, type LineMode, type SpendDraft } from "./entry";
 import type { Category, Kind, Purpose } from "./model";
 import { parseAmountLine, parseSpendLine } from "./parse";
 
@@ -44,7 +44,7 @@ function spendRequest(form: EntryForm, tag: (remarks: string) => string | null, 
 }
 
 /** The change a tab's line makes, or why it can't yet. */
-export function entryRequest(mode: EntryMode, form: EntryForm, tag: (remarks: string) => string | null, categories: readonly Category[]): EntryRequest {
+export function entryRequest(mode: LineMode, form: EntryForm, tag: (remarks: string) => string | null, categories: readonly Category[]): EntryRequest {
   if (mode === "spend") return spendRequest(form, tag, categories);
   const parsed = parseAmountLine(form.line, mode === "credit");
   if (!parsed.ok) return { ok: false, error: parsed.error, focus: "line" };

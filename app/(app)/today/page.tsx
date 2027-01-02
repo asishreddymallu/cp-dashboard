@@ -13,12 +13,15 @@ import { PicksCard, PicksSkeleton } from "@/components/today/picks-card";
 import { UpsolveCard, UpsolveSkeleton } from "@/components/today/upsolve-card";
 import { TodayWorkoutCard } from "@/components/fitness/today-workout-card";
 import { TodayMealsCard } from "@/components/food/today-meals-card";
+import { TodayInvestmentsCard } from "@/components/money/today-investments-card";
 import { TodaySpendingCard } from "@/components/money/today-spending-card";
 import { Card } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { loadSessions, loadSplit } from "@/lib/fitness/load";
 import { dayView } from "@/lib/fitness/today";
 import { loadDayChecks, loadFoodPlan } from "@/lib/food/load";
+import { loadPortfolio } from "@/lib/money/invest/load";
+import { investmentsOf } from "@/lib/money/invest/views";
 import { loadLedger } from "@/lib/money/load";
 import { monthOf, monthStats } from "@/lib/money/stats";
 import { assembleView } from "@/lib/contests/live";
@@ -92,7 +95,7 @@ export default function TodayPage() {
             <Upcoming />
           </Suspense>
         </div>
-        {/* Fitness, Food and Money beside the upcoming rounds: today's workout, today's meals, then spending. */}
+        {/* Fitness, Food and Money beside the upcoming rounds: today's workout, today's meals, spending, then investments. */}
         <div className="flex min-w-0 flex-[2_1_20rem] flex-col gap-6">
           <Suspense fallback={<SmallCardSkeleton title="Today's workout" />}>
             <Workout />
@@ -102,6 +105,9 @@ export default function TodayPage() {
           </Suspense>
           <Suspense fallback={<SmallCardSkeleton title="Spending" />}>
             <Spending />
+          </Suspense>
+          <Suspense fallback={<SmallCardSkeleton title="Investments" />}>
+            <InvestmentsToday />
           </Suspense>
         </div>
       </div>
@@ -173,6 +179,27 @@ async function Spending() {
   }
   const today = ledger.data.spends.filter((spend) => spend.day === day);
   return <TodaySpendingCard month={monthStats(ledger.data, monthOf(day))} today={today} />;
+}
+
+/** The portfolio, read with the session (RLS), and the clock, read once the request has started. */
+async function readInvestments() {
+  const supabase = await createClient();
+  const now = Date.now();
+  return { now, portfolio: await loadPortfolio(supabase) };
+}
+
+/** The portfolio's value and the day's change. */
+async function InvestmentsToday() {
+  const { now, portfolio } = await readInvestments();
+  if (!portfolio.ok) {
+    return (
+      <Card title="Investments">
+        <LoadError error={`Couldn't read your investments: ${portfolio.error}`} />
+      </Card>
+    );
+  }
+  const { holdings, summary } = investmentsOf(portfolio.data, now);
+  return <TodayInvestmentsCard summary={summary} state={portfolio.data.state} held={holdings.length} now={now} />;
 }
 
 function SmallCardSkeleton({ title }: { title: string }) {

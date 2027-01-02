@@ -77,6 +77,8 @@ export interface MoneyWrites {
   loanMoves(): Promise<Found<{ rows: { id: string; kind: LoanKind; amount_paise: number }[] }>>;
   upsertLoanMove(row: LoanRow): Promise<Written>;
   deleteLoanMove(id: string): Promise<Written>;
+  /** How many buys name the borrowing as what paid for them (Investments). */
+  fundedBuys(loanId: string): Promise<Found<{ count: number }>>;
 }
 
 type Reply = { data: unknown; error: { message?: string } | null; status: number };
@@ -128,6 +130,10 @@ export function createSupabaseMoneyWrites(write: SupabaseClient | null): MoneyWr
     },
     upsertLoanMove: async (row) => answer(await write.from("mn_family_loan").upsert(row, { onConflict: "id" }).select("id").single()),
     deleteLoanMove: async (id) => first(await write.from("mn_family_loan").delete().eq("id", id).select("id")),
+    async fundedBuys(loanId) {
+      const reply = await write.from("mn_trades").select("id", { count: "exact", head: true }).eq("loan_id", loanId);
+      return refusedRead(reply) ?? { ok: true, count: reply.count ?? 0 };
+    },
   };
 }
 
@@ -151,5 +157,6 @@ function noMoneyWrites(): MoneyWrites {
     loanMoves: unread,
     upsertLoanMove: none,
     deleteLoanMove: none,
+    fundedBuys: unread,
   };
 }

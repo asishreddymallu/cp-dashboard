@@ -42,6 +42,7 @@ const NAV_SECTIONS = [
     label: "Money",
     items: [
       { href: "/spending", label: "Spending" },
+      { href: "/investments", label: "Investments" },
       { href: "/family-loan", label: "Family loan" },
     ],
   },

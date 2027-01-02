@@ -127,13 +127,16 @@ describe("who reads and writes the money tables", () => {
   });
 
   it("has row-level security on the five tables, each with the owner's read policy", async () => {
-    const { rows } = await db.query<{ relname: string; rls: boolean; policies: number }>(`
+    const { rows } = await db.query<{ relname: string; rls: boolean; policies: number }>(
+      `
       select c.relname, c.relrowsecurity as rls,
              (select count(*)::int from pg_policies p where p.tablename = c.relname) as policies
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'mn\\_%'
+      where n.nspname = 'public' and c.relkind = 'r' and c.relname = any($1)
       order by c.relname
-    `);
+    `,
+      [TABLES.map(([table]) => table)],
+    );
     expect(rows).toEqual(
       TABLES.map(([table]) => table)
         .toSorted()

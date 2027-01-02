@@ -74,6 +74,7 @@ describe("the money writes", () => {
     const writes = createSupabaseMoneyWrites(null);
     expect(await writes.deleteSpend("s1")).toEqual({ ok: false, error: NO_SECRET_KEY, constraint: null });
     expect(await writes.loanMoves()).toEqual({ ok: false, error: NO_SECRET_KEY });
+    expect(await writes.fundedBuys("l1")).toEqual({ ok: false, error: NO_SECRET_KEY });
   });
 });
 
@@ -120,6 +121,7 @@ describe("each money write", () => {
       on("GET", "mn_family_loan", () => jsonResponse([{ id: "l1", kind: "borrowed", amount_paise: 100 }])),
       on("POST", "mn_family_loan", () => jsonResponse({ id: "r1" }, 201)),
       on("DELETE", "mn_family_loan", () => jsonResponse([{ id: "r1" }])),
+      on("HEAD", "mn_trades", () => new Response(null, { status: 200, headers: { "content-range": "*/2" } })),
     );
     const writes = createSupabaseMoneyWrites(supabase);
     expect(await writes.upsertCredit({ ...row, reason: "movie", repays_id: null })).toEqual({ ok: true, id: "r1" });
@@ -130,6 +132,7 @@ describe("each money write", () => {
     expect(await writes.loanMoves()).toEqual({ ok: true, rows: [{ id: "l1", kind: "borrowed", amount_paise: 100 }] });
     expect(await writes.upsertLoanMove({ ...row, kind: "repaid", purpose: null, note: null })).toEqual({ ok: true, id: "r1" });
     expect(await writes.deleteLoanMove("r1")).toEqual({ ok: true, id: "r1" });
+    expect(await writes.fundedBuys("l1")).toEqual({ ok: true, count: 2 });
   });
 
   it("pass a refused read on", async () => {

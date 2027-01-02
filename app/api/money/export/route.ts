@@ -1,5 +1,6 @@
 import { getOwnerSession } from "@/lib/auth/session";
 import { exportMoney } from "@/lib/money/export";
+import { loadPortfolio } from "@/lib/money/invest/load";
 import { loadLedger } from "@/lib/money/load";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,6 +13,7 @@ export async function GET(request: Request): Promise<Response> {
   return exportMoney(new URL(request.url).searchParams, {
     isOwner: async () => (await getOwnerSession()) !== null,
     readLedger: async () => loadLedger(await createClient()),
+    readPortfolio: async () => loadPortfolio(await createClient()),
     now: () => Date.now(),
   });
 }
