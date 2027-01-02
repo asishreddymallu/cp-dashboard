@@ -60,6 +60,8 @@ export function MoneyEntry({ readData, actions, trade }: MoneyEntryProps) {
   const idPrefix = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const lineInput = useRef<HTMLInputElement>(null);
+  /** Each read's number: a reply that isn't the latest read's (an earlier opening's, or the tab you left) is dropped. */
+  const latestRead = useRef(0);
   const [mode, setMode] = useState<EntryMode>("spend");
   const [line, setLine] = useState("");
   const [today, setToday] = useState("");
@@ -79,19 +81,21 @@ export function MoneyEntry({ readData, actions, trade }: MoneyEntryProps) {
 
   /** Reads what a tab needs: always on opening (`fresh`), and on switching to a tab whose data isn't read yet. */
   function readFor(next: EntryMode, fresh: boolean) {
+    if (!fresh && (next === "trade" ? tradeData : data) !== null) return;
+    latestRead.current += 1;
+    const read = latestRead.current;
+    const current = () => read === latestRead.current;
     if (next === "trade") {
-      if (!fresh && tradeData !== null) return;
       setTradeData(null);
       trade.readData().then(
-        (reply) => (reply.ok ? setTradeData(reply.data) : setError(reply.error)),
-        () => setError("Couldn't reach Kernel for your holdings."),
+        (reply) => current() && (reply.ok ? setTradeData(reply.data) : setError(reply.error)),
+        () => current() && setError("Couldn't reach Kernel for your holdings."),
       );
       return;
     }
-    if (!fresh && data !== null) return;
     readData().then(
-      (reply) => (reply.ok ? setData(reply.data) : setError(reply.error)),
-      () => setError("Couldn't reach Kernel for your categories."),
+      (reply) => current() && (reply.ok ? setData(reply.data) : setError(reply.error)),
+      () => current() && setError("Couldn't reach Kernel for your categories."),
     );
   }
 

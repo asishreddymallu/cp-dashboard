@@ -22,6 +22,8 @@ export interface TradeRow {
   note: string | null;
   loan_id: string | null;
   updated_at: string;
+  /** Only when Undo puts a deleted trade back: it keeps its place among the day's. */
+  created_at?: string;
 }
 
 export interface ActionRow {

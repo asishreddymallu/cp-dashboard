@@ -35,6 +35,10 @@ const MIN_EQUITIES = 1000;
 const MIN_ETFS = 50;
 /** The most Yahoo is asked in one run. */
 const MAX_YAHOO = 50;
+/** How long one step asks Yahoo before leaving the rest to the next run: the route has 60 s in all. */
+const YAHOO_BUDGET_MS = 30_000;
+/** Earlier days' files that fail in a row before the rest wait for the next run: NSE is likely down. */
+const HISTORY_FAILURES = 2;
 
 /** NSE's day files are about 200 KB zipped and 650 KB unzipped: anything far past that isn't one. */
 const MAX_FILE_BYTES = 20_000_000;
@@ -85,10 +89,16 @@ function heldSymbols(inputs: RunInputs): string[] {
   return [...replayed.positions.values()].filter((position) => position.quantity > 0).map((position) => position.symbol).toSorted();
 }
 
+/**
+ * Records the run. Any step's error is kept and makes the reply not ok; but
+ * only the current prices' steps make the pages' prices stale: an earlier
+ * day's file that failed leaves today's prices as good as they were.
+ */
 async function finish(deps: PriceRunDeps, steps: Record<string, StepResult>, symbolsAt: number | null): Promise<PriceRun> {
-  const errors = Object.entries(steps).flatMap(([step, result]) => (result.error ? [`${step}: ${result.error}`] : []));
-  const error = errors.length > 0 ? errors.join(" · ") : null;
-  const saved = await deps.store.finishRun({ at: deps.now, ok: error === null, error, summary: steps, symbolsAt });
+  const failed = Object.entries(steps).filter(([, result]) => result.error);
+  const error = failed.length > 0 ? failed.map(([step, result]) => `${step}: ${result.error}`).join(" · ") : null;
+  const current = failed.every(([step]) => step === "history");
+  const saved = await deps.store.finishRun({ at: deps.now, ok: current, error, summary: steps, symbolsAt });
   const all = saved.ok ? error : [error, `saving the run: ${saved.error}`].filter(Boolean).join(" · ");
   return all ? { status: "done", ok: false, error: all, steps } : { status: "done", ok: true, steps };
 }
@@ -113,7 +123,12 @@ async function refreshSymbols(deps: PriceRunDeps): Promise<StepResult> {
 async function charts(deps: PriceRunDeps, symbols: readonly string[]) {
   const found: { symbol: string; chart: Extract<ReturnType<typeof parseYahooChart>, { ok: true }>["chart"] }[] = [];
   const problems: string[] = [];
+  const started = Date.now();
   for (const symbol of symbols.slice(0, MAX_YAHOO)) {
+    if (Date.now() - started > YAHOO_BUDGET_MS) {
+      problems.push("Yahoo was slow: the rest wait for the next run.");
+      break;
+    }
     try {
       const reply = await get(deps, yahooChartUrl(symbol));
       if (reply.status === 429) {
@@ -197,13 +212,22 @@ async function readOfficial(deps: PriceRunDeps, today: string, traded: ReadonlyS
   return marked.ok ? { closes: file.closes.size } : { error: marked.error };
 }
 
+/** Earlier days' files, newest first. A day that fails is passed over, so it never holds up the older ones. */
 async function readHistory(deps: PriceRunDeps, days: readonly string[], traded: ReadonlySet<string>): Promise<StepResult> {
   let read = 0;
   let shut = 0;
+  const errors: string[] = [];
+  let inARow = 0;
   for (const [index, day] of days.entries()) {
     if (index > 0) await deps.pause(BETWEEN_FILES_MS);
     const file = await readFile(deps, day, traded);
-    if (file.kind === "error") return { days: read, shut, error: file.error };
+    if (file.kind === "error") {
+      errors.push(file.error);
+      inARow += 1;
+      if (inARow >= HISTORY_FAILURES) break;
+      continue;
+    }
+    inARow = 0;
     const saved = file.kind === "read" ? await deps.store.saveCloses(closeRows(file.closes, day), deps.now) : { ok: true as const };
     if (!saved.ok) return { days: read, shut, error: saved.error };
     // A past weekday with no file had no trading.
@@ -212,5 +236,5 @@ async function readHistory(deps: PriceRunDeps, days: readonly string[], traded: 
     if (file.kind === "read") read += 1;
     else shut += 1;
   }
-  return { days: read, shut };
+  return errors.length > 0 ? { days: read, shut, error: errors.join(" ") } : { days: read, shut };
 }

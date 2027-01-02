@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { istDayAt } from "@/lib/date";
 import { EMPTY_PORTFOLIO, type Portfolio, type Trade } from "./model";
-import { allocationOf, investmentsOf, loanFundedValue, valueOverTime } from "./views";
+import { adjustedPrevClose, allocationOf, dayChangeOf, investmentsOf, loanFundedValue, valueOverTime } from "./views";
 
 const NOW = istDayAt("2027-01-06", 12, 0); // Wed 6 Jan
 const trade = (fields: Partial<Trade> & Pick<Trade, "id" | "day" | "symbol" | "side" | "quantity" | "pricePaise">): Trade => ({ chargesPaise: 0, note: null, loanId: null, createdAt: 0, ...fields });
@@ -100,5 +100,40 @@ describe("loanFundedValue", () => {
   it("values the loan's shares still held: cost and worth now", () => {
     // 5 of the 10 loan-bought NIFTYBEES were sold first in, first out; 5 remain.
     expect(loanFundedValue(investmentsOf(PORTFOLIO, NOW))).toEqual({ costPaise: 140500, valuePaise: 5 * 29500 });
+  });
+});
+
+describe("the day's change", () => {
+  const close = (prevClosePaise: number | null, at: number | null = null) => ({ symbol: "RELIANCE", pricePaise: 25000, prevClosePaise, day: "2027-03-01", at, source: "nse" as const });
+  const split = { id: "a", symbol: "RELIANCE", day: "2027-03-01", kind: "split" as const, perHeld: 1, newShares: 5, note: null };
+  const bonus = { ...split, kind: "bonus" as const, perHeld: 1, newShares: 1 };
+
+  it("scales NSE's previous close to the ex-date's shares, but not Yahoo's, which is adjusted", () => {
+    expect(adjustedPrevClose(close(124000), [split])).toBe(24800);
+    expect(adjustedPrevClose(close(124000), [bonus])).toBe(62000);
+    expect(adjustedPrevClose(close(124000), [])).toBe(124000);
+    expect(adjustedPrevClose(close(24800, istDayAt("2027-03-01", 11, 0)), [split])).toBe(24800);
+    expect(adjustedPrevClose(close(null), [split])).toBeNull();
+  });
+
+  it("measures shares bought today from their price, and shares sold today to theirs", () => {
+    const today = (side: "buy" | "sell", quantity: number, pricePaise: number) => trade({ id: `${side}${quantity}`, day: "2027-03-01", symbol: "RELIANCE", side, quantity, pricePaise });
+    // 10 held through the day (+₹5 each), 2 bought at ₹252 (−₹2 each), 3 sold at ₹251 (+₹6 each from ₹245).
+    expect(dayChangeOf(12, 25000, 24500, [today("buy", 2, 25200), today("sell", 3, 25100)])).toBe(10 * 500 + 2 * -200 + 3 * 600);
+    expect(dayChangeOf(10, 25000, 24500, [])).toBe(5000);
+  });
+
+  it("on a split's ex-date, shows the move and not the split as a loss", () => {
+    const portfolio: Portfolio = {
+      ...EMPTY_PORTFOLIO,
+      trades: [trade({ id: "r", day: "2027-02-01", symbol: "RELIANCE", side: "buy", quantity: 2, pricePaise: 120000 })],
+      actions: [split],
+      closes: [
+        { symbol: "RELIANCE", day: "2027-02-26", closePaise: 124000, source: "nse" },
+        { symbol: "RELIANCE", day: "2027-03-01", closePaise: 25000, source: "nse" },
+      ],
+    };
+    const row = investmentsOf(portfolio, istDayAt("2027-03-01", 18, 0)).holdings[0];
+    expect(row).toMatchObject({ quantity: 10, dayChangePaise: 10 * (25000 - 24800) });
   });
 });

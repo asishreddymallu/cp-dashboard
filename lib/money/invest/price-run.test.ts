@@ -177,12 +177,32 @@ describe("runPrices", () => {
     expect(store.saved.closes).toEqual([{ symbol: "RELIANCE", day: "2027-01-04", closePaise: 124000, source: "nse" }]);
   });
 
-  it("stops filling in at NSE's first failure, keeping what it read", async () => {
-    const store = fakeStore({ trades: [buy("RELIANCE", "2027-01-04", 0)] });
-    const { fetchFn } = fakeFetch({ "20270105_F_0000": () => new Response("busy", { status: 503 }) });
+  it("passes over an earlier day that fails, reads the older ones, and keeps today's prices fresh", async () => {
+    const store = fakeStore({ trades: [buy("RELIANCE", "2027-01-01", 0)] });
+    const { fetchFn } = fakeFetch({
+      "20270105_F_0000": () => new Response("busy", { status: 503 }),
+      "20270101_F_0000": () => new Response(bhavZip([udiffRow("RELIANCE", "1230.70")])),
+    });
     const run = await runPrices(deps(store, fetchFn, istDayAt("2027-01-06", 2, 7)));
-    expect(run).toMatchObject({ ok: false, error: "history: NSE answered 503 for 2027-01-05." });
-    expect(store.saved.runs[0]?.ok).toBe(false);
+    expect(run).toMatchObject({ ok: false, error: "history: NSE answered 503 for 2027-01-05.", steps: { history: { days: 1, shut: 1 } } });
+    expect(store.saved.closes).toEqual([{ symbol: "RELIANCE", day: "2027-01-01", closePaise: 123070, source: "nse" }]);
+    // The run still counts as going through: only an earlier day failed.
+    expect(store.saved.runs[0]).toMatchObject({ ok: true, error: "history: NSE answered 503 for 2027-01-05." });
+  });
+
+  it("leaves the rest of the history for the next run after two failures in a row", async () => {
+    const store = fakeStore({ trades: [buy("RELIANCE", "2026-12-28", 0)] });
+    const { fetchFn, asked } = fakeFetch({ "nsearchives": () => new Response("busy", { status: 503 }) });
+    await runPrices(deps(store, fetchFn, istDayAt("2027-01-06", 2, 7)));
+    expect(asked).toHaveLength(2);
+    expect(store.saved.runs[0]?.ok).toBe(true);
+  });
+
+  it("counts a failed step for today's prices as a failed run", async () => {
+    const store = fakeStore({ trades: [buy("RELIANCE", "2027-01-05")], marketDays: new Map([["2027-01-04", { day: "2027-01-04", open: true, fetchedAt: 1 }]]) });
+    const { fetchFn } = fakeFetch({ "20270105_F_0000": () => new Response("busy", { status: 503 }) });
+    await runPrices(deps(store, fetchFn, istDayAt("2027-01-05", 16, 37)));
+    expect(store.saved.runs[0]).toMatchObject({ ok: false, error: "official: NSE answered 503 for 2027-01-05." });
   });
 
   it("refuses a file far larger than a day's prices, without unzipping it", async () => {

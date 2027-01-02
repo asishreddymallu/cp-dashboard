@@ -62,6 +62,8 @@ const tradeInput = z
       .max(MAX_CHARGES_PAISE, { error: `Charges are at most ${formatRupees(MAX_CHARGES_PAISE)}.` }),
     note,
     loanId: id.nullable(),
+    /** When it was first written (ms): Undo sends it, so a restored trade keeps its place among the day's. */
+    createdAt: z.number().int().positive().optional(),
   })
   .refine((trade) => trade.loanId === null || trade.side === "buy", { error: "Only a buy is paid for by the family loan." });
 
@@ -138,7 +140,8 @@ export async function saveTrade(input: unknown, deps: InvestChangeDeps): Promise
   const history = await deps.writes.history();
   if (!history.ok) return history;
   const kept = history.trades.find((each) => each.id === trade.id);
-  const changed: Trade = { ...trade, createdAt: kept?.createdAt ?? deps.now().getTime() };
+  const createdAt = trade.createdAt ?? kept?.createdAt ?? deps.now().getTime();
+  const changed: Trade = { ...trade, createdAt };
   const refused = checkHistory(history, { trades: [...history.trades.filter((each) => each.id !== trade.id), changed] }, "That's more than you held");
   if (refused) return refused;
   const row = {
@@ -152,6 +155,7 @@ export async function saveTrade(input: unknown, deps: InvestChangeDeps): Promise
     note: trade.note,
     loan_id: trade.loanId,
     updated_at: deps.now().toISOString(),
+    ...(trade.createdAt === undefined ? {} : { created_at: new Date(trade.createdAt).toISOString() }),
   };
   return settle(await deps.writes.upsertTrade(row), TAG);
 }

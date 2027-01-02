@@ -90,7 +90,9 @@ describe("the edit forms", () => {
     expect(tradeFormOf(saved)).toEqual({ id: "t1", side: "buy", symbol: "NIFTYBEES", quantity: "10", price: "289.26", charges: "", note: "", day: "2027-01-04", loanId: "l1" });
     expect(tradeFormOf({ ...saved, chargesPaise: 1593, note: "first" })).toMatchObject({ charges: "15.93", note: "first" });
     // The form sends an empty note as "", which the server reads as none, as tradeInput's null.
-    expect(tradeRequest(tradeFormOf(saved))).toMatchObject({ ok: true, input: { ...tradeInput(saved), note: "" } });
+    const { createdAt, ...restored } = tradeInput(saved);
+    expect(createdAt).toBe(1);
+    expect(tradeRequest(tradeFormOf(saved))).toMatchObject({ ok: true, input: { ...restored, note: "" } });
   });
 
   it("reads a dividend, or says what's wrong", () => {

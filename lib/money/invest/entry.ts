@@ -112,7 +112,7 @@ export function tradeFormOf(trade: Trade): TradeForm {
   };
 }
 
-/** A trade as saveTrade takes it: what Undo puts back after a delete. */
+/** A trade as saveTrade takes it: what Undo puts back after a delete, in its place among the day's. */
 export const tradeInput = (trade: Trade) => ({
   id: trade.id,
   day: trade.day,
@@ -123,6 +123,7 @@ export const tradeInput = (trade: Trade) => ({
   chargesPaise: trade.chargesPaise,
   note: trade.note,
   loanId: trade.loanId,
+  createdAt: trade.createdAt,
 });
 
 export interface DividendForm {

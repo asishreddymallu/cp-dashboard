@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { getOwnerSession } from "@/lib/auth/session";
 import type { Change } from "@/lib/change-result";
 import * as invest from "@/lib/money/invest/change";
@@ -32,13 +33,19 @@ export async function searchSymbols(input: unknown): Promise<{ ok: true; rows: S
   return invest.searchSymbols(input, investChangeDeps());
 }
 
-/** A buy or a sell; once saved, the symbol's price is fetched at once, so the holding shows one before the next run. */
+/**
+ * A buy or a sell. After a buy is saved, once the reply has gone (after()),
+ * the symbol's price is fetched, so a new holding shows one before the next run.
+ */
 export async function saveTrade(input: unknown): Promise<Change> {
   const saved = await invest.saveTrade(input, investChangeDeps());
-  if (saved.ok) {
-    const symbol = String((input as { symbol?: unknown }).symbol ?? "").trim().toUpperCase();
-    const priced = await priceNow(symbol, priceRunDeps());
-    if (!priced.ok) console.error(`[investments] no price yet for ${symbol}:`, priced.error);
+  const trade = input as { symbol?: unknown; side?: unknown };
+  if (saved.ok && trade.side === "buy") {
+    const symbol = String(trade.symbol ?? "").trim().toUpperCase();
+    after(async () => {
+      const priced = await priceNow(symbol, priceRunDeps());
+      if (!priced.ok) console.error(`[investments] no price yet for ${symbol}:`, priced.error);
+    });
   }
   return saved;
 }

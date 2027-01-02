@@ -1,6 +1,6 @@
 import { DAY_MS, istDay } from "@/lib/date";
-import { holdingsByDay, replay, type Position } from "./lots";
-import { XIRR_MIN_DAYS, type Portfolio, type SymbolInfo } from "./model";
+import { holdingsByDay, mulDiv, replay, type Position } from "./lots";
+import { XIRR_MIN_DAYS, type CorporateAction, type Portfolio, type SymbolInfo, type Trade } from "./model";
 import { currentPrices, type CurrentPrice } from "./prices";
 import { cashFlows, simpleReturn, xirr } from "./returns";
 
@@ -66,7 +66,12 @@ export function investmentsOf(portfolio: Portfolio, now: number): Investments {
   const names = new Map(portfolio.symbols.map((info) => [info.symbol, info]));
   const holdings = [...positions.values()]
     .filter((position) => position.quantity > 0)
-    .map((position) => holdingRow(position, names.get(position.symbol) ?? null, prices.get(position.symbol) ?? null))
+    .map((position) => {
+      const price = prices.get(position.symbol) ?? null;
+      const on = (day: string | undefined) => (each: { symbol: string; day: string }) => each.symbol === position.symbol && each.day === day;
+      const today = { trades: portfolio.trades.filter(on(price?.day)), actions: portfolio.actions.filter(on(price?.day)) };
+      return holdingRow(position, names.get(position.symbol) ?? null, price, today);
+    })
     .toSorted((a, b) => b.valuePaise - a.valuePaise || a.symbol.localeCompare(b.symbol));
   const investedPaise = sum(holdings.map((row) => row.costPaise));
   const valuePaise = sum(holdings.map((row) => row.valuePaise));
@@ -95,8 +100,38 @@ export function investmentsOf(portfolio: Portfolio, now: number): Investments {
 
 const sum = (values: readonly number[]) => values.reduce((total, each) => total + each, 0);
 
-function holdingRow(position: Position, info: SymbolInfo | null, price: CurrentPrice | null): HoldingRow {
+/**
+ * The previous close in the price day's shares: a split or bonus issue with
+ * that day as its ex-date changes the count, and NSE's closes are as traded.
+ * Yahoo's previous close (a price during the day) is already adjusted.
+ */
+export function adjustedPrevClose(price: CurrentPrice, actionsToday: readonly CorporateAction[]): number | null {
+  if (price.prevClosePaise === null || price.at !== null) return price.prevClosePaise;
+  return actionsToday.reduce(
+    (prev, action) => (action.kind === "split" ? mulDiv(prev, action.perHeld, action.newShares) : mulDiv(prev, action.perHeld, action.perHeld + action.newShares)),
+    price.prevClosePaise,
+  );
+}
+
+/**
+ * The day's change on a holding: the shares held through the day from the
+ * previous close, each bought that day from its own price, and each sold
+ * that day up to its sale price.
+ */
+export function dayChangeOf(quantity: number, pricePaise: number, prevClosePaise: number, tradesToday: readonly Trade[]): number {
+  const boughtToday = tradesToday.filter((trade) => trade.side === "buy");
+  const soldToday = tradesToday.filter((trade) => trade.side === "sell");
+  const heldThrough = quantity - boughtToday.reduce((total, trade) => total + trade.quantity, 0);
+  return (
+    heldThrough * (pricePaise - prevClosePaise) +
+    boughtToday.reduce((total, trade) => total + trade.quantity * (pricePaise - trade.pricePaise), 0) +
+    soldToday.reduce((total, trade) => total + trade.quantity * (trade.pricePaise - prevClosePaise), 0)
+  );
+}
+
+function holdingRow(position: Position, info: SymbolInfo | null, price: CurrentPrice | null, today: { trades: Trade[]; actions: CorporateAction[] }): HoldingRow {
   const valuePaise = price ? position.quantity * price.pricePaise : position.costPaise;
+  const prevClose = price ? adjustedPrevClose(price, today.actions) : null;
   return {
     symbol: position.symbol,
     name: info?.name ?? position.symbol,
@@ -107,7 +142,7 @@ function holdingRow(position: Position, info: SymbolInfo | null, price: CurrentP
     price,
     valuePaise,
     pnlPaise: valuePaise - position.costPaise,
-    dayChangePaise: price && price.prevClosePaise !== null ? position.quantity * (price.pricePaise - price.prevClosePaise) : null,
+    dayChangePaise: price && prevClose !== null ? dayChangeOf(position.quantity, price.pricePaise, prevClose, today.trades) : null,
     fractions: position.fractions,
   };
 }

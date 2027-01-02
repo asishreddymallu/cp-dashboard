@@ -139,6 +139,18 @@ describe("saveTrade", () => {
   });
 });
 
+describe("putting a deleted trade back", () => {
+  it("keeps its first-written time, so it keeps its place among the day's trades", async () => {
+    const { calls, writes } = fakeWrites();
+    const first = Date.parse("2027-01-06T04:00:00Z");
+    expect(await saveTrade(trade({ createdAt: first }), deps(writes))).toEqual({ ok: true, id: "ok" });
+    expect(calls[0]?.[1]).toMatchObject({ created_at: "2027-01-06T04:00:00.000Z" });
+    const edited = fakeWrites();
+    await saveTrade(trade(), deps(edited.writes));
+    expect(edited.calls[0]?.[1]).not.toHaveProperty("created_at");
+  });
+});
+
 describe("deleteTrade", () => {
   it("deletes a trade no later sell needs", async () => {
     const { calls, writes } = fakeWrites();
