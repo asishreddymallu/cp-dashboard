@@ -119,7 +119,8 @@ export function QuickAdd({ save, readCourses, saveCourse }: QuickAddProps) {
         defaultPrevented: event.defaultPrevented,
         typing: isTypingIn(event.target),
       };
-      if (!opensQuickAdd(press) || dialog.current?.open) return;
+      // Not over another dialog either, such as Money's quick entry.
+      if (!opensQuickAdd(press) || document.querySelector("dialog[open]") !== null) return;
       event.preventDefault();
       open();
     };
