@@ -142,6 +142,7 @@ Migration `20270106100000_mn_investments.sql`: owner-read, service_role-written,
 
 - **Lots** (`lib/money/invest/lots.ts`): each buy is a lot. A sell takes the oldest shares first, and its share of each lot's cost in whole paise (exact past 2^53), so the paise always add up. Within a day, splits and bonuses come first (the ex-date opens the day), then buys, then sells.
 - **Splits** scale every lot's shares, keeping its cost and day. **Bonus issues** add a lot that cost nothing, dated the ex-date, after the lots held, as tax counts them. The company allots on the whole holding, so the total is rounded down once and shared over the lots by largest remainder; a fraction is paid in cash (log it as a dividend). A lot a consolidation leaves with no whole share books its cost as a loss until that cash is logged.
+- **Charges paid:** all time, and in the financial year today falls in (April to March, "FY 2026–27"). Each lot keeps its buy's charges on the shares it still holds, and a sell takes its share of them as it does of the cost, so each holding shows the charges on its shares still held, first in first out.
 - **Average cost** is the cost of the shares held over their number. **P&L** is value less that cost; **booked** profit is the sells'. A holding with no price yet counts at its cost, and says so.
 - **Today's change** is the move from the previous close on the shares held through the day, plus each share bought that day from its own price and each sold up to its sale price; when the market's shut it's the last trading day's, labelled "On Fri 1 Jan". On a split's or bonus's ex-date, NSE's previous close is scaled to the new share count (Yahoo's comes adjusted).
 - **Value over time** is each trading day's shares at that day's close (the last one before when a symbol didn't trade), and today's at the latest prices, beside what the shares held cost.
@@ -160,10 +161,10 @@ Every logged buy also fetches its symbol's price once the reply has gone, so a n
 
 ### Pages
 
-- **Investments (`/investments`)**, under Money: the price status, Download everything and **Log trade**; the tiles; every holding; Allocation beside Value over time; Trades; Dividends beside Splits and bonus issues. Every row edits in place and deletes with Undo.
+- **Investments (`/investments`)**, under Money: the price status, Download everything and **Log trade**; the tiles (the sixth is this financial year's charges paid, with all time's in the line under them); every holding, with the charges on its shares still held; Allocation beside Value over time; Trades; Dividends beside Splits and bonus issues. Every row edits in place and deletes with Undo.
 - **Today:** an **Investments** card under Spending: the value, the day's change and P&L, and a warning when prices may be out of date.
 - **Family loan:** beside Outstanding, what the loan's investments are worth now and what they cost.
-- **Excel download:** a fifth sheet, **Investments**: the period's trades (Date, Symbol, Name, Type, Shares, Price, Charges, Amount, Paid with), dividends and splits or bonuses by day, then the holdings at the period's end: at the latest prices for a period that runs to today, otherwise at each symbol's last close on or before its last day.
+- **Excel download:** a fifth sheet, **Investments**: the period's trades (Date, Symbol, Name, Type, Shares, Price, Charges, Amount, Paid with), dividends and splits or bonuses by day, a "Charges paid" row totalling the period's charges, then the holdings at the period's end, each with the charges on the shares still held: at the latest prices for a period that runs to today, otherwise at each symbol's last close on or before its last day.
 
 ### Known limits
 

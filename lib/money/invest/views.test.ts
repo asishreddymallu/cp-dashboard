@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { istDayAt } from "@/lib/date";
 import { EMPTY_PORTFOLIO, type Portfolio, type Trade } from "./model";
-import { adjustedPrevClose, allocationOf, dayChangeOf, investmentsOf, loanFundedValue, valueOverTime } from "./views";
+import { adjustedPrevClose, allocationOf, dayChangeOf, financialYearOf, investmentsOf, loanFundedValue, valueOverTime } from "./views";
 
 const NOW = istDayAt("2027-01-06", 12, 0); // Wed 6 Jan
 const trade = (fields: Partial<Trade> & Pick<Trade, "id" | "day" | "symbol" | "side" | "quantity" | "pricePaise">): Trade => ({ chargesPaise: 0, note: null, loanId: null, createdAt: 0, ...fields });
@@ -64,10 +64,35 @@ describe("investmentsOf", () => {
     expect(unpriced.summary).toMatchObject({ valuePaise: 380500, pnlPaise: 0, unpriced: ["RELIANCE", "NIFTYBEES"] });
   });
 
+  it("gives each holding the charges paid on the shares it still holds, first in first out", () => {
+    // NIFTYBEES: 5 of the 10 bought for ₹10 of charges are sold, so ₹5 stays on the 5 held.
+    expect(holdings.map((row) => [row.symbol, row.chargesPaise])).toEqual([
+      ["RELIANCE", 0],
+      ["NIFTYBEES", 500],
+    ]);
+  });
+
+  it("totals the charges paid, all time and in this financial year (April to March)", () => {
+    const earlier = trade({ id: "old", day: "2026-03-31", symbol: "RELIANCE", side: "buy", quantity: 1, pricePaise: 100000, chargesPaise: 250 });
+    const sold = trade({ id: "n3", day: "2027-01-06", symbol: "NIFTYBEES", side: "sell", quantity: 1, pricePaise: 29500, chargesPaise: 40 });
+    const { summary: totals } = investmentsOf({ ...PORTFOLIO, trades: [earlier, ...PORTFOLIO.trades, sold] }, NOW);
+    expect(totals.charges).toEqual({ allTimePaise: 1290, yearPaise: 1040, year: { label: "FY 2026–27", from: "2026-04-01", to: "2027-03-31" } });
+    expect(investmentsOf(EMPTY_PORTFOLIO, NOW).summary.charges).toMatchObject({ allTimePaise: 0, yearPaise: 0 });
+  });
+
   it("says so when a saved sell is more than was held", () => {
     const broken = investmentsOf({ ...PORTFOLIO, trades: [...PORTFOLIO.trades, trade({ id: "x", day: "2027-01-06", symbol: "RELIANCE", side: "sell", quantity: 9, pricePaise: 1 })] }, NOW);
     expect(broken.problem).toBe("A sell of RELIANCE on 2027-01-06 is more than was held: fix it, and the numbers come right.");
     expect(broken.holdings).toEqual([]);
+  });
+});
+
+describe("financialYearOf", () => {
+  it("runs April to March, named by the two years it spans", () => {
+    expect(financialYearOf("2027-01-06")).toEqual({ label: "FY 2026–27", from: "2026-04-01", to: "2027-03-31" });
+    expect(financialYearOf("2027-04-01")).toEqual({ label: "FY 2027–28", from: "2027-04-01", to: "2028-03-31" });
+    expect(financialYearOf("2026-03-31")).toEqual({ label: "FY 2025–26", from: "2025-04-01", to: "2026-03-31" });
+    expect(financialYearOf("2099-12-31").label).toBe("FY 2099–00");
   });
 });
 

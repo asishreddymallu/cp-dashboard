@@ -123,7 +123,7 @@ async function Investments() {
 function InvestSkeleton() {
   return (
     <div aria-hidden className="flex flex-wrap gap-3">
-      {Array.from({ length: 5 }, (_, index) => (
+      {Array.from({ length: 6 }, (_, index) => (
         <span key={index} className="h-16 w-32 rounded-button bg-surface-active motion-safe:animate-pulse" />
       ))}
     </div>

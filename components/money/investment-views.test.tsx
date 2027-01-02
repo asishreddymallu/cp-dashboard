@@ -62,12 +62,13 @@ describe("the Investments page's parts", () => {
     expect(text).toContain("P&L▲+₹1,540+54.80%");
     expect(text).toContain("Today▲+₹75");
     expect(text).toContain("Return so far");
-    expect(text).toContain("Booked ₹0 · dividends ₹5 · the yearly rate shows once your first buy is 90 days old");
+    expect(text).toContain("Charges paid, FY 2026–27₹10");
+    expect(text).toContain("Booked ₹0 · dividends ₹5 · charges ₹10 all time · the yearly rate shows once your first buy is 90 days old");
   });
 
   test("holdings list each one's figures, labelled", () => {
     const text = textOf(renderHtml(<HoldingsList holdings={investments.holdings} today="2027-01-06" />));
-    expect(text).toBe("NIFTYBEESNifty 50 ETF · 11:50 todayShares15Avg cost₹187.33Price₹290Value₹4,350P&L▲+₹1,540+54.80%Day▲+₹75");
+    expect(text).toBe("NIFTYBEESNifty 50 ETF · 11:50 todayShares15Avg cost₹187.33Price₹290Value₹4,350P&L▲+₹1,540+54.80%Day▲+₹75Charges₹10");
   });
 
   test("allocation gives each holding's share", () => {

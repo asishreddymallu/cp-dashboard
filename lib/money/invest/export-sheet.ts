@@ -8,9 +8,10 @@ import { investmentsOf } from "./views";
 
 /*
  * The Money download's Investments sheet (docs/MONEY.md, round 2): the
- * period's trades, dividends, splits and bonus issues, then the holdings at
- * the period's end: at the latest prices for a period that runs to today,
- * otherwise at each symbol's last close on or before its last day.
+ * period's trades, dividends, splits and bonus issues, the charges paid on
+ * its trades, then the holdings at the period's end (with the charges paid
+ * on the shares still held): at the latest prices for a period that runs to
+ * today, otherwise at each symbol's last close on or before its last day.
  */
 
 const COLUMNS = [
@@ -23,6 +24,8 @@ const COLUMNS = [
   { header: "Charges", width: 12 },
   { header: "Amount", width: 14 },
   { header: "Paid with", width: 14 },
+  // Only the holdings use it: the charges on the shares still held.
+  { header: "", width: 16 },
 ];
 
 const rupees = (paise: number) => money(paiseDecimal(paise));
@@ -38,13 +41,14 @@ interface HeldAtEnd {
   symbol: string;
   quantity: number;
   costPaise: number;
+  chargesPaise: number;
   pricePaise: number | null;
 }
 
 /** Each holding at the period's end, with the price it's valued at then. */
 function holdingsAt(portfolio: Portfolio, period: SheetPeriod, now: number): HeldAtEnd[] {
   if (period.endDay >= istDay(now)) {
-    return investmentsOf(portfolio, now).holdings.map((row) => ({ symbol: row.symbol, quantity: row.quantity, costPaise: row.costPaise, pricePaise: row.price?.pricePaise ?? null }));
+    return investmentsOf(portfolio, now).holdings.map((row) => ({ symbol: row.symbol, quantity: row.quantity, costPaise: row.costPaise, chargesPaise: row.chargesPaise, pricePaise: row.price?.pricePaise ?? null }));
   }
   const replayed = replay(portfolio.trades, portfolio.actions, period.endDay);
   if (!replayed.ok) return [];
@@ -52,7 +56,7 @@ function holdingsAt(portfolio: Portfolio, period: SheetPeriod, now: number): Hel
   for (const close of portfolio.closes.filter((each) => each.day <= period.endDay).toSorted((a, b) => a.day.localeCompare(b.day))) lastClose.set(close.symbol, close.closePaise);
   return [...replayed.positions.values()]
     .filter((position) => position.quantity > 0)
-    .map((position) => ({ symbol: position.symbol, quantity: position.quantity, costPaise: position.costPaise, pricePaise: lastClose.get(position.symbol) ?? null }))
+    .map((position) => ({ symbol: position.symbol, quantity: position.quantity, costPaise: position.costPaise, chargesPaise: position.chargesPaise, pricePaise: lastClose.get(position.symbol) ?? null }))
     .toSorted((a, b) => a.symbol.localeCompare(b.symbol));
 }
 
@@ -90,12 +94,14 @@ export function investmentsSheet(portfolio: Portfolio, period: SheetPeriod, now:
     })),
   ];
   const rows: Cell[][] = activity.toSorted((a, b) => a.day.localeCompare(b.day) || a.order - b.order).map((row) => row.cells);
+  const chargesPaid = portfolio.trades.filter((trade) => period.within(trade.day)).reduce((total, trade) => total + trade.chargesPaise, 0);
+  const chargesRow: Cell[][] = chargesPaid > 0 ? [[blank, text("Charges paid"), blank, blank, blank, blank, rupees(chargesPaid)]] : [];
 
   const held = holdingsAt(portfolio, period, now);
   const holdings: Cell[][] = [
     [],
     [date(period.endDay), text(`Holdings on this day`)],
-    [text(""), text("Symbol"), text("Name"), text("Average cost"), text("Shares"), text("Price"), text("Cost"), text("Value"), text("P&L %")].map((cell, index) => (index === 0 ? blank : cell)),
+    [text(""), text("Symbol"), text("Name"), text("Average cost"), text("Shares"), text("Price"), text("Cost"), text("Value"), text("P&L %"), text("Charges on these")].map((cell, index) => (index === 0 ? blank : cell)),
     ...held.map((row) => {
       const value = row.pricePaise === null ? null : row.quantity * row.pricePaise;
       return [
@@ -108,8 +114,9 @@ export function investmentsSheet(portfolio: Portfolio, period: SheetPeriod, now:
         rupees(row.costPaise),
         value === null ? blank : rupees(value),
         value === null || row.costPaise === 0 ? blank : percent((value - row.costPaise) / row.costPaise),
+        rupees(row.chargesPaise),
       ];
     }),
   ];
-  return { name: "Investments", columns: COLUMNS, rows: [...rows, ...(held.length > 0 ? holdings : [])] };
+  return { name: "Investments", columns: COLUMNS, rows: [...rows, ...chargesRow, ...(held.length > 0 ? holdings : [])] };
 }

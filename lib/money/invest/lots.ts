@@ -14,6 +14,10 @@ import type { CorporateAction, Trade } from "./model";
  * Either way the company allots on the whole holding, so the total is
  * rounded down once and shared over the lots by largest remainder. A share's
  * fraction is paid in cash: log it as a dividend.
+ *
+ * Each lot also carries its buy's charges on the shares it still holds (a
+ * sell takes its share of them as it does of the cost), so the charges paid
+ * on what's held are known; a bonus lot's are 0.
  */
 
 export interface Lot {
@@ -22,6 +26,8 @@ export interface Lot {
   day: string;
   quantity: number;
   costPaise: number;
+  /** The part of `costPaise` that was its buy's charges, on the shares it still holds. */
+  chargesPaise: number;
   /** The family-loan borrowing that paid for it (a bonus lot keeps its parent's). */
   loanId: string | null;
   bonus: boolean;
@@ -43,6 +49,8 @@ export interface Position {
   quantity: number;
   /** What the shares still held cost. */
   costPaise: number;
+  /** The buys' charges on the shares still held (part of `costPaise`). */
+  chargesPaise: number;
   lots: Lot[];
   sales: Sale[];
   realisedPaise: number;
@@ -109,7 +117,7 @@ export function shareOut(total: number, weights: readonly number[], denominator:
 }
 
 function emptyPosition(symbol: string): Position {
-  return { symbol, quantity: 0, costPaise: 0, lots: [], sales: [], realisedPaise: 0, fractions: [] };
+  return { symbol, quantity: 0, costPaise: 0, chargesPaise: 0, lots: [], sales: [], realisedPaise: 0, fractions: [] };
 }
 
 const held = (lots: readonly Lot[]) => lots.reduce((total, lot) => total + lot.quantity, 0);
@@ -138,7 +146,7 @@ function applyBonus(position: Position, action: CorporateAction): Position {
   const shares = shareOut(total, position.lots.map((lot) => lot.quantity), before);
   const bonusLots = position.lots.flatMap((lot, index): Lot[] => {
     const quantity = shares[index] ?? 0;
-    return quantity === 0 ? [] : [{ sourceId: action.id, day: action.day, quantity, costPaise: 0, loanId: lot.loanId, bonus: true }];
+    return quantity === 0 ? [] : [{ sourceId: action.id, day: action.day, quantity, costPaise: 0, chargesPaise: 0, loanId: lot.loanId, bonus: true }];
   });
   return withLots({ ...position, fractions: noteFraction(position, action, exact - total) }, [...position.lots, ...bonusLots]);
 }
@@ -148,7 +156,13 @@ function noteFraction(position: Position, action: CorporateAction, shares: numbe
 }
 
 function withLots(position: Position, lots: Lot[]): Position {
-  return { ...position, lots, quantity: held(lots), costPaise: lots.reduce((total, lot) => total + lot.costPaise, 0) };
+  return {
+    ...position,
+    lots,
+    quantity: held(lots),
+    costPaise: lots.reduce((total, lot) => total + lot.costPaise, 0),
+    chargesPaise: lots.reduce((total, lot) => total + lot.chargesPaise, 0),
+  };
 }
 
 function applyBuy(position: Position, trade: Trade): Position {
@@ -157,6 +171,7 @@ function applyBuy(position: Position, trade: Trade): Position {
     day: trade.day,
     quantity: trade.quantity,
     costPaise: trade.quantity * trade.pricePaise + trade.chargesPaise,
+    chargesPaise: trade.chargesPaise,
     loanId: trade.loanId,
     bonus: false,
   };
@@ -176,10 +191,14 @@ function applySell(position: Position, trade: Trade): Position | Oversold {
       continue;
     }
     const take = Math.min(lot.quantity, left);
-    const taken = take === lot.quantity ? lot.costPaise : mulDiv(lot.costPaise, take, lot.quantity);
+    const whole = take === lot.quantity;
+    const taken = whole ? lot.costPaise : mulDiv(lot.costPaise, take, lot.quantity);
     cost += taken;
     left -= take;
-    if (take < lot.quantity) lots.push({ ...lot, quantity: lot.quantity - take, costPaise: lot.costPaise - taken });
+    if (!whole) {
+      const chargesTaken = mulDiv(lot.chargesPaise, take, lot.quantity);
+      lots.push({ ...lot, quantity: lot.quantity - take, costPaise: lot.costPaise - taken, chargesPaise: lot.chargesPaise - chargesTaken });
+    }
   }
   const proceedsPaise = trade.quantity * trade.pricePaise - trade.chargesPaise;
   const sale: Sale = { tradeId: trade.id, day: trade.day, quantity: trade.quantity, proceedsPaise, costPaise: cost, realisedPaise: proceedsPaise - cost };
