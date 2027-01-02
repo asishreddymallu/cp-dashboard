@@ -34,7 +34,7 @@ const zing = (repayments: RepaidExpense["repayments"] = [], kind: RepaidExpense[
   repayments,
 });
 
-type Reads = Pick<MoneyWrites, "categories" | "expense" | "loanMoves">;
+type Reads = Pick<MoneyWrites, "categories" | "expense" | "loanMoves" | "fundedBuys">;
 
 function fakeWrites(reads: Partial<Reads> = {}, results: Partial<Record<keyof MoneyWrites, Written>> = {}) {
   const calls: unknown[][] = [];
@@ -61,6 +61,7 @@ function fakeWrites(reads: Partial<Reads> = {}, results: Partial<Record<keyof Mo
     categories: async () => ({ ok: true, rows: [{ id: FOOD, name: "Food" }] }),
     expense: async () => ({ ok: true, expense: zing() }),
     loanMoves: async () => ({ ok: true, rows: [{ id: LOAN, kind: "borrowed", amount_paise: 2000000 }] }),
+    fundedBuys: async () => ({ ok: true, count: 0 }),
     ...reads,
   };
   return { calls, writes };
@@ -242,6 +243,31 @@ describe("the family loan", () => {
     });
     // A repayment can always go: it only raises what's owed.
     expect(await deleteLoanMove({ id: "66666666-6666-4666-8666-666666666666" }, deps(writes))).toEqual({ ok: true, id: "ok" });
+  });
+
+  it("won't make a borrowing that paid for buys anything but investing, and explains a refused delete", async () => {
+    const asked: string[] = [];
+    const { writes } = fakeWrites(
+      {
+        fundedBuys: async (loanId) => {
+          asked.push(loanId);
+          return { ok: true, count: 2 };
+        },
+      },
+      { deleteLoanMove: { ok: false, error: 'violates foreign key constraint "mn_trades_loan_id_fkey"', constraint: "mn_trades_loan_id_fkey" } },
+    );
+    const funds = "Buys on Investments say this borrowing paid for them: change those first.";
+    expect(await saveLoanMove(move({ id: LOAN, kind: "borrowed", purpose: "other", amountPaise: 2000000 }), deps(writes))).toEqual({ ok: false, error: funds });
+    expect(asked).toEqual([LOAN]);
+    // Kept as investing, the buys' link stands: nothing to ask.
+    expect(await saveLoanMove(move({ id: LOAN, kind: "borrowed", purpose: "investing", amountPaise: 2000000 }), deps(writes))).toEqual({ ok: true, id: "ok" });
+    expect(asked).toEqual([LOAN]);
+    expect(await deleteLoanMove({ id: LOAN }, deps(writes))).toEqual({ ok: false, error: funds });
+  });
+
+  it("passes on a failed look at the buys", async () => {
+    const { writes } = fakeWrites({ fundedBuys: async () => ({ ok: false, error: "permission denied for table mn_trades" }) });
+    expect(await saveLoanMove(move(), deps(writes))).toEqual({ ok: false, error: "permission denied for table mn_trades" });
   });
 
   it.each([

@@ -213,17 +213,23 @@ function step(position: Position, event: Event): Position | Oversold {
   return event.trade.side === "buy" ? applyBuy(position, event.trade) : applySell(position, event.trade);
 }
 
+/** A symbol's shares and what they cost, at the end of a day. */
+export interface Held {
+  quantity: number;
+  costPaise: number;
+}
+
 /**
- * Each day's shares of each symbol, for the value over time: `days` in
- * order, each with the quantities after that day's trades.
+ * Each day's holdings, for the value over time: `days` in order, each with
+ * every symbol's shares and cost after that day's trades and actions.
  */
-export function quantitiesByDay(
+export function holdingsByDay(
   trades: readonly Trade[],
   actions: readonly CorporateAction[],
   days: readonly string[],
-): Map<string, Map<string, number>> {
+): Map<string, Map<string, Held>> {
   const events = eventsOf(trades, actions);
-  const result = new Map<string, Map<string, number>>();
+  const result = new Map<string, Map<string, Held>>();
   const positions = new Map<string, Position>();
   let next = 0;
   for (const day of days) {
@@ -235,7 +241,7 @@ export function quantitiesByDay(
       if (!isOversold(stepped)) positions.set(symbol, stepped);
       next += 1;
     }
-    result.set(day, new Map([...positions].map(([symbol, position]) => [symbol, position.quantity])));
+    result.set(day, new Map([...positions].map(([symbol, position]) => [symbol, { quantity: position.quantity, costPaise: position.costPaise }])));
   }
   return result;
 }

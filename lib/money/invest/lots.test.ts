@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mulDiv, quantitiesByDay, replay, shareOut } from "./lots";
+import { holdingsByDay, mulDiv, replay, shareOut } from "./lots";
 import type { CorporateAction, Trade } from "./model";
 
 let made = 0;
@@ -163,22 +163,22 @@ describe("bonus issues", () => {
   });
 });
 
-describe("quantitiesByDay", () => {
+describe("holdingsByDay", () => {
   it("gives each day's shares after that day's trades and actions", () => {
-    const byDay = quantitiesByDay(
+    const byDay = holdingsByDay(
       [buy("2027-01-04", 10, 100), sell("2027-01-06", 4, 100), buy("2027-01-06", 1, 500, { symbol: "TCS" })],
       [action({ day: "2027-01-07", kind: "split", perHeld: 1, newShares: 2 })],
       ["2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"],
     );
-    const on = (day: string) => Object.fromEntries(byDay.get(day) ?? []);
+    const on = (day: string) => Object.fromEntries([...(byDay.get(day) ?? [])].map(([symbol, held]) => [symbol, [held.quantity, held.costPaise]]));
     expect(on("2027-01-03")).toEqual({});
-    expect(on("2027-01-05")).toEqual({ NIFTYBEES: 10 });
-    expect(on("2027-01-06")).toEqual({ NIFTYBEES: 6, TCS: 1 });
-    expect(on("2027-01-07")).toEqual({ NIFTYBEES: 12, TCS: 1 });
+    expect(on("2027-01-05")).toEqual({ NIFTYBEES: [10, 1000] });
+    expect(on("2027-01-06")).toEqual({ NIFTYBEES: [6, 600], TCS: [1, 500] });
+    expect(on("2027-01-07")).toEqual({ NIFTYBEES: [12, 600], TCS: [1, 500] });
   });
 
   it("skips an oversold sell rather than guessing", () => {
-    const byDay = quantitiesByDay([buy("2027-01-04", 1, 100), sell("2027-01-05", 5, 100)], [], ["2027-01-05"]);
-    expect(byDay.get("2027-01-05")?.get("NIFTYBEES")).toBe(1);
+    const byDay = holdingsByDay([buy("2027-01-04", 1, 100), sell("2027-01-05", 5, 100)], [], ["2027-01-05"]);
+    expect(byDay.get("2027-01-05")?.get("NIFTYBEES")).toEqual({ quantity: 1, costPaise: 100 });
   });
 });
