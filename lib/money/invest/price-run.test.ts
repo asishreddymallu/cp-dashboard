@@ -185,6 +185,26 @@ describe("runPrices", () => {
     expect(store.saved.runs[0]?.ok).toBe(false);
   });
 
+  it("refuses a file far larger than a day's prices, without unzipping it", async () => {
+    const store = fakeStore({ trades: [buy("RELIANCE", "2027-01-05")], marketDays: new Map([["2027-01-04", { day: "2027-01-04", open: true, fetchedAt: 1 }]]) });
+    const { fetchFn } = fakeFetch({ "20270105_F_0000": () => new Response("x", { headers: { "content-length": "50000000" } }) });
+    const run = await runPrices(deps(store, fetchFn, istDayAt("2027-01-05", 16, 37)));
+    expect(run).toMatchObject({ ok: false, error: "official: NSE's file for 2027-01-05 was far larger than a day's prices." });
+    expect(store.saved.closes).toEqual([]);
+  });
+
+  it("asks every source not to redirect", async () => {
+    const inits: (RequestInit | undefined)[] = [];
+    const store = fakeStore({ symbolsAt: null });
+    const fetchFn = async (_url: string, init?: RequestInit) => {
+      inits.push(init);
+      return new Response("", { status: 404 });
+    };
+    await runPrices(deps(store, fetchFn, istDayAt("2027-01-09", 2, 7)));
+    expect(inits.length).toBeGreaterThan(0);
+    expect(inits.every((init) => init?.redirect === "error")).toBe(true);
+  });
+
   it("says why when it can't read what it needs, still recording the run", async () => {
     const store = { ...fakeStore(), inputs: async () => ({ ok: false as const, error: "permission denied" }) };
     const run = await runPrices(deps(store, fakeFetch({}).fetchFn, istDayAt("2027-01-05", 11, 7)));

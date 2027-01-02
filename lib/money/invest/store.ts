@@ -93,8 +93,8 @@ const tradeRow = z.object({
 const actionRow = z.object({ id: z.string(), symbol: z.string(), day: z.string(), kind: z.enum(ACTION_KINDS), per_held: z.number().int(), new_shares: z.number().int() });
 
 const asSymbol = (row: z.infer<typeof symbolRow>): SymbolInfo => ({ ...row });
-/** Characters PostgREST's filter syntax gives a meaning to: dropped from a search. */
-const FILTER_CHARACTERS = /[,()*%\\:"']/g;
+/** Characters PostgREST's filter syntax or LIKE gives a meaning to: dropped from a search. */
+const FILTER_CHARACTERS = /[,()*%_\\:"']/g;
 
 /** Writes with `write`, a client holding the secret key; with none, every write says so. */
 export function createSupabaseInvestWrites(write: SupabaseClient | null): InvestWrites {

@@ -61,9 +61,9 @@ describe("the investment writes", () => {
   it("search symbols by symbol or name, listed only, dropping filter characters", async () => {
     const { supabase, fake } = supabaseWith(on("GET", "mn_symbols", () => jsonResponse([SYMBOL])));
     const writes = createSupabaseInvestWrites(supabase);
-    expect(await writes.searchSymbols("reli(a),nce*", 8)).toEqual({ ok: true, rows: [SYMBOL] });
+    expect(await writes.searchSymbols("reli(a),nc_e*", 8)).toEqual({ ok: true, rows: [SYMBOL] });
     const request = sent(fake, 0);
-    expect(request.params.get("or")).toBe("(symbol.ilike.RELI A  NCE*,name.ilike.*reli a  nce*)");
+    expect(request.params.get("or")).toBe("(symbol.ilike.RELI A  NC E*,name.ilike.*reli a  nc e*)");
     expect(request.params.get("listed")).toBe("eq.true");
     expect(request.params.get("limit")).toBe("8");
     expect(await writes.searchSymbols("()", 8)).toEqual({ ok: true, rows: [] });

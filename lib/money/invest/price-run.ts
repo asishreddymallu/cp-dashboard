@@ -36,8 +36,13 @@ const MIN_ETFS = 50;
 /** The most Yahoo is asked in one run. */
 const MAX_YAHOO = 50;
 
+/** NSE's day files are about 200 KB zipped and 650 KB unzipped: anything far past that isn't one. */
+const MAX_FILE_BYTES = 20_000_000;
+const MAX_UNZIPPED_BYTES = 100_000_000;
+
+/** A fixed source's reply; a redirect elsewhere is refused rather than followed. */
 function get(deps: PriceRunDeps, url: string): Promise<Response> {
-  return deps.fetchFn(url, { headers: { "user-agent": YAHOO_USER_AGENT }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return deps.fetchFn(url, { headers: { "user-agent": YAHOO_USER_AGENT }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
 }
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -163,7 +168,10 @@ async function readFile(deps: PriceRunDeps, day: string, wanted: ReadonlySet<str
     const reply = await get(deps, url);
     if (reply.status === 404) return { kind: "none" };
     if (!reply.ok) return { kind: "error", error: `NSE answered ${reply.status} for ${day}.` };
-    const files = unzipSync(new Uint8Array(await reply.arrayBuffer()));
+    if (Number(reply.headers.get("content-length") ?? 0) > MAX_FILE_BYTES) return { kind: "error", error: `NSE's file for ${day} was far larger than a day's prices.` };
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    if (bytes.length > MAX_FILE_BYTES) return { kind: "error", error: `NSE's file for ${day} was far larger than a day's prices.` };
+    const files = unzipSync(bytes, { filter: (file) => file.originalSize <= MAX_UNZIPPED_BYTES });
     const csv = Object.values(files)[0];
     if (!csv) return { kind: "error", error: `NSE's file for ${day} was empty.` };
     return { kind: "read", closes: parseBhavcopy(strFromU8(csv), format, wanted) };

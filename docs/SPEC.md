@@ -4,7 +4,7 @@ Dec 24, 2026 · @Mallu Asish Reddy
 
 ## Vision
 
-**Kernel** is one personal site for the things I run through college. Its first module, **Practice**, is the single place to go for competitive programming practice: you open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking. The **Planner** (timetable, deadlines and a daily plan) comes next, with its own spec: [docs/PLANNER.md](PLANNER.md); then **Fitness and Food** ([docs/FITNESS-FOOD.md](FITNESS-FOOD.md)) and **Money** (spending, the family loan, and investments in its second round: [docs/MONEY.md](MONEY.md)). Kernel was called CP Dashboard until 31 Dec 2026; this spec covers Practice.
+**Kernel** is one personal site for the things I run through college. Its first module, **Practice**, is the single place to go for competitive programming practice: you open it, it tells you what to solve and why, you solve it in its own editor, and every result feeds back into the analytics without any manual tracking. The **Planner** (timetable, deadlines and a daily plan) comes next, with its own spec: [docs/PLANNER.md](PLANNER.md); then **Fitness and Food** ([docs/FITNESS-FOOD.md](FITNESS-FOOD.md)) and **Money** (spending, the family loan, and investments: NSE stocks and ETFs, valued at prices fetched on a schedule: [docs/MONEY.md](MONEY.md)). Kernel was called CP Dashboard until 31 Dec 2026; this spec covers Practice.
 
 Guiding principles:
 
