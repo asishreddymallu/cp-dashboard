@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { exportFileName, exportMoney, exportScope, moneySheets, type ExportDeps } from "./export";
+import { exportFileName, exportMoney, exportScope, moneySheets, scopeEnd, type ExportDeps } from "./export";
+import { EMPTY_PORTFOLIO } from "./invest/model";
 import { EMPTY_LEDGER, type Ledger } from "./model";
 import { excelSerial, writeXlsx, xmlText } from "./xlsx";
 
@@ -140,6 +141,7 @@ describe("the download's reply", () => {
   const deps = (changes: Partial<ExportDeps> = {}): ExportDeps => ({
     isOwner: async () => true,
     readLedger: async () => ({ ok: true, data: LEDGER }),
+    readPortfolio: async () => ({ ok: true, data: EMPTY_PORTFOLIO }),
     // 18:00 on 5 Feb 2027 in India.
     now: () => Date.parse("2027-02-05T12:30:00Z"),
     ...changes,
@@ -153,6 +155,7 @@ describe("the download's reply", () => {
     expect(reply.headers.get("cache-control")).toBe("private, no-store");
     const files = unzipSync(new Uint8Array(await reply.arrayBuffer()));
     expect(strFromU8(files["xl/sharedStrings.xml"] ?? new Uint8Array())).toContain("zing dinner");
+    expect(strFromU8(files["xl/workbook.xml"] ?? new Uint8Array())).toContain('<sheet name="Investments" sheetId="5" r:id="rId5"/>');
   });
 
   it("refuses anyone but the owner before reading anything", async () => {
@@ -170,5 +173,23 @@ describe("the download's reply", () => {
     const reply = await exportMoney(params("all=1"), deps({ readLedger: async () => ({ ok: false, error: "offline" }) }));
     expect(reply.status).toBe(502);
     expect(await reply.text()).toBe("Couldn't read your money: offline");
+  });
+
+  it("says when the investments can't be read", async () => {
+    const reply = await exportMoney(params("all=1"), deps({ readPortfolio: async () => ({ ok: false, error: "offline" }) }));
+    expect(reply.status).toBe(502);
+    expect(await reply.text()).toBe("Couldn't read your investments: offline");
+  });
+});
+
+describe("scopeEnd", () => {
+  it("is the period's last day, no later than today", () => {
+    expect(scopeEnd({ kind: "month", month: "2027-01" }, "2027-02-05")).toBe("2027-01-31");
+    expect(scopeEnd({ kind: "month", month: "2028-02" }, "2028-12-05")).toBe("2028-02-29");
+    expect(scopeEnd({ kind: "month", month: "2027-12" }, "2028-01-05")).toBe("2027-12-31");
+    expect(scopeEnd({ kind: "month", month: "2027-02" }, "2027-02-05")).toBe("2027-02-05");
+    expect(scopeEnd({ kind: "year", year: 2027 }, "2027-02-05")).toBe("2027-02-05");
+    expect(scopeEnd({ kind: "year", year: 2027 }, "2028-02-05")).toBe("2027-12-31");
+    expect(scopeEnd({ kind: "all" }, "2027-02-05")).toBe("2027-02-05");
   });
 });

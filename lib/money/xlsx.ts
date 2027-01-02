@@ -7,7 +7,7 @@ import { strToU8, zipSync } from "fflate";
  *  - dates as real dates (serial days from 1899-12-30, as Excel counts),
  *    formatted "1 Jan 2027";
  *  - amounts as real numbers written from exact decimal text, formatted
- *    "₹#,##0.00";
+ *    "₹#,##0.00"; whole counts as "#,##0", and rates as "0.00%";
  *  - a bold header row, frozen, and set column widths.
  * fflate only zips.
  */
@@ -16,6 +16,8 @@ export type Cell =
   | { kind: "text"; value: string }
   | { kind: "date"; day: string }
   | { kind: "money"; decimal: string }
+  | { kind: "count"; value: number }
+  | { kind: "percent"; rate: number }
   | { kind: "blank" };
 
 export interface Sheet {
@@ -30,10 +32,14 @@ export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsh
 export const text = (value: string): Cell => ({ kind: "text", value });
 export const date = (day: string): Cell => ({ kind: "date", day });
 export const money = (decimal: string): Cell => ({ kind: "money", decimal });
+/** A whole number, like a count of shares. */
+export const count = (value: number): Cell => ({ kind: "count", value });
+/** A rate, 0.1234 shown as 12.34%. */
+export const percent = (rate: number): Cell => ({ kind: "percent", rate });
 export const blank: Cell = { kind: "blank" };
 
 /** Style indexes in styles.xml's cellXfs. */
-const STYLE = { plain: 0, date: 1, money: 2, header: 3 } as const;
+const STYLE = { plain: 0, date: 1, money: 2, header: 3, count: 4, percent: 5 } as const;
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
 const DAY_MS = 86_400_000;
 
@@ -91,6 +97,10 @@ function cellXml(cell: Cell, ref: string, strings: SharedStrings, header: boolea
       return `<c r="${ref}" s="${STYLE.date}"><v>${excelSerial(cell.day)}</v></c>`;
     case "money":
       return `<c r="${ref}" s="${STYLE.money}"><v>${cell.decimal}</v></c>`;
+    case "count":
+      return `<c r="${ref}" s="${STYLE.count}"><v>${Math.trunc(cell.value)}</v></c>`;
+    case "percent":
+      return Number.isFinite(cell.rate) ? `<c r="${ref}" s="${STYLE.percent}"><v>${cell.rate.toFixed(6)}</v></c>` : "";
     case "blank":
       return "";
   }
@@ -119,11 +129,13 @@ const STYLES =
   `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
   `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="4">` +
+  `<cellXfs count="6">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
+  `<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+  `<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 /** The workbook's bytes: each sheet in order, the first one open. */

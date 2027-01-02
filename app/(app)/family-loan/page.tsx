@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { LoanFundedNote } from "@/components/money/investment-views";
 import { LoanMonths, OutstandingTile } from "@/components/money/loan-views";
 import { MoneyEntryButton } from "@/components/money/money-entry-button";
 import { NoteList } from "@/components/money/note-list";
@@ -9,6 +10,8 @@ import { Card } from "@/components/ui/card";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui/controls";
 import { LoadError } from "@/components/ui/load-error";
 import { istDay } from "@/lib/date";
+import { loadPortfolio } from "@/lib/money/invest/load";
+import { investmentsOf, loanFundedValue } from "@/lib/money/invest/views";
 import { loadLedger } from "@/lib/money/load";
 import { monthOf, monthStats, outstanding, repaidByExpense } from "@/lib/money/stats";
 import { monthsSoFar } from "@/lib/money/views";
@@ -33,15 +36,16 @@ export default function FamilyLoanPage() {
   );
 }
 
-/** The ledger, read with the session (RLS), and today's India-time date, read once the request has started. */
+/** The ledger and the portfolio, read with the session (RLS), and the clock, read once the request has started. */
 async function readLoan() {
   const supabase = await createClient();
-  const today = istDay(Date.now());
-  return { today, ledger: await loadLedger(supabase) };
+  const now = Date.now();
+  const [ledger, portfolio] = await Promise.all([loadLedger(supabase), loadPortfolio(supabase)]);
+  return { now, today: istDay(now), ledger, portfolio };
 }
 
 async function Loan() {
-  const { today, ledger } = await readLoan();
+  const { now, today, ledger, portfolio } = await readLoan();
   if (!ledger.ok) {
     return (
       <Card title="Family loan">
@@ -58,7 +62,10 @@ async function Loan() {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <OutstandingTile loan={data.loan} outstanding={outstanding(data.loan)} />
+        <div className="flex flex-wrap items-stretch gap-3">
+          <OutstandingTile loan={data.loan} outstanding={outstanding(data.loan)} />
+          {portfolio.ok ? <LoanFundedNote funded={loanFundedValue(investmentsOf(portfolio.data, now))} /> : null}
+        </div>
         <div className="flex flex-wrap gap-3">
           <MoneyEntryButton mode="borrowed" className={PRIMARY_BUTTON}>
             Log borrowed
@@ -71,7 +78,8 @@ async function Loan() {
       <Card title="By month" meta="Allowance, spent, borrowed and repaid">
         <LoanMonths months={months} />
       </Card>
-      <Card title="Every movement" meta="Borrowing for investing links to your investments in round 2">
+      {portfolio.ok ? null : <LoadError error={`Couldn't read what the loan's investments are worth: ${portfolio.error}`} />}
+      <Card title="Every movement" meta="A buy on Investments can say an investing borrowing paid for it">
         {moves.length === 0 ? (
           <p className="px-5 py-4 text-text-muted">Nothing borrowed yet. Log what you borrow beyond the allowance, and what you pay back.</p>
         ) : (

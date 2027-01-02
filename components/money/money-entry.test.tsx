@@ -14,13 +14,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 const reply = async () => ({ ok: true as const, id: "x" });
 const ACTIONS = { logSpends: reply, saveCredit: reply, saveAllowance: reply, saveLoanMove: reply };
 const readData = async () => ({ ok: true as const, data: { categories: [], history: [], repayable: [] } });
+const TRADE = { readData: async () => ({ ok: true as const, data: { held: [], loans: [] } }), search: async () => ({ ok: true as const, rows: [] }), save: reply };
 
 describe("MoneyEntry", () => {
-  test("is a dialog labelled by its heading, with its five tabs and a labelled line field", () => {
-    const html = renderHtml(<MoneyEntry readData={readData} actions={ACTIONS} />);
+  test("is a dialog labelled by its heading, with its six tabs and a labelled line field", () => {
+    const html = renderHtml(<MoneyEntry readData={readData} actions={ACTIONS} trade={TRADE} />);
     const labelledBy = /<dialog[^>]*aria-labelledby="([^"]+)"/.exec(html)?.[1];
     expect(html).toMatch(new RegExp(`<h2 id="${labelledBy}"[^>]*>Log money</h2>`));
-    expect(textOf(html)).toContain("SpendCreditAllowanceBorrowedRepaid");
+    expect(textOf(html)).toContain("SpendCreditAllowanceBorrowedRepaidTrade");
     const lineId = /<input[^>]*id="([^"]+)"[^>]*placeholder="50 ice cream hall 2 canteen"/.exec(html)?.[1];
     expect(html).toMatch(new RegExp(`<label for="${lineId}"[^>]*>Spend: one line</label>`));
     expect(textOf(html)).toContain("NeedWantFather");

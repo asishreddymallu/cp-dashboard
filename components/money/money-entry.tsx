@@ -6,19 +6,21 @@ import { CONTROL, FIELD_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/compon
 import { CheckIcon, CrossIcon } from "@/components/ui/icons";
 import type { Change } from "@/lib/change-result";
 import { istDay } from "@/lib/date";
-import { draftSpends, ENTRY_MODE_NAMES, ENTRY_MODES, entryModeOf, OPEN_MONEY_ENTRY, opensMoneyEntry, suggestRepay, type DraftOverride, type EntryData, type EntryMode } from "@/lib/money/entry";
+import { draftSpends, ENTRY_MODE_NAMES, ENTRY_MODES, entryModeOf, OPEN_MONEY_ENTRY, opensMoneyEntry, suggestRepay, type DraftOverride, type EntryData, type EntryMode, type LineMode } from "@/lib/money/entry";
 import { entryRequest, type EntryAction, type EntryFocus } from "@/lib/money/entry-request";
+import { tradeRequest, type TradeEntryData } from "@/lib/money/invest/entry";
 import { MAX_LINE_ENTRIES, type Kind, type Purpose } from "@/lib/money/model";
 import { parseSpendLine } from "@/lib/money/parse";
 import { buildTagger } from "@/lib/money/tagger";
 import { isTypingIn } from "@/lib/planner/quick-add-state";
 import { PurposeSwitch, RepaysField, SpendPreview } from "./entry-fields";
 import { KindSwitch } from "./kind-chip";
+import { EMPTY_TRADE, TradeFields, type SymbolSearch, type TradeDraft } from "./trade-fields";
 
 /** How long "Logged …" stays after a save. */
 const LOGGED_MS = 3000;
 
-const PLACEHOLDER: Readonly<Record<EntryMode, string>> = {
+const PLACEHOLDER: Readonly<Record<LineMode, string>> = {
   spend: "50 ice cream hall 2 canteen",
   credit: "500 for movie ticket",
   allowance: "8000 January",
@@ -26,7 +28,7 @@ const PLACEHOLDER: Readonly<Record<EntryMode, string>> = {
   repaid: "5000",
 };
 
-const HELP: Readonly<Record<EntryMode, string>> = {
+const HELP: Readonly<Record<LineMode, string>> = {
   spend: "Each amount starts an expense; the words after it are what it was.",
   credit: "Money in, with its reason. Link a friend's repayment to the expense.",
   allowance: "The month's allowance from your parents, with a note if you like.",
@@ -35,10 +37,13 @@ const HELP: Readonly<Record<EntryMode, string>> = {
 };
 
 type DataReply = { ok: true; data: EntryData } | { ok: false; error: string };
+type TradeDataReply = { ok: true; data: TradeEntryData } | { ok: false; error: string };
 
 export interface MoneyEntryProps {
   readData: () => Promise<DataReply>;
   actions: Readonly<Record<EntryAction, (input: unknown) => Promise<Change>>>;
+  /** The Trade tab (Investments): what you hold and the loan's investing borrowings, the symbol search, and the save. */
+  trade: { readData: () => Promise<TradeDataReply>; search: SymbolSearch; save: (input: unknown) => Promise<Change> };
 }
 
 const freshIds = () => Array.from({ length: MAX_LINE_ENTRIES }, () => crypto.randomUUID());
@@ -50,7 +55,7 @@ const freshIds = () => Array.from({ length: MAX_LINE_ENTRIES }, () => crypto.ran
  * expense's category from your history; Credit can link a friend's
  * repayment to the expense it repays.
  */
-export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
+export function MoneyEntry({ readData, actions, trade }: MoneyEntryProps) {
   const router = useRouter();
   const idPrefix = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,10 +70,30 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
   const [purpose, setPurpose] = useState<Purpose | null>(null);
   const [ids, setIds] = useState<string[]>([]);
   const [data, setData] = useState<EntryData | null>(null);
+  const [tradeDraft, setTradeDraft] = useState<TradeDraft>(EMPTY_TRADE);
+  const [tradeData, setTradeData] = useState<TradeEntryData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logged, setLogged] = useState<string | null>(null);
   const [openings, setOpenings] = useState(0);
   const [pending, startTransition] = useTransition();
+
+  /** Reads what a tab needs: always on opening (`fresh`), and on switching to a tab whose data isn't read yet. */
+  function readFor(next: EntryMode, fresh: boolean) {
+    if (next === "trade") {
+      if (!fresh && tradeData !== null) return;
+      setTradeData(null);
+      trade.readData().then(
+        (reply) => (reply.ok ? setTradeData(reply.data) : setError(reply.error)),
+        () => setError("Couldn't reach Kernel for your holdings."),
+      );
+      return;
+    }
+    if (!fresh && data !== null) return;
+    readData().then(
+      (reply) => (reply.ok ? setData(reply.data) : setError(reply.error)),
+      () => setError("Couldn't reach Kernel for your categories."),
+    );
+  }
 
   const open = useEffectEvent((next: EntryMode) => {
     const element = dialog.current;
@@ -82,14 +107,14 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
     setOverrides({});
     setRepaysId("");
     setPurpose(null);
+    setTradeDraft(EMPTY_TRADE);
     setIds(freshIds());
     setError(null);
+    setData(null);
+    setTradeData(null);
     setOpenings((count) => count + 1);
     element.showModal();
-    readData().then(
-      (reply) => (reply.ok ? setData(reply.data) : setError(reply.error)),
-      () => setError("Couldn't reach Kernel for your categories."),
-    );
+    readFor(next, true);
   });
 
   useEffect(() => {
@@ -119,8 +144,11 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
   }, []);
 
   useEffect(() => {
-    if (openings > 0) lineInput.current?.focus();
-  }, [openings]);
+    if (openings === 0) return;
+    const symbol = document.getElementById(`${idPrefix}-trade-symbol`);
+    if (symbol) symbol.focus();
+    else lineInput.current?.focus();
+  }, [openings, idPrefix]);
 
   useEffect(() => {
     if (logged === null) return;
@@ -134,13 +162,41 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
   const drafts = parsed?.ok ? draftSpends(parsed.entries, kind, overrides, tag, categories) : [];
   const suggestion = mode === "credit" && data ? suggestRepay(line, data.repayable) : null;
 
+  function focusTrade(field: string) {
+    document.getElementById(`${idPrefix}-trade-${field}`)?.focus();
+  }
+
   const focus = (field: EntryFocus) => {
     const target = field === "line" ? lineInput.current : document.querySelector<HTMLElement>(`#${CSS.escape(`${idPrefix}-${field}`)} button`);
     target?.focus();
   };
 
+  const submitTrade = () => {
+    const request = tradeRequest({ ...tradeDraft, id: ids[0] ?? "", day });
+    if (!request.ok) {
+      setError(request.error);
+      focusTrade(request.focus);
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const result = await trade.save(request.input);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      dialog.current?.close();
+      setLogged(request.logged);
+      router.refresh();
+    });
+  };
+
   const submit = () => {
     if (pending) return;
+    if (mode === "trade") {
+      submitTrade();
+      return;
+    }
     const request = entryRequest(mode, { line, day, kind, overrides, repaysId, purpose, ids }, tag, categories);
     if (!request.ok) {
       setError(request.error);
@@ -174,11 +230,13 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
   };
 
   const switchTo = (next: EntryMode) => {
+    if (next === mode) return;
     setMode(next);
     setOverrides({});
     setRepaysId("");
     setError(null);
-    lineInput.current?.focus();
+    readFor(next, false);
+    if (next !== "trade") requestAnimationFrame(() => lineInput.current?.focus());
   };
 
   return (
@@ -208,30 +266,34 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${idPrefix}-line`} className="sr-only">
-              {ENTRY_MODE_NAMES[mode]}: one line
-            </label>
-            <input
-              ref={lineInput}
-              id={`${idPrefix}-line`}
-              value={line}
-              maxLength={500}
-              autoComplete="off"
-              inputMode="text"
-              placeholder={PLACEHOLDER[mode]}
-              onChange={(event) => {
-                setLine(event.target.value);
-                setOverrides({});
-              }}
-              onKeyDown={onLineKey}
-              aria-describedby={`${idPrefix}-help`}
-              className={`${CONTROL} h-11 font-mono text-base`}
-            />
-            <p id={`${idPrefix}-help`} className="text-xs text-text-muted">
-              {parsed && !parsed.ok ? <span className="text-warn">{parsed.error}</span> : HELP[mode]}
-            </p>
-          </div>
+          {mode === "trade" ? (
+            <TradeFields idPrefix={idPrefix} value={tradeDraft} onChange={(patch) => setTradeDraft((current) => ({ ...current, ...patch }))} data={tradeData} search={trade.search} />
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${idPrefix}-line`} className="sr-only">
+                {ENTRY_MODE_NAMES[mode]}: one line
+              </label>
+              <input
+                ref={lineInput}
+                id={`${idPrefix}-line`}
+                value={line}
+                maxLength={500}
+                autoComplete="off"
+                inputMode="text"
+                placeholder={PLACEHOLDER[mode]}
+                onChange={(event) => {
+                  setLine(event.target.value);
+                  setOverrides({});
+                }}
+                onKeyDown={onLineKey}
+                aria-describedby={`${idPrefix}-help`}
+                className={`${CONTROL} h-11 font-mono text-base`}
+              />
+              <p id={`${idPrefix}-help`} className="text-xs text-text-muted">
+                {parsed && !parsed.ok ? <span className="text-warn">{parsed.error}</span> : HELP[mode]}
+              </p>
+            </div>
+          )}
 
           {mode === "spend" && drafts.length > 0 ? (
             <SpendPreview
@@ -285,9 +347,9 @@ export function MoneyEntry({ readData, actions }: MoneyEntryProps) {
             <button type="button" onClick={() => dialog.current?.close()} className={SECONDARY_BUTTON}>
               Cancel
             </button>
-            {data === null && error === null ? (
+            {(mode === "trade" ? tradeData === null : data === null) && error === null ? (
               <span aria-live="polite" className="ml-auto text-xs text-text-muted">
-                Reading your categories…
+                {mode === "trade" ? "Reading your holdings…" : "Reading your categories…"}
               </span>
             ) : null}
           </div>

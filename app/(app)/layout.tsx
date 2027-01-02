@@ -5,6 +5,7 @@ import { QuickAdd } from "@/components/planner/quick-add";
 import { Sidebar } from "@/components/sidebar";
 import { requireOwner } from "@/lib/auth/session";
 import { signOut } from "./actions";
+import { saveTrade, searchSymbols, tradeEntryData } from "./invest-actions";
 import { logSpends, moneyEntryData, saveAllowance, saveCredit, saveLoanMove } from "./money-actions";
 import { quickAddCourses, saveCourse, saveTask } from "./planner-actions";
 
@@ -33,7 +34,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
       {/* Planner quick add: q or an Add button opens it on any page with the sidebar. */}
       <QuickAdd save={saveTask} readCourses={quickAddCourses} saveCourse={saveCourse} />
       {/* Money quick entry: m or a Log button opens it, as q opens quick add. */}
-      <MoneyEntry readData={moneyEntryData} actions={{ logSpends, saveCredit, saveAllowance, saveLoanMove }} />
+      <MoneyEntry
+        readData={moneyEntryData}
+        actions={{ logSpends, saveCredit, saveAllowance, saveLoanMove }}
+        trade={{ readData: tradeEntryData, search: searchSymbols, save: saveTrade }}
+      />
     </div>
   );
 }
